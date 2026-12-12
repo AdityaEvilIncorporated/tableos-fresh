@@ -58,6 +58,14 @@ export function PosSessionProvider({ children }: { children: (s: PosSession & { 
         e.preventDefault();
         setPinOpen(true);
       }
+      if (e.key === 'F1') {
+        // F1 Tables (DESIGN.md keyboard shortcuts); the browser's own help page is not useful on a till.
+        e.preventDefault();
+        if (window.location.pathname !== '/tables') {
+          window.history.pushState(null, '', '/tables');
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

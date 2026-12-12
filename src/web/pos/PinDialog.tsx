@@ -48,8 +48,8 @@ export function PinDialog({ onDone, onClose, closable }: { onDone: () => void; o
             Switch user
           </h2>
           {closable ? (
-            <button className="btn" onClick={onClose} aria-label="Close">
-              <Icon name="close" /> <span className="kbd">Esc</span>
+            <button className="btn" onClick={onClose}>
+              <Icon name="close" /><span className="sr-only">Close</span> <span className="kbd">Esc</span>
             </button>
           ) : null}
         </div>

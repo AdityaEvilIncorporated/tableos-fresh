@@ -12,7 +12,6 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | menu-tables | feat/menu-tables | merged | unit 70, acceptance 52, e2e 11 | Categories, items with variants and add-ons, all-or-nothing CSV import, stock flags, tables with fixed codes and Free/Occupied/Billed status. Item names are unique per category (migration 005). |
 | control-center | feat/control-center | merged | unit 75, acceptance 58, e2e 13 | Admin restaurant list, create with outlet and 7-day owner invite link (emailed only when SMTP_URL is set), live 5-row checklist, suspend/reactivate (blocks owner sign-in and till setup), new invite link. |
 | orders-kot | feat/orders-kot | merged | unit 79, acceptance 63, e2e 15 | Order screen (menu, variants/add-ons dialog, notes, qty), KOTs numbered per IST business date, cancel tickets with reason, move/merge, billed-table lock, suspended-restaurant block on new orders, offline banner. |
-| qr-ordering | feat/qr-ordering | not started | | |
 | print-jobs | feat/print-jobs | merged | unit 98, acceptance 82, e2e 20 | Print jobs for KOTs, cancel tickets, bills and test prints; virtual and network settings (network fails at once in the cloud), preview, retry, reprint, raw ESC/POS download, `/prints` and `/settings/printer` screens. |
 | shifts-reports | feat/shifts-reports | merged | unit 101, acceptance 87, e2e 21 | One open cash shift per outlet with expected/counted/difference, daily sales, top items, payment mix and tax totals over a date range, `/shift` and `/reports` screens. |
 | hub | feat/hub | merged | unit 108, acceptance 87, e2e 21, hub 13 | Outlet hub over SQLite (`src/hub`): connect and restore from the cloud, offline order to KOT to bill to payment to shift, phone pairing, network printing over TCP, WAL with full fsync, backups, push/pull sync with change ids, replacement PC; cloud side `/api/hub/*`, `/api/sync/*` and view-only browser POS. |
@@ -21,10 +20,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | advanced-features | feat/advanced-features | merged | unit 123, acceptance 87, e2e 30, hub 14, Windows job | Activity log (`/activity`, `GET /api/activity`), out-of-stock alerts on Tables (`GET /api/stock/alerts`), owner day summary on Reports (`GET /api/reports/summary`) emailed at shift close when `SMTP_URL` is set, email outbox sender (nodemailer), safe retries with `Idempotency-Key`, role table on Staff. See Advanced features below. |
 | billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
 | qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
-| print-jobs | feat/print-jobs | not started | | |
-| shifts-reports | feat/shifts-reports | not started | | |
-| hub | feat/hub | not started | | |
-| hub-sync | feat/hub-sync | not started | | |
+| hardening | feat/hardening | merged | unit 134, acceptance 87, e2e 38, hub 14, Windows job | Security headers and CSP, request size limits, limits on wrong admin codes, approval PINs, Windows-app connect, hub pairing and QR orders; RLS, app-role and secret-scan tests; axe WCAG AA checks on every screen and dialog at 360 px and desktop; loading, empty and error states; design fixes (waiter send bar, phone labels, F1/F3/F5/F6, Tables subtitle). See Hardening below. |
 
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
@@ -34,7 +30,28 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-Step 1, the gap check and advanced features are done. Next: hardening, testing, demo data and docs, release (separate threads).
+Step 1, the gap check, advanced features and hardening are done. Next: testing, demo data and docs, release (separate threads).
+
+## Hardening
+Done on `feat/hardening` (12–13 Dec 2026).
+- Security
+  - Every answer carries a Content Security Policy (scripts, styles, fonts and calls only from the same server, no framing, no plugins), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, a Permissions-Policy, and HSTS when `BETTER_AUTH_URL` is https. API answers are `no-store` unless a route says otherwise.
+  - Request bodies: at most 2 MB (the 1 MB menu CSV fits), 25 MB for hub sync and connect; larger gets 413 `The request is too large (over 2 MB). Send less data at once, then try again.`
+  - Attempt limits: wrong admin authenticator codes (10 per address in 15 minutes); owner password on the Windows app's Connect/Restore now shares the sign-in page's 10-per-email limit (it had none); wrong manager/owner approval PINs (5 per staff member in 15 minutes; they still do not count towards the till lockout); QR customer routes (20 orders per 10 minutes and 300 reads per minute per phone address).
+  - Hub pairing limit was keyed by the `X-Forwarded-For` header, which a phone can set to anything, so the 6-digit code could be guessed without limit. It now uses the phone's own socket address plus an outlet-wide cap of 50 wrong codes in 10 minutes, and compares codes in constant time.
+  - Tests (`src/api/security.test.ts`): row-level security forced with a `tenant_isolation` policy on every table that has `restaurant_id` (found by querying the catalog, not a fixed list), the app database role cannot read tables without a restaurant (sign-in, invites, email outbox, retry keys), no private keys, cloud keys, tokens or SMTP passwords in tracked files and no `.env` files, the test clock is off when asked, and each limit above.
+  - Reviewed and left as they were: sign-up is off; owner/admin cookies are httpOnly and SameSite=Lax (secure on https); PINs and tokens are stored hashed; the test clock is off in production and in the Windows app; every POS route checks the role table; inputs are validated with field messages and length limits.
+- Accessibility and 360 px
+  - `tests/e2e/hardening.spec.ts` runs axe-core (WCAG 2.1 A and AA) and a sideways-scroll check on every screen at 360 px and 1366 px: sign-in pages, invite and setup links, not found, the QR page (with a cart), all POS screens, the bill screen, the variant, bill and PIN dialogs, and the control center including its form with errors.
+  - Fixed: scrollable tables and print previews could not be reached by keyboard; stock buttons' spoken names did not include their visible text; dialog Close buttons were named differently from what they show.
+- Error texts: every not-found and conflict message now says what to do next (for example `This bill does not exist. Open the table again to see its current bill.`). Screens show the server's message, or a fallback that ends with what to do; a lost connection reads `Could not reach TableOS. Check the internet connection, then try again.`
+- Loading and empty states: a labelled spinner (`Loading tables…`) instead of a flash of the empty state on Tables, Menu, Staff, Prints, QR orders, Reports and Backups; empty states with an icon and the next step; Printer settings no longer hang on `Loading…` when the load fails.
+- Design comparison (build-kit/design, screenshots of each mockup against the app)
+  - Waiter phone order: the Send to kitchen button becomes a bar at the bottom while there are new items, saying how many (`Send to kitchen (1 new item)`), as in `waiter-order.html`.
+  - Phone fields put the label above the input (`Find item` in the mockup).
+  - Keyboard shortcuts from DESIGN.md that were missing: F1 Tables, F3 and `/` search the menu, F5 Record payment, F6 discount; shown as `.kbd` on desktop and announced with `aria-keyshortcuts`.
+  - Tables shows `<outlet code> · <outlet name> · <name> (<role>)` under the title, as in `pos-tables.html`.
+  - Left as built (documented differences): the order screen keeps category chips above the items instead of a 200 px column (the chips wrap and fit 360 px); table cards also show the table code; the shift screen keeps the single Close shift form decided earlier.
 
 ## Advanced features
 Built on `feat/advanced-features` (12 Dec 2026). Only what fits the spec; the brief's "Later" list is out of scope in the spec (see Decisions).
@@ -112,6 +129,13 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - The day summary email goes out at each shift close (no clock-based schedule), because Cloud Run may pause between requests and the shift close is the owner's natural end of day. Two shifts in a day send two emails; the later one has the full day.
 - Repeat requests: keys are scoped to the till cookie (or `public` for the QR page), method and path, and kept 24 hours. Refusals (4xx) are replayed too so a retry never changes the outcome; server errors are not kept so they can be retried. Sign-in, PIN switching, pairing, hub and sync calls are never replayed.
 - The stock banner's link reads `Mark items back in stock` (not "Menu"), so the nav's Menu link keeps a unique name.
+
+- Hardening: QR and other public limits are off under `NODE_ENV=test`, because every test request comes from one address; the unit test turns them on for its own app. Sign-in, code, approval-PIN and pairing limits count only failures and stay on in tests.
+- Hardening: limits are kept in memory per server instance. Cloud Run may run a few instances, so the real ceiling is a small multiple of each limit; that still stops guessing, and needs no extra service.
+- Hardening: on Cloud Run the client address is the last `X-Forwarded-For` entry (added by Google's front end); everywhere else, including the Windows app on the restaurant Wi-Fi, the socket address is used and the header is ignored.
+- Hardening: no CSRF token was added. Owner, admin and till cookies are SameSite=Lax and every change is JSON or CSV sent by fetch, so another site cannot send them with the cookies; Better Auth checks the origin on its own routes.
+- Hardening: the CSP allows inline style attributes (`style-src 'unsafe-inline'`) because React sets them; scripts stay `'self'` only.
+- Hardening: `Send to kitchen (N new items)` counts lines, not portions, so 2 x Paneer Tikka on one line is 1 new item.
 
 ## Blocked
 Nothing yet.

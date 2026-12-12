@@ -110,6 +110,11 @@ export function OrderPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+      if (e.key === 'F3' || (e.key === '/' && !typing)) {
+        e.preventDefault();
+        document.getElementById('menu-search')?.focus();
+      }
       if (e.key === 'F2') {
         e.preventDefault();
         if (state?.order?.pendingCount && navigator.onLine) void send();
@@ -147,8 +152,10 @@ export function OrderPage() {
             <h1 className="page-title">{t.label} · Order</h1>
           </div>
           <div className="field inline">
-            <label htmlFor="menu-search">Search menu</label>
-            <input id="menu-search" placeholder="Paneer" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <label htmlFor="menu-search">
+              Search menu <span className="kbd hide-phone" aria-hidden="true">F3</span>
+            </label>
+            <input id="menu-search" type="search" placeholder="Paneer" aria-keyshortcuts="F3 /" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
         </div>
         <div className="actions cats" role="group" aria-label="Categories">
@@ -205,8 +212,16 @@ export function OrderPage() {
           <span>Subtotal</span>
           <span className="money total">{formatPaise(state.order?.subtotalPaise ?? 0)}</span>
         </div>
-        <button type="button" className="btn primary big" disabled={busy || billed || !state.order?.pendingCount} onClick={() => void send()}>
-          Send to kitchen <span className="kbd">F2</span>
+        <button
+          type="button"
+          className={`btn primary big send${state.order?.pendingCount && !billed ? ' send-bar' : ''}`}
+          disabled={busy || billed || !state.order?.pendingCount}
+          aria-keyshortcuts="F2"
+          onClick={() => void send()}
+        >
+          Send to kitchen
+          {state.order?.pendingCount ? <span className="hide-desktop"> ({state.order.pendingCount} new {state.order.pendingCount === 1 ? 'item' : 'items'})</span> : null}
+          <span className="kbd hide-phone">F2</span>
         </button>
         {billed && state.order?.billId ? (
           <Link className="btn big" to={`/bills/${state.order.billId}`}>
@@ -382,8 +397,8 @@ function OptionsDialog({ item, onClose, onAdd }: { item: MenuItem; onClose: () =
       >
         <div className="row">
           <h2 id="opt-title" className="section-title">{item.name}</h2>
-          <button type="button" className="btn" onClick={onClose} aria-label="Close">
-            <Icon name="close" /> <span className="kbd">Esc</span>
+          <button type="button" className="btn" onClick={onClose}>
+            <Icon name="close" /><span className="sr-only">Close</span> <span className="kbd">Esc</span>
           </button>
         </div>
         {item.variants.length ? (
@@ -517,7 +532,13 @@ function BillDialog({ tableId, label, onClose, onIssued }: { tableId: string; la
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tableId, kind, value]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'F6') {
+        e.preventDefault();
+        document.getElementById('disc-kind')?.focus();
+      }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -530,7 +551,7 @@ function BillDialog({ tableId, label, onClose, onIssued }: { tableId: string; la
       const r = await post(`/api/tables/${tableId}/bill`, { discount: discount.d, ...(needsPin ? { approverPin: pin } : {}) });
       onIssued(r.bill.id);
     } catch (x) {
-      if (x instanceof ApiError && (x.code === 'approval_required' || x.code === 'wrong_approver')) setFields({ pin: x.message });
+      if (x instanceof ApiError && (x.code === 'approval_required' || x.code === 'wrong_approver' || x.code === 'too_many_attempts')) setFields({ pin: x.message });
       else if (x instanceof ApiError && Object.keys(x.fields).length) setFields(x.fields);
       else setErr(message(x, 'Could not issue the bill.'));
     } finally {
@@ -543,14 +564,14 @@ function BillDialog({ tableId, label, onClose, onIssued }: { tableId: string; la
       <form className="modal stack" role="dialog" aria-modal="true" aria-label={`Bill table ${label}`} onSubmit={issue}>
         <div className="row">
           <h2 className="section-title">Bill table {label}</h2>
-          <button type="button" className="btn" onClick={onClose} aria-label="Close">
-            <Icon name="close" /> <span className="kbd">Esc</span>
+          <button type="button" className="btn" onClick={onClose}>
+            <Icon name="close" /><span className="sr-only">Close</span> <span className="kbd">Esc</span>
           </button>
         </div>
         {err ? <Banner kind="error">{err}</Banner> : null}
         <div className="field">
-          <label htmlFor="disc-kind">Discount</label>
-          <select id="disc-kind" value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setValue(''); }}>
+          <label htmlFor="disc-kind">Discount</label> <span className="kbd hide-phone" aria-hidden="true">F6</span>
+          <select id="disc-kind" aria-keyshortcuts="F6" value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setValue(''); }}>
             <option value="none">No discount</option>
             <option value="percent">Percentage (%)</option>
             <option value="amount">Flat amount (₹)</option>

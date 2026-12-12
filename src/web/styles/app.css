@@ -214,3 +214,21 @@ table.perm td.yes { color: var(--ok); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 .empty .ms { font-size: 32px; display: block; margin: 0 auto var(--s2); }
 .empty p { margin: 0; }
+
+/* Design comparison fixes (build-kit/design). */
+.subtitle { margin: 0; }
+.hide-desktop { display: none; }
+@media (max-width: 1023px) {
+  .hide-phone { display: none; }
+  .hide-desktop { display: inline; }
+  .shell { --nav-h: 64px; }
+  .nav { height: var(--nav-h); box-sizing: border-box; }
+  /* waiter-order.html: the send action stays in reach at the bottom while there are new items. */
+  .order-screen:has(.send-bar) { padding-bottom: 76px; }
+  .btn.send-bar { position: fixed; left: var(--s4); right: var(--s4); bottom: calc(36px + var(--nav-h) + var(--s2)); z-index: 5; box-shadow: var(--shadow-2); }
+}
+@media (max-width: 480px) {
+  /* Labels sit above their field on phones (waiter-order.html "Find item"). */
+  .toolbar .field.inline { flex-direction: column; align-items: stretch; width: 100%; }
+  .toolbar .field.inline input { width: 100%; }
+}

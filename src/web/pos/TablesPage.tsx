@@ -66,7 +66,14 @@ export function TablesPage() {
   return (
     <div className="stack">
       <div className="row toolbar">
-        <h1 className="page-title">Tables</h1>
+        <div>
+          <h1 className="page-title">Tables</h1>
+          {me?.outlet && me.staff ? (
+            <p className="muted subtitle">
+              {me.outlet.code} · {me.outlet.name} · {me.staff.name} ({me.staff.role[0].toUpperCase() + me.staff.role.slice(1)})
+            </p>
+          ) : null}
+        </div>
         <div className="actions">
           <div className="field inline">
             <label htmlFor="find-table">Find table</label>

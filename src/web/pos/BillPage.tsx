@@ -142,6 +142,16 @@ function PaymentForm({ bill, onDone, onError }: { bill: Bill; onDone: Done; onEr
   const [split, setSplit] = useState<number[] | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   useEffect(() => setAmount(rupees(bill.balance)), [bill.balance]);
+  useEffect(() => {
+    // F5 Record payment (DESIGN.md); stops the browser reloading the till by accident.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F5') return;
+      e.preventDefault();
+      (document.getElementById('record-payment') as HTMLButtonElement | null)?.click();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const amt = parseRupees(amount);
   const rec = received.trim() ? parseRupees(received) : null;
@@ -188,7 +198,9 @@ function PaymentForm({ bill, onDone, onError }: { bill: Bill; onDone: Done; onEr
       ) : (
         <Field label="Reference (optional)" value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} />
       )}
-      <button className="btn primary big" type="submit">Record payment</button>
+      <button className="btn primary big" type="submit" id="record-payment" aria-keyshortcuts="F5">
+        Record payment <span className="kbd hide-phone">F5</span>
+      </button>
       <div className="split">
         <Field label="Split into" inputMode="numeric" value={parts} onChange={(e) => setParts(e.target.value)} />
         <button
