@@ -16,6 +16,7 @@ export interface TableView {
   status: TableStatus;
   orderId: string | null;
   openedAt: string | null;
+  amountPaise: number;
 }
 
 export const LABEL_PATTERN = /^[A-Za-z0-9-]{1,10}$/;
@@ -25,7 +26,9 @@ const SEATS_HELP = 'Seats must be a whole number from 1 to 99.';
 /** Every table of the outlet with its status: Free, Occupied (open order) or Billed (bill not fully paid). */
 export async function listTables(db: Db, outletId: string): Promise<TableView[]> {
   const r = await db.query(
-    `SELECT t.id, t.label, t.code, t.seats, o.id AS order_id, o.status AS order_status, o.created_at AS opened_at
+    `SELECT t.id, t.label, t.code, t.seats, o.id AS order_id, o.status AS order_status, o.created_at AS opened_at,
+            (SELECT coalesce(sum((i.unit_price_paise + i.addons_paise) * i.qty), 0) FROM order_items i
+              WHERE i.order_id = o.id AND i.status <> 'cancelled') AS amount_paise
        FROM tables t
        LEFT JOIN LATERAL (
          SELECT id, status, created_at FROM orders
@@ -43,6 +46,7 @@ export async function listTables(db: Db, outletId: string): Promise<TableView[]>
     status: t.order_status === 'billed' ? 'billed' : t.order_status === 'open' ? 'occupied' : 'free',
     orderId: t.order_id ?? null,
     openedAt: t.opened_at ? new Date(t.opened_at).toISOString() : null,
+    amountPaise: t.order_id ? Number(t.amount_paise) : 0,
   }));
 }
 

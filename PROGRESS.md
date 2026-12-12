@@ -11,7 +11,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | auth-roles | feat/auth-roles | merged | unit 59, acceptance 44, e2e 7 | Admin TOTP login and setup link, owner invites at /api/invites, till cookies with PIN switching (Ctrl+K), lockout after 5 wrong PINs, staff page, role permissions. |
 | menu-tables | feat/menu-tables | merged | unit 70, acceptance 52, e2e 11 | Categories, items with variants and add-ons, all-or-nothing CSV import, stock flags, tables with fixed codes and Free/Occupied/Billed status. Item names are unique per category (migration 005). |
 | control-center | feat/control-center | merged | unit 75, acceptance 58, e2e 13 | Admin restaurant list, create with outlet and 7-day owner invite link (emailed only when SMTP_URL is set), live 5-row checklist, suspend/reactivate (blocks owner sign-in and till setup), new invite link. |
-| orders-kot | feat/orders-kot | not started | | |
+| orders-kot | feat/orders-kot | merged | unit 79, acceptance 63, e2e 15 | Order screen (menu, variants/add-ons dialog, notes, qty), KOTs numbered per IST business date, cancel tickets with reason, move/merge, billed-table lock, suspended-restaurant block on new orders, offline banner. |
 | qr-ordering | feat/qr-ordering | not started | | |
 | billing-payments | feat/billing-payments | not started | | |
 | print-jobs | feat/print-jobs | not started | | |
@@ -27,7 +27,23 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-orders-kot.
+billing-payments, then qr-ordering.
+
+## Decisions
+Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
+- Build tasks run one after another in a single cloud thread rather than in parallel threads; later tasks depend on earlier code, and this saves usage.
+- Owner-only refusals read `Only the owner can <action>.` (spec wording for the menu, applied to tables, staff and printer too).
+- Menu item names are unique within a category, not the whole outlet, because the CSV import matches items by category and name.
+- Table codes stay reserved after a table is renamed or deleted, so printed QR codes never point at a different table.
+- Cancel tickets share the KOT number sequence of the business date; a cancelled sent item links to its cancel ticket (`order_items.cancel_ticket_id`, migration 006).
+- An order whose items are all removed or cancelled ends with status `cancelled`, and its table is Free.
+- Tapping an item that already has an identical unsent line (same variant, add-ons and note) adds to that line's quantity.
+- Owner invites are emailed only when `SMTP_URL` is set; otherwise the admin copies the link (spec fallback).
+- A suspended restaurant's owner gets 409 after a correct password and no session is kept; a wrong password still gets 401.
+- Offline browser POS: the page content sits in a disabled fieldset, so every button and field is disabled until the connection returns.
+
+## Blocked
+Nothing yet.
 
 ## Notes for later tasks
 - auth-roles: Better Auth config is in `src/server/auth.ts`; schema in `002_auth.sql`. Regenerate SQL with `scripts/auth-schema.ts` if the config changes. Invitation tokens are stored as SHA-256 hex.

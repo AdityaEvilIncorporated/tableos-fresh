@@ -5,6 +5,7 @@ import type { PosContext } from './middleware/pos.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { menuRoutes } from './routes/menu.ts';
+import { orderRoutes } from './routes/orders.ts';
 import { onboardingRoutes } from './routes/onboarding.ts';
 import { posRoutes } from './routes/pos.ts';
 import { publicRoutes } from './routes/public.ts';
@@ -59,6 +60,7 @@ export function createApp(opts: AppOptions = {}) {
   app.route('/api', adminRoutes());
   app.route('/api', menuRoutes());
   app.route('/api', tableRoutes());
+  app.route('/api', orderRoutes());
   app.route('/api/public', publicRoutes());
 
   if (testClock) {

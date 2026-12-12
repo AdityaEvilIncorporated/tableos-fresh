@@ -41,8 +41,19 @@ describe.skipIf(!url)('data model and row-level security', () => {
     expect(inv.rows).toEqual([{ email: 'late-owner@fresh.test', valid: false }, { email: 'new-owner@fresh.test', valid: true }]);
     const admin = await db.query(`select u.role, u."twoFactorEnabled", count(t.id)::int as totp from "user" u left join "twoFactor" t on t."userId" = u.id where u.email = 'admin@tableos.test' group by 1, 2`);
     expect(admin.rows[0]).toEqual({ role: 'admin', twoFactorEnabled: true, totp: 1 });
-    for (const t of ['orders', 'bills', 'payments', 'shifts', 'print_jobs', 'qr_orders', 'invoice_counters', 'ticket_counters']) {
-      expect((await db.query(`select count(*)::int n from ${t}`)).rows[0].n, t).toBe(0);
+    // The seed adds no orders, money or print data (other tests may have added some, so compare across a reseed).
+    const tx = ['orders', 'bills', 'payments', 'shifts', 'print_jobs', 'qr_orders', 'invoice_counters', 'ticket_counters'];
+    const counts = async () => {
+      const out: number[] = [];
+      for (const t of tx) out.push((await db.query(`select count(*)::int n from ${t}`)).rows[0].n);
+      return out;
+    };
+    const before = await counts();
+    await seed();
+    expect(await counts()).toEqual(before);
+    for (const t of ['orders', 'bills']) {
+      const seeded = await db.query(`select count(*)::int n from ${t} x join tables tb on tb.id = x.table_id where tb.code ~ '^(DEMO|CAFE|FRSH)-T[0-9]+$'`);
+      expect(seeded.rows[0].n, `${t} on seeded tables`).toBe(0);
     }
   });
 

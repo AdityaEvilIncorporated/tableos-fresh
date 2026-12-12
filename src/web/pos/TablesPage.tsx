@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
+import { formatPaise } from '../../shared/money.ts';
 import { ApiError, del, get, patch, post } from '../api.ts';
 import { Banner, Field, Icon } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
@@ -10,6 +12,7 @@ export interface TableRow {
   seats: number;
   status: 'free' | 'occupied' | 'billed';
   openedAt: string | null;
+  amountPaise: number;
 }
 
 const STATUS = {
@@ -98,7 +101,9 @@ export function TablesPage() {
         {shown.map((t) => (
           <article key={t.id} className={`card t ${STATUS[t.status].card}`} aria-label={`Table ${t.label}`}>
             <div className="row">
-              <b>{t.label}</b>
+              <Link className="t-link" to={`/tables/${t.id}`} aria-label={`Open table ${t.label}`}>
+                <b>{t.label}</b>
+              </Link>
               <span className={`chip ${STATUS[t.status].chip}`}>
                 <Icon name={STATUS[t.status].icon} />
                 {STATUS[t.status].label}
@@ -107,6 +112,7 @@ export function TablesPage() {
             <div className="muted">
               {t.openedAt ? `Seated ${since(t.openedAt)}` : `${t.seats} seats`}
             </div>
+            <div className={`m${t.status === 'free' ? ' muted' : ''}`}>{t.status === 'free' ? '—' : formatPaise(t.amountPaise)}</div>
             <div className="muted small code">{t.code}</div>
             {owner && managing ? (
               <div className="actions">

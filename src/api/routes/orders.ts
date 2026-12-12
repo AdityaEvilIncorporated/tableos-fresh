@@ -1,0 +1,91 @@
+import { Hono, type Context } from 'hono';
+import { badRequest } from '../../core/errors.ts';
+import { withTenant } from '../../db/tenant.ts';
+import {
+  addItem, cancelLine, mergeOrders, moveOrder, readOrder, readTicket, removeLine, sendToKitchen, updateLine, type OrderScope,
+} from '../../services/orders.ts';
+import type { AppEnv } from '../app.ts';
+import { posOf, requirePos } from '../middleware/pos.ts';
+
+const body = async (c: Context) => {
+  const text = await c.req.text();
+  if (!text.trim()) return {};
+  let b: unknown;
+  try {
+    b = JSON.parse(text);
+  } catch {
+    throw badRequest('The request body is not valid JSON.', 'invalid_json');
+  }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) throw badRequest('Send a JSON object.', 'invalid_json');
+  return b as Record<string, unknown>;
+};
+
+function scope(c: Context<AppEnv>): OrderScope {
+  const p = posOf(c);
+  return {
+    restaurantId: p.restaurantId,
+    outletId: p.outletId,
+    restaurantStatus: p.restaurantStatus,
+    staffId: p.staff.id,
+    staffName: p.staff.name,
+    now: c.get('clock').now(),
+  };
+}
+
+/** Orders and kitchen tickets. Every role with a PIN may take orders. */
+export function orderRoutes() {
+  const r = new Hono<AppEnv>();
+  const take = requirePos('orders.take');
+
+  r.get('/tables/:id/order', take, async (c) => {
+    const s = scope(c);
+    return c.json(await withTenant(s, (db) => readOrder(db, s.outletId, c.req.param('id'))));
+  });
+  r.post('/tables/:id/items', take, async (c) => {
+    const s = scope(c);
+    const b = await body(c);
+    const out = await withTenant(s, (db) => addItem(db, s, c.req.param('id'), b));
+    return c.json({ ...out.order, lineId: out.lineId, message: 'Added.' }, 201);
+  });
+  r.post('/tables/:id/send', take, async (c) => {
+    const s = scope(c);
+    const out = await withTenant(s, (db) => sendToKitchen(db, s, c.req.param('id')));
+    return c.json({ ...out.order, ticket: out.ticket, message: 'Sent to kitchen' });
+  });
+  r.post('/tables/:id/move', take, async (c) => {
+    const s = scope(c);
+    const b = await body(c);
+    const out = await withTenant(s, (db) => moveOrder(db, s, c.req.param('id'), b));
+    return c.json({ ...out.order, message: out.message });
+  });
+  r.post('/tables/:id/merge', take, async (c) => {
+    const s = scope(c);
+    const b = await body(c);
+    const out = await withTenant(s, (db) => mergeOrders(db, s, c.req.param('id'), b));
+    return c.json({ ...out.order, message: out.message });
+  });
+
+  r.patch('/order-items/:id', take, async (c) => {
+    const s = scope(c);
+    const b = await body(c);
+    return c.json({ ...(await withTenant(s, (db) => updateLine(db, s, c.req.param('id'), b))), message: 'Saved.' });
+  });
+  r.delete('/order-items/:id', take, async (c) => {
+    const s = scope(c);
+    const out = await withTenant(s, (db) => removeLine(db, s, c.req.param('id')));
+    return c.json({ ...out.order, message: `${out.removed} removed.` });
+  });
+  r.post('/order-items/:id/cancel', take, async (c) => {
+    const s = scope(c);
+    const b = await body(c);
+    const out = await withTenant(s, (db) => cancelLine(db, s, c.req.param('id'), b));
+    const name = out.ticket.lines[0]?.name ?? 'Item';
+    return c.json({ ...out.order, ticket: out.ticket, message: `${name} cancelled. A cancel ticket was sent to the kitchen. Reason: ${out.ticket.reason}` });
+  });
+
+  r.get('/kitchen-tickets/:id', take, async (c) => {
+    const s = scope(c);
+    return c.json({ ticket: await withTenant(s, (db) => readTicket(db, c.req.param('id'))) });
+  });
+  return r;
+}

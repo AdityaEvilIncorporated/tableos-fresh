@@ -10,6 +10,8 @@ import { StaffPage } from './pos/StaffPage.tsx';
 import { MenuPage } from './pos/MenuPage.tsx';
 import { AdminGate, RestaurantPage, RestaurantsPage } from './admin/Restaurants.tsx';
 import { TablesPage } from './pos/TablesPage.tsx';
+import { OrderPage } from './pos/OrderPage.tsx';
+import { OFFLINE_MESSAGE, useOnline } from './pos/online.ts';
 
 const POS_NAV: { to: string; label: string; icon: string; perm?: string }[] = [
   { to: '/tables', label: 'Tables', icon: 'table_restaurant' },
@@ -26,10 +28,11 @@ const ROLE_NAME: Record<string, string> = { owner: 'Owner', manager: 'Manager', 
 
 function StatusBar() {
   const { me, askPin } = usePos();
+  const online = useOnline();
   return (
     <div className="status" role="status" aria-live="polite">
       <span>
-        <Icon name="wifi" /> Online
+        <Icon name={online ? 'wifi' : 'wifi_off'} /> {online ? 'Online' : 'Offline'}
       </span>
       <span>
         <Icon name="cloud_done" /> All changes synced
@@ -51,13 +54,22 @@ function StatusBar() {
 
 /** POS layout from build-kit/design: 88 px icon nav, content, 36 px status bar. */
 function PosShell() {
+  const online = useOnline();
   return (
     <PosSessionProvider>
       {(session) => (
         <div className="shell">
           <PosNav />
           <main className="main" id="main">
-            {session.me?.staff ? <Outlet /> : null}
+            {!online ? (
+              <div className="ban er offline" role="alert">
+                <Icon name="wifi_off" /> {OFFLINE_MESSAGE}
+              </div>
+            ) : null}
+            {/* A disabled fieldset disables every button and field inside: nothing can be saved offline. */}
+            <fieldset className="bare" disabled={!online}>
+              {session.me?.staff ? <Outlet /> : null}
+            </fieldset>
           </main>
           <StatusBar />
           {session.pinOpen ? <PinDialog closable={!session.needPin} onClose={session.closePin} onDone={() => void session.refresh()} /> : null}
@@ -177,6 +189,7 @@ export function AppRoutes() {
         <Route path="/staff" element={<StaffPage />} />
         <Route path="/menu" element={<MenuPage />} />
         <Route path="/tables" element={<TablesPage />} />
+        <Route path="/tables/:id" element={<OrderPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (
           <Route key={path} path={path} element={<Placeholder title={title} text={text} />} />
         ))}
