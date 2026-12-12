@@ -155,7 +155,8 @@ export function createSteps(c: Config): Step[] {
       cost: 'cloudRun',
       create: () => [
         g('run', 'deploy', NAMES.service, `--image=${image(c)}`, ...R, ...P, `--service-account=${saEmail(c)}`,
-          `--add-cloudsql-instances=${sqlConnection(c)}`, `--set-secrets=${secretsFlags}`, '--set-env-vars=NODE_ENV=production',
+          // update-* (not set-*) so settings the owner added by hand, like SMTP_URL and MAIL_FROM, survive every update.
+          `--add-cloudsql-instances=${sqlConnection(c)}`, `--update-secrets=${secretsFlags}`, '--update-env-vars=NODE_ENV=production',
           '--allow-unauthenticated', '--port=8080', '--min-instances=0', '--max-instances=4', '--memory=512Mi'),
       ],
     },

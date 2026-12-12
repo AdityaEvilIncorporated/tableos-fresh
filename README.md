@@ -16,6 +16,14 @@ npm run db:migrate
 npm run db:seed
 ```
 
+Sample restaurant for demos: `npm run db:demo` (Spice Route Kitchen with a week of trade, see docs/DEMO.md).
+
+## Guides
+- docs/DEMO.md: sample restaurant and a 10-minute walkthrough
+- docs/USER_GUIDE.md: owners, managers, cashiers and waiters
+- docs/ADMIN_GUIDE.md: control center admins
+- docs/DEPLOY.md: accounts, settings, where to enter keys, and deploying (tool reference in docs/go-live.md)
+
 ## Run
 ```sh
 npm run build && npm start      # http://localhost:$PORT

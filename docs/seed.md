@@ -19,6 +19,8 @@ Ids are derived from stable keys (`src/db/seed-data.ts`), so the SQLite hub
 
 No orders, tickets, bills, payments, refunds, approvals, shifts, print jobs or QR orders. Counters are empty.
 
+For demos with history, `npm run db:demo` adds a separate sample restaurant (Spice Route Kitchen, outlet `SRK`); see docs/DEMO.md. It is not part of this contract.
+
 ## How the database is protected
 - Tenant tables have `restaurant_id` (and `outlet_id`), with row-level security enabled and forced.
 - The app role `tableos_app` only sees rows where `restaurant_id = app.restaurant_id`, set by

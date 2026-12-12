@@ -51,6 +51,15 @@ describe('go-live', () => {
     expect(t.text()).not.toContain(secret.input!.split(':')[2].split('@')[0]);
   });
 
+  it('update keeps settings added by hand (SMTP_URL, MAIL_FROM) on the service', async () => {
+    const t = io({ exists: true });
+    expect(await main(['update', '--project', 'p1', '--apply'], t.io)).toBe(0);
+    const deploy = t.calls.map((c) => c.args.join(' ')).find((c) => /^run deploy tableos /.test(c))!;
+    expect(deploy).toContain('--update-secrets=');
+    expect(deploy).toContain('--update-env-vars=NODE_ENV=production');
+    expect(deploy).not.toMatch(/--set-(secrets|env-vars)=/);
+  });
+
   it('requires --admin-email with --apply', async () => {
     const t = io();
     expect(await main([...BASE, '--apply'], t.io)).toBe(2);
