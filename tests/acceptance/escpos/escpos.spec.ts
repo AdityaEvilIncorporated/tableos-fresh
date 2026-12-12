@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { encodeDocument, renderEscpos, sendNetwork, sendVirtual, type BillDoc } from '../../../src/escpos/index.ts';
-import { ReceiptPreview } from '../../../src/web/components/ReceiptPreview.tsx';
+import { ReceiptPreview } from '../../../src/web/components/receipt-preview.ts';
 
 const sampleBill: BillDoc = {
   type: 'bill',
