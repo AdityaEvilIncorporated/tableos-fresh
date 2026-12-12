@@ -61,3 +61,27 @@ describe('server', () => {
     expect(Math.abs(Date.parse(s.clock.iso()) - Date.now())).toBeLessThan(2000);
   });
 });
+
+describe.skipIf(!process.env.DATABASE_URL)('public menu', () => {
+  let s: TestServer;
+  beforeAll(async () => {
+    const { seed } = await import('../db/seed.ts');
+    await seed();
+    s = await startTestServer();
+  }, 30_000);
+  afterAll(() => s.close());
+
+  it('returns the menu for a table code and 404 for an unknown one', async () => {
+    const api = createClient(s.url);
+    const r = await api.get('/api/public/tables/DEMO-T3/menu');
+    expect(r.status).toBe(200);
+    expect(r.body.table).toEqual({ code: 'DEMO-T3', label: 'T3' });
+    expect(r.body.categories.map((c: { name: string }) => c.name)).toEqual(['Starters', 'Main Course', 'Breads', 'Desserts', 'Beverages']);
+    expect(JSON.stringify(r.body)).not.toContain('Cold Coffee');
+    for (const code of ['SMOKE-CHECK', 'nope', 'DEMO-T999']) {
+      const nf = await api.get(`/api/public/tables/${code}/menu`);
+      expect(nf.status).toBe(404);
+      expect(nf.body.error.message).toBe('This table code is not valid. Please ask the staff.');
+    }
+  });
+});

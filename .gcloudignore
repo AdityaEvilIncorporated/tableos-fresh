@@ -1,0 +1,9 @@
+# Files Cloud Build does not upload (gcloud builds submit).
+node_modules
+dist
+test-results
+playwright-report
+.git
+.env
+.env.*
+!.env.example

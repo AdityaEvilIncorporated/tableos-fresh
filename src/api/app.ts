@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { createClock, type Clock } from '../core/clock.ts';
 import { AppError, badRequest, isAppError } from '../core/errors.ts';
+import { publicRoutes } from './routes/public.ts';
 
 export const APP_VERSION = '0.1.0';
 
@@ -42,6 +43,8 @@ export function createApp(opts: AppOptions = {}) {
 
   app.get('/health', (c) => c.text('ok'));
   app.get('/api/version', (c) => c.json({ version: APP_VERSION }));
+
+  app.route('/api/public', publicRoutes());
 
   if (testClock) {
     app.post('/api/test/clock', async (c) => {
