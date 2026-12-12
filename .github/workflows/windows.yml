@@ -93,7 +93,8 @@ jobs:
           if (-not (Test-Path (Join-Path $dir 'TableOS.exe'))) { Get-ChildItem $dir -Recurse -Depth 1; throw 'TableOS.exe was not installed' }
           $asar = Join-Path $dir 'resources\app.asar'
           if (-not (Test-Path $asar)) { throw 'resources\app.asar is missing' }
-          $sqlite = Get-ChildItem (Join-Path $dir 'resources\app.asar.unpacked') -Recurse -Filter 'better_sqlite3.node' -ErrorAction SilentlyContinue
+          # better-sqlite3 ships its Windows binary as prebuilds\win32-x64.node (or build\Release\better_sqlite3.node after a rebuild).
+          $sqlite = Get-ChildItem (Join-Path $dir 'resources\app.asar.unpacked\node_modules\better-sqlite3') -Recurse -Include 'win32-x64.node', 'better_sqlite3.node' -ErrorAction SilentlyContinue
           if (-not $sqlite) { throw 'The SQLite native module was not unpacked' }
           $un = Get-ChildItem $dir -Filter 'Uninstall*.exe' | Select-Object -First 1
           if (-not $un) { throw 'No uninstaller' }
