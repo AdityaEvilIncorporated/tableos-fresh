@@ -1,1 +1,30 @@
-# tableos-fresh
+# TableOS
+
+Restaurant POS for India: browser POS, Windows outlet hub, QR ordering and a control center.
+Plan and design: `build-kit/`. Progress: `PROGRESS.md`.
+
+## Requirements
+Node 22.12+ and PostgreSQL 15+.
+
+## Set up
+```sh
+npm ci
+cp .env.example .env   # then fill in values; load them into your shell
+# the app's login role (row-level security applies to it)
+psql -c "CREATE ROLE tableos_app LOGIN PASSWORD '<choose one>' NOSUPERUSER NOBYPASSRLS"
+npm run db:migrate
+npm run db:seed
+```
+
+## Run
+```sh
+npm run build && npm start      # http://localhost:$PORT
+npm run dev                     # Vite dev server for the web app (proxies /api to :3000)
+```
+
+## Test
+```sh
+npm test                                   # unit tests (needs DATABASE_URL)
+npx playwright test -c tests/acceptance    # API acceptance tests, app running and seeded
+npm run test:e2e                           # browser tests (starts the app if it is not running)
+```

@@ -1,0 +1,24 @@
+/* App-level additions on top of build-kit/design (tokens only, no new colours). */
+.ms { font-family: 'Material Symbols Rounded'; }
+.nav a .ms { font-size: 24px; margin-bottom: 2px; }
+.status > span { display: inline-flex; align-items: center; gap: var(--s1); }
+.page { padding: var(--s5); max-width: 1200px; margin: 0 auto; }
+.page-title { margin: 0 0 var(--s2); font-size: var(--fs-xl); font-weight: var(--fw-bold); }
+.stack { display: flex; flex-direction: column; gap: var(--s4); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s5); background: var(--surface); border-bottom: 1px solid var(--border); }
+.brand { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text); text-decoration: none; }
+.brand .ms { color: var(--primary); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Tablet and phone: the icon nav becomes a bottom bar (DESIGN.md breakpoints). */
+@media (max-width: 1023px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows: 1fr 36px auto; height: 100dvh; }
+  .nav { grid-row: 3; flex-direction: row; justify-content: flex-start; border-right: 0; border-top: 1px solid var(--border); padding: var(--s1); overflow-x: auto; }
+  .nav a { flex: 1 0 64px; width: auto; white-space: nowrap; }
+  .status { grid-column: 1; gap: var(--s3); overflow: hidden; white-space: nowrap; }
+}
+@media (max-width: 480px) {
+  .page, .main { padding: var(--s4); }
+  .topbar { padding: var(--s3) var(--s4); }
+}

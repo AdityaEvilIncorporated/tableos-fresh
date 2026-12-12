@@ -1,0 +1,68 @@
+import { Hono } from 'hono';
+import { createClock, type Clock } from '../core/clock.ts';
+import { AppError, badRequest, isAppError } from '../core/errors.ts';
+
+export const APP_VERSION = '0.1.0';
+
+export type AppEnv = { Variables: { clock: Clock } };
+
+export interface AppOptions {
+  clock?: Clock;
+  /** Honour the X-TableOS-Now header and /api/test/clock. Never on in production. */
+  testClock?: boolean;
+}
+
+export function createApp(opts: AppOptions = {}) {
+  const clock = opts.clock ?? createClock();
+  const testClock = opts.testClock ?? process.env.NODE_ENV !== 'production';
+  const app = new Hono<AppEnv>();
+
+  app.onError((err, c) => {
+    if (isAppError(err)) return c.json(err.toJSON(), err.status as 400);
+    if (err instanceof SyntaxError) {
+      return c.json(badRequest('The request body is not valid JSON. Fix it and send again.', 'invalid_json').toJSON(), 400);
+    }
+    console.error(err);
+    return c.json({ error: { code: 'internal_error', message: 'Something went wrong on the server. Try again in a moment.' } }, 500);
+  });
+
+  app.use('*', async (c, next) => {
+    const at = testClock ? c.req.header('x-tableos-now') : undefined;
+    if (at) {
+      try {
+        c.set('clock', createClock(at));
+      } catch {
+        throw badRequest('The X-TableOS-Now header is not a valid ISO time. Send a time like 2026-12-12T10:00:00Z.', 'invalid_clock');
+      }
+    } else {
+      c.set('clock', clock);
+    }
+    await next();
+  });
+
+  app.get('/health', (c) => c.text('ok'));
+  app.get('/api/version', (c) => c.json({ version: APP_VERSION }));
+
+  if (testClock) {
+    app.post('/api/test/clock', async (c) => {
+      const body = (await c.req.json()) as { now?: string | null };
+      if (body.now == null) clock.reset();
+      else {
+        try {
+          clock.set(body.now);
+        } catch {
+          throw new AppError(422, 'invalid_fields', 'The time is not valid. Send an ISO time or null.', { now: 'Use an ISO time such as 2026-12-12T10:00:00Z.' });
+        }
+      }
+      return c.json({ now: clock.iso() });
+    });
+  }
+
+  app.notFound((c) =>
+    c.req.path.startsWith('/api/') || c.req.path === '/api'
+      ? c.json({ error: { code: 'not_found', message: `There is no API endpoint ${c.req.method} ${c.req.path}. Check the address and try again.` } }, 404)
+      : c.text('Not found', 404),
+  );
+
+  return app;
+}
