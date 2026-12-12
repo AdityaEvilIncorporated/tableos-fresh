@@ -185,3 +185,16 @@ a.btn { text-decoration: none; justify-content: center; }
 .row-left { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .prints { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--s3); align-items: start; }
 .prints .receipt { max-width: 100%; overflow-x: auto; }
+
+/* Shift and reports */
+.narrow { max-width: 420px; }
+.sums { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s4); margin: 0; }
+.sums dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.sums .contents { display: contents; }
+table.data { width: 100%; border-collapse: collapse; }
+table.data th { text-align: left; color: var(--muted); font-weight: var(--fw-med); }
+table.data td, table.data th { padding: var(--s2); border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
+.scroll-x { overflow-x: auto; }
+.big-money { font-size: var(--fs-xxl, 2rem); font-weight: var(--fw-bold); }
+@media print { .no-print, nav, header { display: none !important; } }

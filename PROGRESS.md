@@ -14,6 +14,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | orders-kot | feat/orders-kot | merged | unit 79, acceptance 63, e2e 15 | Order screen (menu, variants/add-ons dialog, notes, qty), KOTs numbered per IST business date, cancel tickets with reason, move/merge, billed-table lock, suspended-restaurant block on new orders, offline banner. |
 | qr-ordering | feat/qr-ordering | not started | | |
 | print-jobs | feat/print-jobs | merged | unit 98, acceptance 82, e2e 20 | Print jobs for KOTs, cancel tickets, bills and test prints; virtual and network settings (network fails at once in the cloud), preview, retry, reprint, raw ESC/POS download, `/prints` and `/settings/printer` screens. |
+| shifts-reports | feat/shifts-reports | merged | unit 101, acceptance 87, e2e 21 | One open cash shift per outlet with expected/counted/difference, daily sales, top items, payment mix and tax totals over a date range, `/shift` and `/reports` screens. |
 | billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
 | qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
 | print-jobs | feat/print-jobs | not started | | |
@@ -29,7 +30,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-shifts-reports, then hub.
+hub, then hub-sync.
 
 ## Decisions
 Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
@@ -58,6 +59,9 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Cancel tickets print as their own job type (`cancel`). Voiding a bill does not print anything; the spec only asks for prints on send and bill.
 - The reference print test checked a Rs. 263.00 total on a table holding 2 x Paneer Tikka (Rs. 525.00). The rewritten test bills a second table with one Paneer Tikka; the assertions are unchanged.
 - Any signed-in staff member can see, retry and reprint jobs; only the owner changes printer settings or runs a test print.
+- Shift close is one form: Close shift, counted cash, Confirm. The difference shows live as a warning before Confirm.
+- Reports allow at most 366 days per request and list every date in the range, including days without bills.
+- Payment mix subtracts refunds per method on the refund's own date, so a range can show a negative method total.
 
 ## Blocked
 Nothing yet.

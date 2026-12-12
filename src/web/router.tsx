@@ -20,6 +20,8 @@ const BillPage = page(() => import('./pos/BillPage.tsx'), 'BillPage');
 const QrOrdersPage = page(() => import('./pos/QrOrdersPage.tsx'), 'QrOrdersPage');
 const PrintsPage = page(() => import('./pos/PrintsPage.tsx'), 'PrintsPage');
 const PrinterSettingsPage = page(() => import('./pos/PrinterSettingsPage.tsx'), 'PrinterSettingsPage');
+const ShiftPage = page(() => import('./pos/ShiftPage.tsx'), 'ShiftPage');
+const ReportsPage = page(() => import('./pos/ReportsPage.tsx'), 'ReportsPage');
 const CustomerOrder = page(() => import('./qr/CustomerOrder.tsx'), 'CustomerOrder');
 const RestaurantsPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantsPage');
 const RestaurantPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantPage');
@@ -215,7 +217,7 @@ const POS_PAGES: [string, string, string][] = [
   ['/settings/printer', 'Printer', 'Virtual or network 80 mm ESC/POS printer.'],
 ];
 
-const BUILT = ['/staff', '/menu', '/tables', '/qr-orders', '/prints', '/settings/printer'];
+const BUILT = ['/staff', '/menu', '/tables', '/qr-orders', '/prints', '/settings/printer', '/shift', '/reports'];
 
 export function AppRoutes() {
   return (
@@ -248,6 +250,8 @@ export function AppRoutes() {
         <Route path="/qr-orders" element={<QrOrdersPage />} />
         <Route path="/bills/:id" element={<BillPage />} />
         <Route path="/prints" element={<PrintsPage />} />
+        <Route path="/shift" element={<ShiftPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings/printer" element={<PrinterSettingsPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (
           <Route key={path} path={path} element={<Placeholder title={title} text={text} />} />

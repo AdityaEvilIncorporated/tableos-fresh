@@ -9,6 +9,7 @@ import { menuRoutes } from './routes/menu.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { qrRoutes } from './routes/qr.ts';
 import { printRoutes } from './routes/printing.ts';
+import { shiftRoutes } from './routes/shifts.ts';
 import { onboardingRoutes } from './routes/onboarding.ts';
 import { posRoutes } from './routes/pos.ts';
 import { publicRoutes } from './routes/public.ts';
@@ -67,6 +68,7 @@ export function createApp(opts: AppOptions = {}) {
   app.route('/api', billRoutes());
   app.route('/api', qrRoutes());
   app.route('/api', printRoutes());
+  app.route('/api', shiftRoutes());
   app.route('/api/public', publicRoutes());
 
   if (testClock) {
