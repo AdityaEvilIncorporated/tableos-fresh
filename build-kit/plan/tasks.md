@@ -1,0 +1,16 @@
+# Build order
+
+- **skeleton**: Repository skeleton, server, SPA shell, migration runner, test harness (after: nothing)
+- **schema-seed**: Full data model (PostgreSQL + SQLite), row-level security, seed (after: skeleton)
+- **escpos**: ESC/POS encoder, renderer, documents, transports and receipt preview (after: skeleton)
+- **go-live**: go-live CLI: dry run, apply, update, teardown, smoke checks, Dockerfile, release docs (after: skeleton)
+- **auth-roles**: Admin TOTP login and setup, owner invite and login, POS terminals, PIN switching, staff management, permissions (after: schema-seed)
+- **menu-tables**: Menu management, CSV import, out of stock, tables with codes and status (after: auth-roles)
+- **control-center**: Control center: restaurants list, create with owner invite, live checklist, suspend/reactivate (after: menu-tables)
+- **orders-kot**: Orders, kitchen tickets, move/merge, cancel with reason, browser POS order screen (after: menu-tables)
+- **qr-ordering**: QR codes, public QR ordering page, staff accept/reject, outlet availability and suspension (after: orders-kot, control-center)
+- **billing-payments**: GST bills, invoice numbering, discounts, split payments, voids and refunds with approval (after: orders-kot)
+- **print-jobs**: Print jobs for KOTs and bills, preview, retry, reprint, printer settings and test print (after: escpos, billing-payments)
+- **shifts-reports**: Cash shifts and owner reports (after: billing-payments)
+- **hub**: Outlet hub: SQLite server, first-run connect, offline POS, phone pairing, network printing, durability (after: print-jobs, shifts-reports)
+- **hub-sync**: Hub sync, idempotent push/pull, suspension and QR relay, backups and restore, replacement PC, Electron shell and installer (after: hub, qr-ordering, control-center)

@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tables</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&family=Material+Symbols+Rounded" rel="stylesheet">
+<link rel="stylesheet" href="design-tokens.css"><link rel="stylesheet" href="tableos-base.css">
+<style>.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:var(--s3);margin-top:var(--s4)}
+.t{padding:var(--s3);border-left:6px solid var(--border);min-height:112px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.t:hover{box-shadow:var(--shadow-2)}.t b{font-size:var(--fs-lg)}.t.o{border-left-color:var(--busy-fg)}.t.b{border-left-color:var(--billed-fg)}.t.f{border-left-color:var(--free-fg)}
+.t .m{font-size:var(--fs-lg);font-weight:var(--fw-bold);margin-top:var(--s2)}</style></head><body>
+<div class="shell"><nav class="nav" aria-label="Main"><a href="#" aria-current="page"><span class="ms">table_restaurant</span>Tables</a><a href="pos-order.html"><span class="ms">receipt_long</span>Order</a><a href="pos-bill.html"><span class="ms">payments</span>Bill</a><a href="pos-shift.html"><span class="ms">schedule</span>Shift</a><a href="pos-reports.html"><span class="ms">bar_chart</span>Reports</a></nav>
+<main class="main"><div class="row"><div><h1 style="margin:0;font-size:var(--fs-xl)">Tables</h1><span class="muted">DEMO · Ground floor · Asha (Cashier)</span></div>
+<div style="display:flex;gap:var(--s2)"><label class="field" style="flex-direction:row;align-items:center;gap:8px">Find table<input style="width:140px" placeholder="T12"></label><button class="btn"><span class="ms">swap_horiz</span>Move table <span class="kbd">M</span></button><button class="btn"><span class="ms">call_merge</span>Merge tables <span class="kbd">G</span></button></div></div>
+<div style="display:flex;gap:var(--s2);margin-top:var(--s3)"><span class="chip free"><span class="ms">check_circle</span>Free 24</span><span class="chip busy"><span class="ms">timer</span>Occupied 4</span><span class="chip billed"><span class="ms">receipt</span>Billed 2</span></div>
+<div class="grid">
+<button class="card t o"><div class="row"><b>T1</b><span class="chip busy"><span class="ms">timer</span>Occupied</span></div><div class="muted">Seated 42 min</div><div class="m">₹1,240.00</div></button>
+<button class="card t b"><div class="row"><b>T2</b><span class="chip billed"><span class="ms">receipt</span>Billed</span></div><div class="muted">Seated 1 h 05 min</div><div class="m">₹982.80</div></button>
+<button class="card t f"><div class="row"><b>T3</b><span class="chip free"><span class="ms">check_circle</span>Free</span></div><div class="muted">4 seats</div><div class="m muted">—</div></button>
+<button class="card t o"><div class="row"><b>T4</b><span class="chip busy"><span class="ms">timer</span>Occupied</span></div><div class="muted">Seated 12 min</div><div class="m">₹430.00</div></button>
+<button class="card t f"><div class="row"><b>T5</b><span class="chip free"><span class="ms">check_circle</span>Free</span></div><div class="muted">2 seats</div><div class="m muted">—</div></button>
+<button class="card t o"><div class="row"><b>T6</b><span class="chip busy"><span class="ms">timer</span>Occupied</span></div><div class="muted">Seated 27 min</div><div class="m">₹2,675.50</div></button>
+<button class="card t f"><div class="row"><b>T7</b><span class="chip free"><span class="ms">check_circle</span>Free</span></div><div class="muted">6 seats</div><div class="m muted">—</div></button>
+<button class="card t b"><div class="row"><b>T8</b><span class="chip billed"><span class="ms">receipt</span>Billed</span></div><div class="muted">Seated 58 min</div><div class="m">₹1,15,640.00</div></button>
+</div></main>
+<div class="status"><span><span class="ms">wifi</span> Online</span><span><span class="ms">cloud_done</span> All changes synced</span><span><span class="ms">print</span> Printer: Ready</span></div></div></body></html>
