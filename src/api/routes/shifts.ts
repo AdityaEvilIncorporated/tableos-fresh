@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { queueDaySummary } from '../../services/summary-mail.ts';
 import { withTenant } from '../../db/tenant.ts';
 import { dailyReport, parseRange } from '../../services/reports.ts';
 import { closeShift, currentShift, openShift, recentShifts } from '../../services/shifts.ts';
@@ -26,6 +27,7 @@ export function shiftRoutes() {
     const s = scope(c);
     const b = await body(c);
     const out = await withTenant(s, (db) => closeShift(db, s, b));
+    await queueDaySummary(s.outletId, out.businessDate);
     return c.json({ shift: out, message: 'Shift closed' });
   });
   r.get('/reports/daily', requirePos('reports.view'), async (c) => {

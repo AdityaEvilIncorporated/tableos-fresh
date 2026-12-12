@@ -4,6 +4,7 @@ import { formatPaise } from '../../shared/money.ts';
 import { ApiError, del, get, patch, post } from '../api.ts';
 import { Banner, Field, Icon } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
+import { StockAlert } from './StockAlert.tsx';
 
 export interface TableRow {
   id: string;
@@ -91,6 +92,7 @@ export function TablesPage() {
           </span>
         ))}
       </div>
+      <StockAlert />
       {note ? <Banner kind="ok">{note}</Banner> : null}
       {error ? <Banner kind="error">{error}</Banner> : null}
       {adding || editing ? <TableForm table={editing} onDone={done} onCancel={() => { setAdding(false); setEditing(null); }} /> : null}

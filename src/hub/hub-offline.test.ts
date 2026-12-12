@@ -94,6 +94,47 @@ describe('Windows app without internet', () => {
     expect((await api2.get('/api/tables')).body.tables.find((x: { label: string }) => x.label === 'T6').status).toBe('billed');
   });
 
+  it('keeps the activity log, out-of-stock alerts, day summary and safe retries offline; the log waits to sync', async () => {
+    const dataDir = await preparedDataDir();
+    const h = await start(dataDir);
+    const api = pc(h);
+    expect((await api.post('/api/pos/switch-user', { pin: '9999' })).status).toBe(200);
+    const items = (await api.get('/api/menu')).body.categories.flatMap((c: { items: unknown[] }) => c.items) as { id: string; name: string }[];
+    const naan = items.find((i) => i.name === 'Butter Naan')!;
+    const c = createClient(h.url);
+    const k = { 'x-tableos-local-key': h.localKey };
+    await c.post('/api/pos/switch-user', { pin: '9999' }, k);
+    expect((await c.request('PATCH', `/api/menu/items/${naan.id}/stock`, { outOfStock: true }, k)).status).toBe(200);
+    const alerts = (await c.get('/api/stock/alerts', k)).body;
+    expect(alerts.items.map((i: { name: string }) => i.name)).toEqual(expect.arrayContaining(['Butter Naan', 'Gulab Jamun']));
+    expect(alerts.items.find((i: { name: string }) => i.name === 'Butter Naan').markedBy).toBe('Priya');
+
+    const t = (await api.get('/api/tables')).body.tables.find((x: { label: string }) => x.label === 'T7');
+    const key = { ...k, 'idempotency-key': 'hub-retry-0123456789' };
+    const tikka = items.find((i) => i.name === 'Paneer Tikka')!;
+    expect((await c.post(`/api/tables/${t.id}/items`, { menuItemId: tikka.id }, key)).status).toBe(201);
+    const again = await c.post(`/api/tables/${t.id}/items`, { menuItemId: tikka.id }, key);
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+    const bill = (await api.post(`/api/tables/${t.id}/bill`, {})).body.bill;
+    expect(bill.total).toBe(26300); // one Paneer Tikka, not two
+    expect((await api.post(`/api/bills/${bill.id}/void`, { reason: 'Test void' })).status).toBe(200);
+
+    const log = (await api.get('/api/activity')).body.entries as { action: string; summary: string }[];
+    expect(log.map((e) => e.action)).toEqual(expect.arrayContaining(['stock.out', 'bill.issued', 'bill.voided']));
+    expect(log.find((e) => e.action === 'bill.voided')!.summary).toBe(`Bill ${bill.invoice} voided. Reason: Test void.`);
+    const summary = (await api.get('/api/reports/summary')).body;
+    expect(summary.voids.count).toBe(1);
+    expect(summary.outOfStock.map((i: { name: string }) => i.name)).toContain('Butter Naan');
+
+    const db = openSqlite(join(dataDir, 'tableos.db'));
+    try {
+      const queued = db.prepare(`SELECT count(*) AS n FROM sync_queue WHERE entity = 'audit_log' AND pushed_at IS NULL`).get() as { n: number };
+      expect(queued.n).toBeGreaterThanOrEqual(3);
+    } finally {
+      db.close();
+    }
+  });
+
   it('pairs phones, prints to a network printer, and keeps 14 backups', async () => {
     const h = await start(await preparedDataDir());
     const phone = createClient(h.url);

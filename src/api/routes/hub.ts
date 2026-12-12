@@ -1,3 +1,4 @@
+import { queueDaySummary } from '../../services/summary-mail.ts';
 import { Hono, type Context } from 'hono';
 import { AppError, badRequest, unauthorized } from '../../core/errors.ts';
 import { getOwnerPool } from '../../db/pg.ts';
@@ -101,8 +102,9 @@ export function hubCloudRoutes() {
     const changes = body.changes;
     if (!Array.isArray(changes)) throw badRequest('Send changes as a list.', 'invalid_sync');
     if (changes.length > MAX_BATCH) throw badRequest(`Send at most ${MAX_BATCH} changes at a time.`, 'batch_too_large');
-    const out = await withTenant(hub, (db) => applyPush(db, hub, changes as SyncChange[]));
+    const { closedShifts, ...out } = await withTenant(hub, (db) => applyPush(db, hub, changes as SyncChange[]));
     await seen(hub, c.get('clock').now());
+    for (const s of closedShifts) await queueDaySummary(hub.outletId, s.businessDate);
     return c.json(out);
   });
 

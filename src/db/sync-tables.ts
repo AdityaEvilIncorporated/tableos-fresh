@@ -9,8 +9,11 @@ export const CATALOG_TABLES = ['staff', 'menu_categories', 'menu_items', 'item_v
 /** Rows the hub writes while it is the outlet's single writer; sent up by sync and down by restore. */
 export const OPERATIONAL_TABLES = [
   'shifts', 'orders', 'kitchen_tickets', 'order_items', 'bills', 'bill_lines',
-  'payments', 'refunds', 'approvals', 'qr_orders',
+  'payments', 'refunds', 'approvals', 'qr_orders', 'audit_log',
 ] as const;
+
+/** Rows that are only ever added, never changed: a resent row is ignored. */
+export const INSERT_ONLY: readonly string[] = ['audit_log'];
 
 export const COUNTER_TABLES = ['invoice_counters', 'ticket_counters'] as const;
 

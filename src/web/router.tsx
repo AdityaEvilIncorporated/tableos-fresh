@@ -22,6 +22,7 @@ const PrintsPage = page(() => import('./pos/PrintsPage.tsx'), 'PrintsPage');
 const PrinterSettingsPage = page(() => import('./pos/PrinterSettingsPage.tsx'), 'PrinterSettingsPage');
 const ShiftPage = page(() => import('./pos/ShiftPage.tsx'), 'ShiftPage');
 const ReportsPage = page(() => import('./pos/ReportsPage.tsx'), 'ReportsPage');
+const ActivityPage = page(() => import('./pos/ActivityPage.tsx'), 'ActivityPage');
 const PairPage = page(() => import('./hub/PairPage.tsx'), 'PairPage');
 const BackupsPage = page(() => import('./hub/BackupsPage.tsx'), 'BackupsPage');
 const CustomerOrder = page(() => import('./qr/CustomerOrder.tsx'), 'CustomerOrder');
@@ -40,6 +41,7 @@ const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly
   { to: '/qr-orders', label: 'QR orders', icon: 'qr_code_2' },
   { to: '/shift', label: 'Shift', icon: 'schedule', perm: 'shift.manage' },
   { to: '/reports', label: 'Reports', icon: 'bar_chart', perm: 'reports.view' },
+  { to: '/activity', label: 'Activity', icon: 'history', perm: 'reports.view' },
   { to: '/prints', label: 'Prints', icon: 'print' },
   { to: '/staff', label: 'Staff', icon: 'group', perm: 'staff.manage' },
   { to: '/settings/printer', label: 'Printer', icon: 'settings', perm: 'printer.manage' },
@@ -339,6 +341,7 @@ export function AppRoutes() {
         <Route path="/prints" element={<PrintsPage />} />
         <Route path="/shift" element={<ShiftPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/activity" element={<ActivityPage />} />
         <Route path="/settings/backups" element={<BackupsPage />} />
         <Route path="/settings/printer" element={<PrinterSettingsPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (

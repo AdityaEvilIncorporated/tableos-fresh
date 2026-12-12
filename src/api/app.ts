@@ -1,7 +1,10 @@
 import { Hono } from 'hono';
 import { createClock, type Clock } from '../core/clock.ts';
 import { AppError, badRequest, isAppError } from '../core/errors.ts';
+import { auditTrail } from './middleware/audit.ts';
+import { idempotency } from './middleware/idempotency.ts';
 import type { PosContext } from './middleware/pos.ts';
+import { activityRoutes } from './routes/activity.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { billRoutes } from './routes/bills.ts';
@@ -62,6 +65,10 @@ export function createApp(opts: AppOptions = {}) {
   app.get('/health', (c) => c.text('ok'));
   app.get('/api/version', (c) => c.json({ version: APP_VERSION }));
 
+  // Retries with the same Idempotency-Key are answered from the first try; then the activity log.
+  app.use('/api/*', idempotency);
+  app.use('/api/*', auditTrail);
+
   const cloud = (opts.mode ?? 'cloud') === 'cloud';
   if (opts.extraRoutes) app.route('/api', opts.extraRoutes);
   if (cloud) app.route('/api/auth', authRoutes());
@@ -77,6 +84,7 @@ export function createApp(opts: AppOptions = {}) {
   app.route('/api', qrRoutes());
   app.route('/api', printRoutes());
   app.route('/api', shiftRoutes());
+  app.route('/api', activityRoutes());
   if (cloud) app.route('/api/public', publicRoutes());
 
   if (testClock) {

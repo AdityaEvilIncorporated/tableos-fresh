@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { AppError, conflict } from '../core/errors.ts';
 import {
-  CATALOG_TABLES, CONFLICT_KEY, COUNTER_COLUMN, COUNTER_TABLES, OPERATIONAL_TABLES, PARTIAL_PUSH, PUSH_TABLES,
+  CATALOG_TABLES, CONFLICT_KEY, INSERT_ONLY, COUNTER_COLUMN, COUNTER_TABLES, OPERATIONAL_TABLES, PARTIAL_PUSH, PUSH_TABLES,
   type Snapshot, type SyncChange,
 } from '../db/sync-tables.ts';
 
@@ -92,6 +92,8 @@ const value = (v: unknown) => (v !== null && typeof v === 'object' && !(v instan
 /** Apply a pushed batch once: each change id is recorded in sync_receipts in the same transaction. */
 export async function applyPush(db: Db, hub: { restaurantId: string; outletId: string; terminalId: string }, changes: SyncChange[]) {
   let applied = 0;
+  /** Shifts this batch closed, so the owner's day summary can be emailed. */
+  const closedShifts: { id: string; businessDate: string }[] = [];
   for (const ch of changes) {
     if (!ch || typeof ch.changeId !== 'string' || typeof ch.entity !== 'string' || !ch.row || typeof ch.row !== 'object') {
       throw new AppError(422, 'invalid_sync', 'A change in the batch is malformed.');
@@ -118,12 +120,16 @@ export async function applyPush(db: Db, hub: { restaurantId: string; outletId: s
       applied++;
       continue;
     }
+    if (ch.entity === 'shifts' && row.closed_at) {
+      const was = await db.query(`SELECT closed_at FROM shifts WHERE id = $1`, [row.id]);
+      if (!was.rows[0]?.closed_at) closedShifts.push({ id: String(row.id), businessDate: String(row.business_date) });
+    }
     const known = await pgColumns(db, ch.entity);
     const cols = Object.keys(row).filter((c) => known.has(c));
     const key = CONFLICT_KEY[ch.entity] ?? ['id'];
     const counter = COUNTER_COLUMN[ch.entity];
     const updates = cols
-      .filter((c) => !key.includes(c))
+      .filter((c) => !key.includes(c) && !INSERT_ONLY.includes(ch.entity))
       .map((c) => (c === counter ? `${ident(c)} = GREATEST(${ch.entity}.${ident(c)}, EXCLUDED.${ident(c)})` : `${ident(c)} = EXCLUDED.${ident(c)}`));
     await db.query(
       `INSERT INTO ${ch.entity} (${cols.map(ident).join(', ')}) VALUES (${cols.map((_c, i) => `$${i + 1}`).join(', ')})
@@ -132,5 +138,5 @@ export async function applyPush(db: Db, hub: { restaurantId: string; outletId: s
     );
     applied++;
   }
-  return { applied, received: changes.length };
+  return { applied, received: changes.length, closedShifts };
 }

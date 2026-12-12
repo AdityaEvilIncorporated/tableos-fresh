@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, get, patch, post } from '../api.ts';
 import { Banner, Field, Icon } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
+import { PERMISSIONS, PERMISSION_LABEL, can, type StaffRole } from '../../core/permissions.ts';
 
 interface Staff {
   id: string;
@@ -179,6 +180,39 @@ export function StaffPage() {
           </button>
         </form>
       </section>
+      <RoleMatrix />
     </div>
+  );
+}
+
+const ROLES: StaffRole[] = ['waiter', 'cashier', 'manager', 'owner'];
+
+/** What each role can do (fixed by TableOS; shown so the owner picks the right role). */
+export function RoleMatrix() {
+  return (
+    <section className="card pad scroll-x" aria-labelledby="roles-title">
+      <h2 id="roles-title" style={{ marginTop: 0, fontSize: 'var(--fs-lg)' }}>What each role can do</h2>
+      <table className="data perm" aria-label="Role permissions">
+        <thead>
+          <tr>
+            <th>Action</th>
+            {ROLES.map((r) => <th key={r} className="num">{ROLE_LABEL[r]}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {PERMISSIONS.map((p) => (
+            <tr key={p}>
+              <td className="wrap">{PERMISSION_LABEL[p]}</td>
+              {ROLES.map((r) => (
+                <td key={r} className={`num${can(r, p) ? ' yes' : ''}`}>
+                  {can(r, p) ? <><Icon name="check" /><span className="sr-only">Yes</span></> : <><span aria-hidden="true">–</span><span className="sr-only">No</span></>}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted" style={{ marginBottom: 0 }}>A cashier can still give a discount, void or refund when a manager or the owner enters their PIN to approve it.</p>
+    </section>
   );
 }

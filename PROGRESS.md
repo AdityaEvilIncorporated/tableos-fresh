@@ -18,6 +18,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | hub | feat/hub | merged | unit 108, acceptance 87, e2e 21, hub 13 | Outlet hub over SQLite (`src/hub`): connect and restore from the cloud, offline order to KOT to bill to payment to shift, phone pairing, network printing over TCP, WAL with full fsync, backups, push/pull sync with change ids, replacement PC; cloud side `/api/hub/*`, `/api/sync/*` and view-only browser POS. |
 | hub-sync | feat/hub-sync | merged | unit 111, acceptance 87, e2e 21, hub 13, Windows job | Electron shell (`src/desktop/main.ts`) with the first-run screen (server address, owner sign-in, Connect this PC / Restore this outlet), backups screen, `TableOS-Setup-0.1.0.exe` built by electron-builder on windows-latest (`.github/workflows/windows.yml`), offline hub tests that also run on Windows. Sync, backups and replacement landed with the hub branch. |
 | gap-check | feat/gap-check | merged | unit 111, acceptance 87, e2e 26, hub 14, Windows job with hub tests | Brief checked line by line; see Gaps below. |
+| advanced-features | feat/advanced-features | merged | unit 123, acceptance 87, e2e 30, hub 14, Windows job | Activity log (`/activity`, `GET /api/activity`), out-of-stock alerts on Tables (`GET /api/stock/alerts`), owner day summary on Reports (`GET /api/reports/summary`) emailed at shift close when `SMTP_URL` is set, email outbox sender (nodemailer), safe retries with `Idempotency-Key`, role table on Staff. See Advanced features below. |
 | billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
 | qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
 | print-jobs | feat/print-jobs | not started | | |
@@ -33,7 +34,17 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-Step 1 and the gap check are done. Next: advanced features, hardening, testing, demo data and docs, release (separate threads).
+Step 1, the gap check and advanced features are done. Next: hardening, testing, demo data and docs, release (separate threads).
+
+## Advanced features
+Built on `feat/advanced-features` (12 Dec 2026). Only what fits the spec; the brief's "Later" list is out of scope in the spec (see Decisions).
+- Activity log: every bill, payment, void, refund, cancelled or removed sent item, move/merge, QR decision, stock mark, menu/table/staff change, printer change, shift open/close and bill reprint is written to `audit_log` with who did it and a plain sentence; refused actions (403) and PIN lockouts too. PINs are never stored. Owner and manager read it at `/activity` (filter by date and kind). The app database role can add and read entries but not change or delete them. The Windows app writes the same log offline and syncs it to the cloud (insert only).
+- Out-of-stock alerts: the Tables screen shows `Out of stock: …` with a link to the menu while any item is out of stock, refreshed every 30 seconds; `GET /api/stock/alerts` says who marked each item and when.
+- Owner day summary: Reports shows `Day summary · <weekday>` for a single day: net sales against the same weekday last week, average bill, top seller, discounts, voids, refunds, items cancelled after sending, unpaid bills, cash short/over per shift, rejected QR orders, refused actions and items out of stock. When a shift closes (in the browser POS, or when the Windows app's close syncs) and `SMTP_URL` is set, the summary is emailed to the owner.
+- Email: `email_outbox` is now actually sent (nodemailer, `SMTP_URL`, optional `MAIL_FROM`), right after queueing and every minute; each message is tried at most 3 times, 5 minutes apart. This also delivers owner invite emails, which were queued but never sent before.
+- Offline resilience: every change from the browser POS, waiter phones and the QR page carries an `Idempotency-Key`; if the answer is lost, the page sends it again (after 0.8 s and 2 s) and the server answers from the first try instead of saving twice. Works on the cloud and on the Windows app.
+- Role permissions: the Staff screen shows a table of what each role can do (fixed by the spec's permission table).
+- Tests: `src/api/advanced.test.ts`, the offline hub test in `src/hub/hub-offline.test.ts`, `tests/e2e/advanced.spec.ts`.
 
 ## Gaps
 Found by reading `build-kit/tableos-brief.md` line by line against the code and tests (12 Dec 2026). All fixed on `feat/gap-check`.
@@ -91,6 +102,16 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Gap check: QR code downloads sit under Tables > Manage tables (owner only), not on every card, to keep the waiter view uncluttered.
 - Gap check: the go-live tool prints the installer step rather than setting the GitHub variable itself, so it never needs a GitHub token.
 - The installer is unsigned (no code-signing certificate in the repo); Windows SmartScreen will warn on first run.
+- Advanced features: the brief's "Later" list (payment gateway, subscriptions, inventory and recipes, loyalty, multi-outlet reports, sales pipeline, kitchen display, USB/Bluetooth/58 mm printers) is listed as out of scope in spec.md, so none of it was built. Nothing in the brief or spec is marked optional at feature level.
+- "Low-stock alerts" without inventory (out of scope) means alerts for items marked out of stock: a banner on Tables for every role, the list in the day summary, and who marked each item from the activity log.
+- The activity log is written by one middleware after a change succeeds (outside the change's own transaction), so services stay unchanged; a failed log write is reported in the server log and never fails the till's action.
+- Refused actions are logged for 403 permission refusals only (not 401 sign-in prompts), so the owner sees attempts beyond a role, not every expired session.
+- The activity log is readable by owner and manager (the `reports.view` permission); no new permission name was added, because the spec fixes the list in `/api/me`.
+- Roles stay fixed as in the spec's permission table; the Staff screen explains them instead of making them editable.
+- The day summary compares with the same weekday last week, not the day before, because restaurant sales follow the week.
+- The day summary email goes out at each shift close (no clock-based schedule), because Cloud Run may pause between requests and the shift close is the owner's natural end of day. Two shifts in a day send two emails; the later one has the full day.
+- Repeat requests: keys are scoped to the till cookie (or `public` for the QR page), method and path, and kept 24 hours. Refusals (4xx) are replayed too so a retry never changes the outcome; server errors are not kept so they can be retried. Sign-in, PIN switching, pairing, hub and sync calls are never replayed.
+- The stock banner's link reads `Mark items back in stock` (not "Menu"), so the nav's Menu link keeps a unique name.
 
 ## Blocked
 Nothing yet.

@@ -26,6 +26,13 @@ interface Report {
   taxTotals: { rate: number; taxable: number; cgst: number; sgst: number }[];
 }
 
+interface Summary {
+  date: string;
+  weekday: string;
+  highlights: string[];
+  lastWeek: { date: string; net: number; changePercent: number | null };
+}
+
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const signed = (p: number) => (p < 0 ? `−${formatPaise(-p)}` : formatPaise(p));
 const pretty = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -36,11 +43,15 @@ export function ReportsPage() {
   const [to, setTo] = useState(today());
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState('');
+  const [summary, setSummary] = useState<Summary | null>(null);
 
   const load = useCallback(async (f: string, t: string) => {
     setError('');
+    setSummary(null);
     try {
       setReport(await get<Report>(`/api/reports/daily?from=${f}&to=${t}`));
+      // One day: the owner's summary with last week's comparison and loose ends.
+      if (f === t) setSummary(await get<Summary>(`/api/reports/summary?date=${f}`).catch(() => null));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load the report.');
     }
@@ -64,6 +75,14 @@ export function ReportsPage() {
       {error ? <Banner kind="error">{error}</Banner> : null}
       {report ? (
         <>
+          {summary ? (
+            <div className="card pad" aria-label="Day summary">
+              <h2 className="section-title">Day summary · {summary.weekday}</h2>
+              <ul className="highlights">
+                {summary.highlights.map((h) => <li key={h}>{h}</li>)}
+              </ul>
+            </div>
+          ) : null}
           <div className="grid-2">
             <div className="card pad">
               <h2 className="section-title">Daily sales</h2>

@@ -198,3 +198,11 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
 .scroll-x { overflow-x: auto; }
 .big-money { font-size: var(--fs-xxl, 2rem); font-weight: var(--fw-bold); }
 @media print { .no-print, nav, header { display: none !important; } }
+
+/* Advanced features: day summary, activity log, role permissions */
+.highlights { margin: 0; padding-left: 1.2em; display: grid; gap: var(--s1); }
+table.data td.wrap, table.data tr td:last-child.wrap { white-space: normal; }
+table.data tr.warn-row td { background: var(--busy-bg); color: var(--busy-fg); }
+.nowrap { white-space: nowrap; }
+table.perm td { position: relative; }
+table.perm td.yes { color: var(--ok); font-weight: 600; }

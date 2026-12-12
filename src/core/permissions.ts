@@ -43,3 +43,22 @@ export function refusal(role: StaffRole, p: Permission): string {
   const who = `${role[0].toUpperCase()}${role.slice(1)}s`;
   return `${who} cannot ${ACTION[p]}. Ask a manager or owner.`;
 }
+
+/** Plain names for the role table on the Staff screen. */
+export const PERMISSION_LABEL: Record<Permission, string> = {
+  'orders.take': 'Take orders, send to kitchen, move and merge tables, cancel sent items',
+  'stock.mark': 'Mark items out of stock or back in stock',
+  'qr.decide': 'Accept or reject QR orders',
+  'bill.issue': 'Issue bills',
+  'payment.record': 'Record payments and refunds',
+  'shift.manage': 'Open and close cash shifts',
+  'discount.apply': 'Give discounts without approval',
+  'bill.void': 'Void bills without approval',
+  'bill.refund': 'Refund bills without approval',
+  'approval.give': 'Approve discounts, voids and refunds with their PIN',
+  'reports.view': 'See reports, the day summary and the activity log',
+  'menu.manage': 'Change the menu',
+  'tables.manage': 'Add and change tables, download QR codes',
+  'staff.manage': 'Add and change staff',
+  'printer.manage': 'Change printer settings',
+};

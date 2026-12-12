@@ -1,3 +1,4 @@
+import { kickOutbox } from '../../server/mailer.ts';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { conflict, forbidden, notFound, unauthorized } from '../../core/errors.ts';
 import { getOwnerPool } from '../../db/pg.ts';
@@ -49,6 +50,7 @@ export function adminRoutes() {
   r.post('/admin/restaurants', async (c) => {
     const input = checkRestaurant((await c.req.json()) as Record<string, unknown>);
     const out = await tx((db) => createRestaurant(db, input, publicBaseUrl(c), c.get('clock').now()));
+    kickOutbox();
     return c.json(
       {
         restaurant: out.restaurant,
@@ -83,6 +85,7 @@ export function adminRoutes() {
       if (!rest.ownerEmail) throw notFound('This restaurant has no owner email.');
       return issueInvite(db, rest, rest.ownerEmail, publicBaseUrl(c), c.get('clock').now());
     });
+    kickOutbox();
     return c.json({ inviteLink: out.link, invite: out, message: 'New invite link created', emailNote: out.note }, 201);
   });
   return r;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { formatPaise } from '../../shared/money.ts';
+import { newRequestKey, RETRY_DELAYS_MS } from '../api.ts';
 
 interface Price {
   id: string;
@@ -36,11 +37,19 @@ const STORE = (code: string) => `tableos-qr-orders-${code}`;
 const unit = (l: Pick<CartLine, 'item' | 'variant' | 'addons'>) => (l.variant?.pricePaise ?? l.item.pricePaise) + l.addons.reduce((n, a) => n + a.pricePaise, 0);
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T & { error?: { message: string } } }> {
-  try {
-    const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
-    return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
-  } catch {
-    return { ok: false, status: 0, data: { error: { message: 'No connection. Check your internet and try again.' } } as T & { error: { message: string } } };
+  const headers: Record<string, string> = body ? { 'content-type': 'application/json' } : {};
+  // Phones lose signal: an order is sent again with the same key, and the server never places it twice.
+  if (method !== 'GET') headers['idempotency-key'] = newRequestKey();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const r = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
+    } catch {
+      if (method === 'GET' || attempt >= RETRY_DELAYS_MS.length) {
+        return { ok: false, status: 0, data: { error: { message: 'No connection. Check your internet and try again.' } } as T & { error: { message: string } } };
+      }
+      await new Promise((res) => setTimeout(res, RETRY_DELAYS_MS[attempt]));
+    }
   }
 }
 
