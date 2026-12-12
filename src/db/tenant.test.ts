@@ -17,7 +17,7 @@ describe.skipIf(!url)('data model and row-level security', () => {
 
   it('loads the seed contract', async () => {
     const db = getOwnerPool();
-    const r = await db.query(`select r.name, o.code from restaurants r join outlets o on o.restaurant_id = r.id order by o.code`);
+    const r = await db.query(`select r.name, o.code from restaurants r join outlets o on o.restaurant_id = r.id where o.code in ('CAFE', 'DEMO', 'FRSH') order by o.code`);
     expect(r.rows.map((x) => `${x.name}/${x.code}`)).toEqual(['Second Cafe/CAFE', 'Demo Dhaba/DEMO', 'Fresh Bowl/FRSH']);
     const t = await db.query(`select code from tables where outlet_id = $1 and code ~ '^DEMO-T[0-9]+$' order by position`, [DEMO.outletId]);
     expect(t.rows.map((x) => x.code)).toEqual(Array.from({ length: 30 }, (_, i) => `DEMO-T${i + 1}`));

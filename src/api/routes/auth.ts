@@ -1,6 +1,8 @@
 import { Hono, type Context } from 'hono';
 import { AppError } from '../../core/errors.ts';
+import { getOwnerPool } from '../../db/pg.ts';
 import { getAuth } from '../../server/auth.ts';
+import { SUSPENDED_SIGN_IN, ownerRestaurantSuspended } from '../../services/restaurants.ts';
 import type { AppEnv } from '../app.ts';
 
 export const WRONG_LOGIN = 'Email or password is not correct.';
@@ -66,6 +68,14 @@ export function authRoutes() {
       return reshape(res, { status: 401, code: 'invalid_login', message: WRONG_LOGIN });
     }
     if (res.ok && email) failures.delete(email);
+    if (res.ok) {
+      // Suspended restaurants: the password was right, but no new owner session is kept.
+      const data = (await res.clone().json().catch(() => null)) as { token?: string; user?: { id?: string; role?: string } } | null;
+      if (data?.user?.id && data.user.role === 'owner' && (await ownerRestaurantSuspended(getOwnerPool(), data.user.id))) {
+        if (data.token) await getOwnerPool().query(`DELETE FROM session WHERE token = $1`, [data.token]);
+        throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
+      }
+    }
     return reshape(res);
   });
 

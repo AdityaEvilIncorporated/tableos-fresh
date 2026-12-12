@@ -10,7 +10,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | go-live | feat/go-live | merged | unit 50, acceptance 32, e2e 3 | `npx go-live` (dry run, apply, update, teardown, smoke), Dockerfile, docs/go-live.md. Nothing deploys without `--apply`. Also adds `admin:create` and the public menu endpoint used by the smoke check. |
 | auth-roles | feat/auth-roles | merged | unit 59, acceptance 44, e2e 7 | Admin TOTP login and setup link, owner invites at /api/invites, till cookies with PIN switching (Ctrl+K), lockout after 5 wrong PINs, staff page, role permissions. |
 | menu-tables | feat/menu-tables | merged | unit 70, acceptance 52, e2e 11 | Categories, items with variants and add-ons, all-or-nothing CSV import, stock flags, tables with fixed codes and Free/Occupied/Billed status. Item names are unique per category (migration 005). |
-| control-center | feat/control-center | not started | | |
+| control-center | feat/control-center | merged | unit 75, acceptance 58, e2e 13 | Admin restaurant list, create with outlet and 7-day owner invite link (emailed only when SMTP_URL is set), live 5-row checklist, suspend/reactivate (blocks owner sign-in and till setup), new invite link. |
 | orders-kot | feat/orders-kot | not started | | |
 | qr-ordering | feat/qr-ordering | not started | | |
 | billing-payments | feat/billing-payments | not started | | |
@@ -27,7 +27,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-control-center and orders-kot.
+orders-kot.
 
 ## Notes for later tasks
 - auth-roles: Better Auth config is in `src/server/auth.ts`; schema in `002_auth.sql`. Regenerate SQL with `scripts/auth-schema.ts` if the config changes. Invitation tokens are stored as SHA-256 hex.

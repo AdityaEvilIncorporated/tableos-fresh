@@ -90,3 +90,12 @@
   .t .row { flex-wrap: wrap; gap: var(--s1); }
   .price-row { grid-template-columns: 1fr 90px auto; }
 }
+
+/* Control center */
+.section-title { margin: 0; font-size: var(--fs-lg); }
+.checklist { list-style: none; margin: 0; padding: 0; }
+.checklist li { display: flex; justify-content: space-between; align-items: center; padding: var(--s3) 0; border-bottom: 1px solid var(--border); }
+.checklist li:last-child { border-bottom: 0; }
+.details { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s4); margin: 0; }
+.details dt { color: var(--muted); }
+.details dd { margin: 0; }

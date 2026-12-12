@@ -8,6 +8,7 @@ import { PinDialog } from './pos/PinDialog.tsx';
 import { PosSessionProvider, usePos } from './pos/session.tsx';
 import { StaffPage } from './pos/StaffPage.tsx';
 import { MenuPage } from './pos/MenuPage.tsx';
+import { AdminGate, RestaurantPage, RestaurantsPage } from './admin/Restaurants.tsx';
 import { TablesPage } from './pos/TablesPage.tsx';
 
 const POS_NAV: { to: string; label: string; icon: string; perm?: string }[] = [
@@ -169,7 +170,8 @@ export function AppRoutes() {
       <Route element={<PlainShell title="Control center" />}>
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin/setup/:token" element={<AdminSetup />} />
-        <Route path="/restaurants" element={<Placeholder title="Restaurants" text="Create restaurants and follow their setup checklist." />} />
+        <Route path="/restaurants" element={<AdminGate><RestaurantsPage /></AdminGate>} />
+        <Route path="/restaurants/:id" element={<AdminGate><RestaurantPage /></AdminGate>} />
       </Route>
       <Route element={<PosShell />}>
         <Route path="/staff" element={<StaffPage />} />
