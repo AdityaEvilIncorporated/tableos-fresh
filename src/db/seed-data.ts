@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { base32Encode } from '../core/totp.ts';
 
 /**
  * The seed contract: fixed demo data the tests and demos rely on. Ids are derived from
@@ -16,16 +17,7 @@ export function seedId(key: string): string {
  * ADMIN_TOTP_BASE32 (SHA-1, 6 digits, 30 s).
  */
 export const ADMIN_TOTP_RAW = 'tableos-demo-admin-totp-key-0001';
-export const ADMIN_TOTP_BASE32 = base32(Buffer.from(ADMIN_TOTP_RAW, 'utf8'));
-
-export function base32(buf: Buffer): string {
-  const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const b of buf) bits += b.toString(2).padStart(8, '0');
-  let out = '';
-  for (let i = 0; i < bits.length; i += 5) out += a[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)];
-  return out;
-}
+export const ADMIN_TOTP_BASE32 = base32Encode(Buffer.from(ADMIN_TOTP_RAW, 'utf8'));
 
 export const SEED_ADMIN = { email: 'admin@tableos.test', password: 'demo-admin-pass', name: 'TableOS Admin' };
 

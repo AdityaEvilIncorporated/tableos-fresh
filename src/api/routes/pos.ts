@@ -1,0 +1,137 @@
+import { Hono } from 'hono';
+import { getCookie } from 'hono/cookie';
+import { AppError, forbidden, unauthorized } from '../../core/errors.ts';
+import { ROLE_PERMISSIONS } from '../../core/permissions.ts';
+import { getOwnerPool } from '../../db/pg.ts';
+import { withTenant } from '../../db/tenant.ts';
+import { getAuth } from '../../server/auth.ts';
+import { checkPin } from '../../services/staff.ts';
+import type { AppEnv } from '../app.ts';
+import {
+  STAFF_COOKIE, STAFF_SESSION_HOURS, TERMINAL_COOKIE, clearPosCookie, newToken, requirePos, resolvePos, setPosCookie, tokenHash, type PosContext,
+} from '../middleware/pos.ts';
+
+export async function sessionUser(headers: Headers) {
+  const s = await getAuth().api.getSession({ headers });
+  return s?.user as { id: string; email: string; name: string; role: 'admin' | 'owner' } | undefined;
+}
+
+/** The owner's restaurant, outlet and owner staff record. */
+export async function ownerHome(userId: string) {
+  const r = await getOwnerPool().query(
+    `SELECT r.id AS restaurant_id, r.name AS restaurant_name, r.status, o.id AS outlet_id, o.code, o.name AS outlet_name,
+            s.id AS staff_id, s.name AS staff_name
+       FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id JOIN outlets o ON o.restaurant_id = r.id
+       LEFT JOIN staff s ON s.outlet_id = o.id AND s.user_id = m.user_id AND s.role = 'owner' AND s.deleted_at IS NULL
+      WHERE m.user_id = $1 ORDER BY o.created_at LIMIT 1`,
+    [userId],
+  );
+  return r.rows[0] as
+    | { restaurant_id: string; restaurant_name: string; status: string; outlet_id: string; code: string; outlet_name: string; staff_id: string | null; staff_name: string | null }
+    | undefined;
+}
+
+function startStaffSession(c: Parameters<typeof setPosCookie>[0], db: { query: (q: string, v: unknown[]) => Promise<unknown> }, p: { restaurantId: string; outletId: string; terminalId: string; staffId: string; now: Date }) {
+  const token = newToken();
+  setPosCookie(c, STAFF_COOKIE, token, STAFF_SESSION_HOURS * 3600);
+  return db.query(
+    `INSERT INTO staff_sessions(restaurant_id, outlet_id, terminal_id, staff_id, token_hash, expires_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [p.restaurantId, p.outletId, p.terminalId, p.staffId, tokenHash(token), new Date(p.now.getTime() + STAFF_SESSION_HOURS * 3600_000)],
+  );
+}
+
+export function meBody(pos: PosContext) {
+  return {
+    kind: 'staff' as const,
+    role: pos.staff?.role ?? null,
+    staff: pos.staff,
+    restaurant: { id: pos.restaurantId, name: pos.restaurantName, status: pos.restaurantStatus },
+    outlet: { id: pos.outletId, code: pos.outletCode, name: pos.outletName },
+    terminal: { id: pos.terminalId },
+    permissions: pos.staff ? ROLE_PERMISSIONS[pos.staff.role] : [],
+  };
+}
+
+export function posRoutes() {
+  const r = new Hono<AppEnv>();
+
+  /** Register this browser as a till for the signed-in owner's outlet; the owner becomes the current user. */
+  r.post('/pos/terminals', async (c) => {
+    const user = await sessionUser(c.req.raw.headers);
+    if (!user) throw unauthorized('Sign in as the restaurant owner to set up this till.', 'not_signed_in');
+    if (user.role !== 'owner') throw forbidden('Only a restaurant owner can set up a till.', 'not_owner');
+    const home = await ownerHome(user.id);
+    if (!home?.staff_id) throw forbidden('Your account is not linked to a restaurant yet. Ask TableOS support.', 'no_restaurant');
+    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
+    const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 40) : 'Browser';
+    const now = c.get('clock').now();
+    const token = newToken();
+    const tenant = { restaurantId: home.restaurant_id, outletId: home.outlet_id };
+    const terminalId = await withTenant(tenant, async (db) => {
+      const t = await db.query(
+        `INSERT INTO terminals(restaurant_id, outlet_id, kind, name, token_hash, last_seen_at) VALUES ($1, $2, 'browser', $3, $4, $5) RETURNING id`,
+        [home.restaurant_id, home.outlet_id, name, tokenHash(token), now],
+      );
+      await startStaffSession(c, db, { ...tenant, terminalId: t.rows[0].id, staffId: home.staff_id!, now });
+      return t.rows[0].id as string;
+    });
+    setPosCookie(c, TERMINAL_COOKIE, token, 365 * 24 * 3600);
+    return c.json(
+      {
+        terminal: { id: terminalId, name },
+        outlet: { id: home.outlet_id, code: home.code, name: home.outlet_name },
+        staff: { id: home.staff_id, name: home.staff_name, role: 'owner' },
+        message: 'This browser is set up as a till.',
+      },
+      201,
+    );
+  });
+
+  r.post('/pos/switch-user', requirePos(undefined, { terminalOnly: true }), async (c) => {
+    const pos = c.get('pos')!;
+    const body = (await c.req.json().catch(() => ({}))) as { pin?: unknown };
+    const now = c.get('clock').now();
+    const tenant = { restaurantId: pos.restaurantId, outletId: pos.outletId };
+    const result = await withTenant(tenant, async (db) => {
+      const res = await checkPin(db, pos.terminalId, pos.outletId, body.pin, now);
+      if (res.ok) {
+        const old = getCookie(c, STAFF_COOKIE);
+        if (old) await db.query('DELETE FROM staff_sessions WHERE token_hash = $1', [tokenHash(old)]);
+        await startStaffSession(c, db, { ...tenant, terminalId: pos.terminalId, staffId: res.staff.id, now });
+      }
+      return res;
+    });
+    if (!result.ok) throw result.error;
+    return c.json({ staff: result.staff, permissions: ROLE_PERMISSIONS[result.staff.role], message: `Signed in as ${result.staff.name}.` });
+  });
+
+  r.post('/pos/sign-out-user', requirePos(undefined, { terminalOnly: true }), async (c) => {
+    const pos = c.get('pos')!;
+    const s = getCookie(c, STAFF_COOKIE);
+    if (s) await withTenant({ restaurantId: pos.restaurantId }, (db) => db.query('DELETE FROM staff_sessions WHERE token_hash = $1', [tokenHash(s)]));
+    clearPosCookie(c, STAFF_COOKIE);
+    return c.json({ message: 'Signed out. Enter a PIN to continue.' });
+  });
+
+  r.get('/me', async (c) => {
+    const pos = await resolvePos(c);
+    if (pos?.staff) return c.json(meBody(pos));
+    const user = await sessionUser(c.req.raw.headers);
+    if (!user) {
+      if (pos) throw new AppError(401, 'no_staff', 'Enter your PIN to continue.');
+      throw unauthorized('Sign in to continue.', 'not_signed_in');
+    }
+    const home = user.role === 'owner' ? await ownerHome(user.id) : undefined;
+    return c.json({
+      kind: 'user',
+      role: user.role,
+      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      restaurant: home ? { id: home.restaurant_id, name: home.restaurant_name, status: home.status } : null,
+      outlet: home ? { id: home.outlet_id, code: home.code, name: home.outlet_name } : null,
+      terminal: pos ? { id: pos.terminalId } : null,
+      permissions: [],
+    });
+  });
+
+  return r;
+}

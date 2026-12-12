@@ -1,0 +1,44 @@
+/** Permissions by staff role (spec: Common rules > Permissions). */
+export type StaffRole = 'owner' | 'manager' | 'cashier' | 'waiter';
+
+export const PERMISSIONS = [
+  'orders.take', 'stock.mark', 'qr.decide', 'bill.issue', 'payment.record', 'shift.manage',
+  'discount.apply', 'bill.void', 'bill.refund', 'approval.give', 'reports.view',
+  'menu.manage', 'tables.manage', 'staff.manage', 'printer.manage',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+const WAITER: Permission[] = ['orders.take', 'stock.mark', 'qr.decide'];
+const CASHIER: Permission[] = [...WAITER, 'bill.issue', 'payment.record', 'shift.manage'];
+const MANAGER: Permission[] = [...CASHIER, 'discount.apply', 'bill.void', 'bill.refund', 'approval.give', 'reports.view'];
+const OWNER: Permission[] = [...MANAGER, 'menu.manage', 'tables.manage', 'staff.manage', 'printer.manage'];
+
+export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = { waiter: WAITER, cashier: CASHIER, manager: MANAGER, owner: OWNER };
+
+export const can = (role: StaffRole, p: Permission) => ROLE_PERMISSIONS[role].includes(p);
+
+/** What the refused action is, for "<Role>s cannot <action>. Ask a manager or owner." */
+const ACTION: Record<Permission, string> = {
+  'orders.take': 'take orders',
+  'stock.mark': 'mark items out of stock',
+  'qr.decide': 'accept or reject QR orders',
+  'bill.issue': 'issue bills',
+  'payment.record': 'record payments',
+  'shift.manage': 'open or close shifts',
+  'discount.apply': 'apply discounts',
+  'bill.void': 'void bills',
+  'bill.refund': 'refund bills',
+  'approval.give': 'approve discounts, voids or refunds',
+  'reports.view': 'open reports',
+  'menu.manage': 'change the menu',
+  'tables.manage': 'change tables',
+  'staff.manage': 'manage staff',
+  'printer.manage': 'change printer settings',
+};
+
+const OWNER_ONLY: Permission[] = ['menu.manage', 'tables.manage', 'staff.manage', 'printer.manage'];
+
+export function refusal(role: StaffRole, p: Permission): string {
+  const who = `${role[0].toUpperCase()}${role.slice(1)}s`;
+  return `${who} cannot ${ACTION[p]}. ${OWNER_ONLY.includes(p) ? 'Ask the owner.' : 'Ask a manager or owner.'}`;
+}

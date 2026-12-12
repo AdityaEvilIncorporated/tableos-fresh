@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { ownerSignIn } from './helpers.ts';
 
 test('POS shell renders nav, status bar and design tokens', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await page.goto('/tables');
+  await ownerSignIn(page);
   await expect(page).toHaveTitle('TableOS');
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('link', { name: /Tables/ })).toHaveAttribute('aria-current', 'page');
@@ -21,6 +22,7 @@ test('POS shell renders nav, status bar and design tokens', async ({ page }) => 
 });
 
 test('no sideways scroll at 360 px', async ({ page }) => {
+  await ownerSignIn(page);
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of ['/', '/tables', '/order/DEMO-T1', '/restaurants']) {
     await page.goto(path);
@@ -32,7 +34,7 @@ test('no sideways scroll at 360 px', async ({ page }) => {
 });
 
 test('keyboard: nav links are reachable with Tab and show a focus ring', async ({ page }) => {
-  await page.goto('/tables');
+  await ownerSignIn(page);
   await page.keyboard.press('Tab');
   const outline = await page.evaluate(() => {
     const el = document.activeElement as HTMLElement;

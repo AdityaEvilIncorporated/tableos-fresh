@@ -1,11 +1,16 @@
 import { Hono } from 'hono';
 import { createClock, type Clock } from '../core/clock.ts';
 import { AppError, badRequest, isAppError } from '../core/errors.ts';
+import type { PosContext } from './middleware/pos.ts';
+import { authRoutes } from './routes/auth.ts';
+import { onboardingRoutes } from './routes/onboarding.ts';
+import { posRoutes } from './routes/pos.ts';
 import { publicRoutes } from './routes/public.ts';
+import { staffRoutes } from './routes/staff.ts';
 
 export const APP_VERSION = '0.1.0';
 
-export type AppEnv = { Variables: { clock: Clock } };
+export type AppEnv = { Variables: { clock: Clock; pos?: PosContext } };
 
 export interface AppOptions {
   clock?: Clock;
@@ -44,6 +49,10 @@ export function createApp(opts: AppOptions = {}) {
   app.get('/health', (c) => c.text('ok'));
   app.get('/api/version', (c) => c.json({ version: APP_VERSION }));
 
+  app.route('/api/auth', authRoutes());
+  app.route('/api', posRoutes());
+  app.route('/api', onboardingRoutes());
+  app.route('/api/staff', staffRoutes());
   app.route('/api/public', publicRoutes());
 
   if (testClock) {

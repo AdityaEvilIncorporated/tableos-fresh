@@ -1,25 +1,28 @@
 import { Link, NavLink, Outlet, Route, Routes } from 'react-router';
+import { AdminLogin } from './auth/AdminLogin.tsx';
+import { AdminSetup } from './auth/AdminSetup.tsx';
+import { Invite } from './auth/Invite.tsx';
+import { OwnerLogin } from './auth/OwnerLogin.tsx';
+import { Icon } from './components/ui.tsx';
+import { PinDialog } from './pos/PinDialog.tsx';
+import { PosSessionProvider, usePos } from './pos/session.tsx';
+import { StaffPage } from './pos/StaffPage.tsx';
 
-export function Icon({ name }: { name: string }) {
-  return (
-    <span className="ms" aria-hidden="true">
-      {name}
-    </span>
-  );
-}
-
-const POS_NAV = [
+const POS_NAV: { to: string; label: string; icon: string; perm?: string }[] = [
   { to: '/tables', label: 'Tables', icon: 'table_restaurant' },
   { to: '/menu', label: 'Menu', icon: 'restaurant_menu' },
   { to: '/qr-orders', label: 'QR orders', icon: 'qr_code_2' },
-  { to: '/shift', label: 'Shift', icon: 'schedule' },
-  { to: '/reports', label: 'Reports', icon: 'bar_chart' },
+  { to: '/shift', label: 'Shift', icon: 'schedule', perm: 'shift.manage' },
+  { to: '/reports', label: 'Reports', icon: 'bar_chart', perm: 'reports.view' },
   { to: '/prints', label: 'Prints', icon: 'print' },
-  { to: '/staff', label: 'Staff', icon: 'group' },
-  { to: '/settings/printer', label: 'Printer', icon: 'settings' },
+  { to: '/staff', label: 'Staff', icon: 'group', perm: 'staff.manage' },
+  { to: '/settings/printer', label: 'Printer', icon: 'settings', perm: 'printer.manage' },
 ];
 
+const ROLE_NAME: Record<string, string> = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter' };
+
 function StatusBar() {
+  const { me, askPin } = usePos();
   return (
     <div className="status" role="status" aria-live="polite">
       <span>
@@ -31,6 +34,14 @@ function StatusBar() {
       <span>
         <Icon name="print" /> Printer: Virtual
       </span>
+      {me?.staff ? (
+        <span className="who">
+          <Icon name="person" /> {me.staff.name} ({ROLE_NAME[me.staff.role]}) · {me.outlet?.code}
+          <button type="button" className="linkish" onClick={askPin}>
+            Switch user <span className="kbd">Ctrl+K</span>
+          </button>
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -38,20 +49,32 @@ function StatusBar() {
 /** POS layout from build-kit/design: 88 px icon nav, content, 36 px status bar. */
 function PosShell() {
   return (
-    <div className="shell">
+    <PosSessionProvider>
+      {(session) => (
+        <div className="shell">
+          <PosNav />
+          <main className="main" id="main">
+            {session.me?.staff ? <Outlet /> : null}
+          </main>
+          <StatusBar />
+          {session.pinOpen ? <PinDialog closable={!session.needPin} onClose={session.closePin} onDone={() => void session.refresh()} /> : null}
+        </div>
+      )}
+    </PosSessionProvider>
+  );
+}
+
+function PosNav() {
+  const { me, can } = usePos();
+  return (
       <nav className="nav" aria-label="Main">
-        {POS_NAV.map((n) => (
+        {POS_NAV.filter((n) => !me || !n.perm || can(n.perm)).map((n) => (
           <NavLink key={n.to} to={n.to}>
             <Icon name={n.icon} />
             {n.label}
           </NavLink>
         ))}
       </nav>
-      <main className="main" id="main">
-        <Outlet />
-      </main>
-      <StatusBar />
-    </div>
   );
 }
 
@@ -134,18 +157,19 @@ export function AppRoutes() {
     <Routes>
       <Route element={<PlainShell title="" />}>
         <Route path="/" element={<Home />} />
-        <Route path="/login" element={<Placeholder title="Owner sign in" text="Sign in with your email and password." />} />
-        <Route path="/invite/:token" element={<Placeholder title="Set your password" text="Finish setting up your owner account." />} />
+        <Route path="/login" element={<OwnerLogin />} />
+        <Route path="/invite/:token" element={<Invite />} />
         <Route path="/order/:tableCode" element={<Placeholder title="Order" text="Browse the menu and place your order." />} />
         <Route path="*" element={<NotFound />} />
       </Route>
       <Route element={<PlainShell title="Control center" />}>
-        <Route path="/admin/login" element={<Placeholder title="Admin sign in" text="Email, password and authenticator code." />} />
-        <Route path="/admin/setup/:token" element={<Placeholder title="Set up admin account" text="Choose a password and add an authenticator." />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin/setup/:token" element={<AdminSetup />} />
         <Route path="/restaurants" element={<Placeholder title="Restaurants" text="Create restaurants and follow their setup checklist." />} />
       </Route>
       <Route element={<PosShell />}>
-        {POS_PAGES.map(([path, title, text]) => (
+        <Route path="/staff" element={<StaffPage />} />
+        {POS_PAGES.filter(([path]) => path !== '/staff').map(([path, title, text]) => (
           <Route key={path} path={path} element={<Placeholder title={title} text={text} />} />
         ))}
       </Route>

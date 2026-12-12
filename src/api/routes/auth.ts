@@ -1,0 +1,83 @@
+import { Hono, type Context } from 'hono';
+import { AppError } from '../../core/errors.ts';
+import { getAuth } from '../../server/auth.ts';
+import type { AppEnv } from '../app.ts';
+
+export const WRONG_LOGIN = 'Email or password is not correct.';
+export const WRONG_CODE = 'That code is not correct. Enter the current 6-digit code from your authenticator app.';
+
+/** Sign-in failures per normalized email (never per IP): 10 in 15 minutes, then wait. */
+const failures = new Map<string, number[]>();
+const WINDOW_MS = 15 * 60_000;
+const MAX_FAILURES = 10;
+
+export const normalizeEmail = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
+
+function recentFailures(email: string, now: number) {
+  const list = (failures.get(email) ?? []).filter((t) => now - t < WINDOW_MS);
+  failures.set(email, list);
+  return list;
+}
+
+const toSnake = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase() || 'auth_error';
+
+/** Better Auth answers {code, message}; the API contract is {error:{code, message}}. */
+async function reshape(res: Response, override?: { status?: number; code: string; message: string }): Promise<Response> {
+  if (res.status < 400) return res;
+  let code = 'auth_error';
+  let message = 'Sign-in did not work. Try again.';
+  try {
+    const b = (await res.clone().json()) as { code?: string; message?: string };
+    if (b.code) code = toSnake(b.code);
+    if (b.message) message = b.message.endsWith('.') ? b.message : `${b.message}.`;
+  } catch {
+    /* not JSON */
+  }
+  if (override) ({ code, message } = override);
+  const headers = new Headers(res.headers);
+  headers.set('content-type', 'application/json');
+  headers.delete('content-length');
+  return new Response(JSON.stringify({ error: { code, message } }), { status: override?.status ?? res.status, headers });
+}
+
+async function forward(c: Context<AppEnv>, req: Request = c.req.raw) {
+  return getAuth().handler(req);
+}
+
+export function authRoutes() {
+  const r = new Hono<AppEnv>();
+
+  // No public sign-up: owners join by invitation, admins via admin:create.
+  r.all('/sign-up/*', () => {
+    throw new AppError(403, 'signup_disabled', 'Sign-up is not available. Restaurant owners join by invitation from TableOS.');
+  });
+
+  r.post('/sign-in/email', async (c) => {
+    const raw = c.req.raw.clone();
+    const body = (await c.req.json().catch(() => ({}))) as { email?: unknown };
+    const email = normalizeEmail(body.email);
+    const now = c.get('clock').now().getTime();
+    if (email && recentFailures(email, now).length >= MAX_FAILURES) {
+      throw new AppError(429, 'too_many_attempts', 'Too many sign-in attempts. Wait 15 minutes, then try again.');
+    }
+    const res = await forward(c, raw);
+    if (res.status === 401 || res.status === 400) {
+      if (email) recentFailures(email, now).push(now);
+      return reshape(res, { status: 401, code: 'invalid_login', message: WRONG_LOGIN });
+    }
+    if (res.ok && email) failures.delete(email);
+    return reshape(res);
+  });
+
+  r.post('/two-factor/verify-totp', async (c) => {
+    const res = await forward(c);
+    if (res.status >= 400 && res.status < 500) return reshape(res, { status: 401, code: 'invalid_code', message: WRONG_CODE });
+    return reshape(res);
+  });
+
+  r.on(['GET', 'POST'], '/*', async (c) => reshape(await forward(c)));
+  return r;
+}
+
+/** Test helper: forget sign-in failures. */
+export const resetSignInLimits = () => failures.clear();

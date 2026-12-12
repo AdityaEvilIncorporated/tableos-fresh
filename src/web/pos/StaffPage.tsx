@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { ApiError, get, patch, post } from '../api.ts';
+import { Banner, Field, Icon } from '../components/ui.tsx';
+import { usePos } from './session.tsx';
+
+interface Staff {
+  id: string;
+  name: string;
+  role: 'owner' | 'manager' | 'cashier' | 'waiter';
+  active: boolean;
+}
+
+const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter' };
+
+export function StaffPage() {
+  const { can } = usePos();
+  const [staff, setStaff] = useState<Staff[]>([]);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [form, setForm] = useState({ name: '', role: 'waiter', pin: '' });
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<string | null>(null);
+  const [edit, setEdit] = useState({ name: '', role: 'waiter', pin: '' });
+
+  const load = useCallback(async () => {
+    try {
+      setStaff((await get<{ staff: Staff[] }>('/api/staff')).staff);
+      setError('');
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not load staff.');
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    setNote('');
+    try {
+      const r = await post('/api/staff', form);
+      setNote(r.message);
+      setForm({ name: '', role: 'waiter', pin: '' });
+      setFields({});
+      await load();
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
+      else if (err instanceof ApiError && err.code === 'pin_taken') setFields({ pin: err.message });
+      else setError(err instanceof ApiError ? err.message : 'Could not add.');
+    }
+  }
+
+  async function save(s: Staff, body: Record<string, unknown>) {
+    setNote('');
+    try {
+      await patch(`/api/staff/${s.id}`, body);
+      setNote(`${s.name} saved.`);
+      setEditing(null);
+      setError('');
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save.');
+    }
+  }
+
+  if (!can('staff.manage')) {
+    return <Banner kind="error">Only the owner can manage staff.</Banner>;
+  }
+
+  return (
+    <div className="stack">
+      <h1 className="page-title">Staff</h1>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      {note ? <Banner kind="ok">{note}</Banner> : null}
+      <section className="card" style={{ padding: 'var(--s4)', overflowX: 'auto' }}>
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Role</th>
+              <th className="hide-sm">Status</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {staff.map((s) =>
+              editing === s.id ? (
+                <tr key={s.id}>
+                  <td colSpan={4}>
+                    <form
+                      className="actions"
+                      style={{ alignItems: 'flex-end' }}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const body: Record<string, unknown> = { name: edit.name };
+                        if (s.role !== 'owner') body.role = edit.role;
+                        if (edit.pin) body.pin = edit.pin;
+                        void save(s, body);
+                      }}
+                    >
+                      <Field label="Name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+                      {s.role !== 'owner' ? (
+                        <div className="field">
+                          <label htmlFor={`role-${s.id}`}>Role</label>
+                          <select id={`role-${s.id}`} value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
+                            <option value="manager">Manager</option>
+                            <option value="cashier">Cashier</option>
+                            <option value="waiter">Waiter</option>
+                          </select>
+                        </div>
+                      ) : null}
+                      <Field label="New PIN (optional)" type="password" inputMode="numeric" maxLength={4} value={edit.pin} onChange={(e) => setEdit({ ...edit, pin: e.target.value.replace(/\D/g, '') })} />
+                      <button className="btn primary">Save</button>
+                      <button type="button" className="btn" onClick={() => setEditing(null)}>
+                        Cancel
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={s.id}>
+                  <td>{s.name}</td>
+                  <td>{ROLE_LABEL[s.role]}</td>
+                  <td className="hide-sm">
+                    {s.active ? (
+                      <span className="chip free">
+                        <Icon name="check_circle" />
+                        Active
+                      </span>
+                    ) : (
+                      <span className="chip busy">
+                        <Icon name="block" />
+                        Inactive
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <div className="actions" style={{ justifyContent: 'flex-end' }}>
+                      <button
+                        className="btn"
+                        onClick={() => {
+                          setEditing(s.id);
+                          setEdit({ name: s.name, role: s.role === 'owner' ? 'waiter' : s.role, pin: '' });
+                        }}
+                      >
+                        Edit<span className="sr-only"> {s.name}</span>
+                      </button>
+                      {s.role !== 'owner' ? (
+                        <button className={`btn${s.active ? ' danger' : ''}`} onClick={() => void save(s, { active: !s.active })}>
+                          {s.active ? 'Deactivate' : 'Reactivate'}
+                          <span className="sr-only"> {s.name}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      </section>
+      <section className="card" style={{ padding: 'var(--s4)' }}>
+        <h2 style={{ marginTop: 0, fontSize: 'var(--fs-lg)' }}>Add staff</h2>
+        <form className="actions" style={{ alignItems: 'flex-start' }} onSubmit={add} noValidate>
+          <Field label="Name" value={form.name} error={fields.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <div className={`field${fields.role ? ' has-error' : ''}`}>
+            <label htmlFor="new-role">Role</label>
+            <select id="new-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              <option value="manager">Manager</option>
+              <option value="cashier">Cashier</option>
+              <option value="waiter">Waiter</option>
+            </select>
+          </div>
+          <Field label="PIN (4 digits)" type="password" inputMode="numeric" maxLength={4} value={form.pin} error={fields.pin} onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '') })} />
+          <button className="btn primary" style={{ marginTop: 22 }}>
+            <Icon name="person_add" /> Add staff
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}

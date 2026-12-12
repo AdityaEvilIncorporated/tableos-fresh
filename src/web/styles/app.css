@@ -21,6 +21,7 @@
 @media (max-width: 480px) {
   .page, .main { padding: var(--s4); }
   .topbar { padding: var(--s3) var(--s4); }
+  .status > span:not(:first-child):not(.who) { display: none; }
 }
 
 /* 80 mm receipt preview (print-*.html mockups): black on white, monospace, 48 columns. */
@@ -28,3 +29,33 @@
 .receipt pre { margin: 0; font: 12px/1.35 'Courier New', monospace; white-space: pre; }
 .receipt .b { font-weight: 700; }
 .receipt .x2 { font-size: 24px; line-height: 1.2; font-weight: 700; }
+
+/* Forms, banners and sign-in cards (pos-signin.html, control-signin.html) */
+.ban { padding: var(--s3) var(--s4); border-radius: var(--r-md); font-weight: var(--fw-med); display: flex; gap: var(--s2); align-items: flex-start; }
+.ban.ok { background: var(--free-bg); color: var(--free-fg); }
+.ban.er { background: var(--danger-bg); color: var(--danger); }
+.ban.wn { background: var(--busy-bg); color: var(--busy-fg); }
+.field label { font-weight: var(--fw-med); }
+.field.has-error input, .field.has-error select { border-color: var(--danger); }
+.field-error { color: var(--danger); font-weight: var(--fw-med); font-size: var(--fs-sm); display: inline-flex; gap: var(--s1); align-items: center; }
+.field .hint { font-weight: var(--fw-reg); font-size: var(--fs-xs); }
+.auth-card { max-width: 440px; margin: 8vh auto; padding: var(--s5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+.auth-card .btn.primary { justify-content: center; min-height: 52px; }
+.pin-input { letter-spacing: 8px; font-size: var(--fs-lg) !important; }
+.qr { width: 200px; height: 200px; background: #fff; padding: 8px; border-radius: var(--r-md); border: 1px solid var(--border); }
+.qr svg { width: 100%; height: 100%; }
+.secret { font-family: 'Courier New', monospace; word-break: break-all; background: var(--surface-2); padding: var(--s2) var(--s3); border-radius: var(--r-sm); }
+
+/* Modal dialog (PIN + reason) */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(16, 40, 36, 0.45); display: grid; place-items: center; z-index: var(--z-modal); padding: var(--s4); }
+.modal { width: min(400px, 100%); background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-2); padding: var(--s5); }
+.pinpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+.pinpad .btn { justify-content: center; min-height: 56px; font-size: var(--fs-lg); }
+
+/* Simple data table */
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { text-align: left; color: var(--muted); font-weight: var(--fw-med); }
+.tbl td, .tbl th { padding: var(--s3) var(--s2); border-bottom: 1px solid var(--border); }
+.status .who { margin-left: auto; }
+.status button.linkish { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; min-height: 28px; }
+@media (max-width: 480px) { .tbl .hide-sm { display: none; } }

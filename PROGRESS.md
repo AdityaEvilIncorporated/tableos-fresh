@@ -8,7 +8,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | schema-seed | feat/schema-seed | merged | unit 32, acceptance 16, e2e 3 | Seed contract in docs/seed.md. Admin TOTP key changed to an ASCII secret so Better Auth's own TOTP works (see seed-data.ts). |
 | escpos | feat/escpos | merged | unit 41, acceptance 20, e2e 3 | `src/escpos/` (encode, render, documents, transports) and `ReceiptPreview`. Cloud refuses network printing with the spec message. |
 | go-live | feat/go-live | merged | unit 50, acceptance 32, e2e 3 | `npx go-live` (dry run, apply, update, teardown, smoke), Dockerfile, docs/go-live.md. Nothing deploys without `--apply`. Also adds `admin:create` and the public menu endpoint used by the smoke check. |
-| auth-roles | feat/auth-roles | not started | | |
+| auth-roles | feat/auth-roles | merged | unit 59, acceptance 44, e2e 7 | Admin TOTP login and setup link, owner invites at /api/invites, till cookies with PIN switching (Ctrl+K), lockout after 5 wrong PINs, staff page, role permissions. |
 | menu-tables | feat/menu-tables | not started | | |
 | control-center | feat/control-center | not started | | |
 | orders-kot | feat/orders-kot | not started | | |
@@ -27,7 +27,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-auth-roles, then menu-tables.
+menu-tables.
 
 ## Notes for later tasks
 - auth-roles: Better Auth config is in `src/server/auth.ts`; schema in `002_auth.sql`. Regenerate SQL with `scripts/auth-schema.ts` if the config changes. Invitation tokens are stored as SHA-256 hex.

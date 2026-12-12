@@ -29,11 +29,15 @@ describe.skipIf(!url)('data model and row-level security', () => {
     expect(items.rows).toContainEqual({ name: 'Fresh Lime Soda', price_paise: 9000, gst_rate: 18, out_of_stock: false });
     const v = await db.query(`select v.name, v.price_paise from item_variants v join menu_items i on i.id = v.item_id where i.name = 'Dal Makhani' order by v.position`);
     expect(v.rows).toEqual([{ name: 'Half', price_paise: 18000 }, { name: 'Full', price_paise: 30000 }]);
-    const staff = await db.query(`select name, role from staff where outlet_id = $1 order by name`, [DEMO.outletId]);
+    // Other test files add staff and invitations to the same database: look at the seeded rows by id.
+    const seededStaff = ['Priya', 'Arjun', 'Meera', 'Ravi'].map((n) => ids.staff('DEMO', n));
+    const staff = await db.query(`select name, role from staff where outlet_id = $1 and id = any($2) order by name`, [DEMO.outletId, seededStaff]);
     expect(staff.rows).toEqual([
       { name: 'Arjun', role: 'cashier' }, { name: 'Meera', role: 'manager' }, { name: 'Priya', role: 'owner' }, { name: 'Ravi', role: 'waiter' },
     ]);
-    const inv = await db.query(`select email, expires_at > now() as valid from invitations order by email`);
+    const inv = await db.query(`select email, expires_at > now() as valid from invitations where id = any($1) order by email`, [
+      ['new-owner@fresh.test', 'late-owner@fresh.test'].map((e) => ids.invitation('FRSH', e)),
+    ]);
     expect(inv.rows).toEqual([{ email: 'late-owner@fresh.test', valid: false }, { email: 'new-owner@fresh.test', valid: true }]);
     const admin = await db.query(`select u.role, u."twoFactorEnabled", count(t.id)::int as totp from "user" u left join "twoFactor" t on t."userId" = u.id where u.email = 'admin@tableos.test' group by 1, 2`);
     expect(admin.rows[0]).toEqual({ role: 'admin', twoFactorEnabled: true, totp: 1 });
