@@ -16,7 +16,7 @@ Never put them in the repository, a `.env` file you commit, or a chat.**
 | Optional: an **SMTP email account** (for example Google Workspace or Gmail with an app password, Zoho Mail, Brevo, Amazon SES) | Emailing owner invite links and the owner's day summary at shift close. Without it, you copy invite links by hand and no summaries are emailed. | Usually free at this volume. |
 | Optional: a **Windows 10/11 PC** at each outlet that needs offline billing, and an **80 mm network (LAN/Wi-Fi) ESC/POS printer** | The TableOS Windows app and printed KOTs and bills. Without the app, use the virtual printer (on-screen previews). | Hardware only. |
 
-No payment gateway, SMS or WhatsApp account is needed in 0.1.0.
+No payment gateway, SMS or WhatsApp account is needed in this version.
 
 ## 2. Every setting, and who sets it
 | Setting | What it is | Who sets it | Where |
@@ -26,7 +26,7 @@ No payment gateway, SMS or WhatsApp account is needed in 0.1.0.
 | `BETTER_AUTH_SECRET` | Signs sign-in cookies; 64 hex characters | `go-live`, generated | Secret Manager `tableos-auth-secret` |
 | `BETTER_AUTH_URL`, `PUBLIC_BASE_URL` | The public address, used in invite links and QR codes | `go-live`, after deploy | Cloud Run service variables |
 | `NODE_ENV=production` | Turns off test-only features | `go-live` | Cloud Run service variables |
-| `SMTP_URL` (optional) | Outgoing email server, like `smtps://user:password@smtp.example.com:465` | **You** | Secret Manager `tableos-smtp-url`, attached to the service (section 5) |
+| `SMTP_URL` (optional) | Outgoing email server, like `smtps://USER:PASS@smtp.example.com:465` | **You** | Secret Manager `tableos-smtp-url`, attached to the service (section 5) |
 | `MAIL_FROM` (optional) | Sender shown on emails, like `Spice Route via TableOS <no-reply@yourdomain.in>`; defaults to `TableOS <no-reply@tableos.invalid>` | **You** | Cloud Run service variables (section 5) |
 | `TABLEOS_DEFAULT_SERVER_URL` | Server address pre-filled on the Windows app's first-run screen | **You** | GitHub → Settings → Secrets and variables → Actions → **Variables** (section 6) |
 | Admin email | The first control center admin | **You** | `go-live --admin-email` |
@@ -66,10 +66,10 @@ Do not run `npm run db:seed` or `npm run db:demo` against the live database: the
 Use docs/DEMO.md on a local or separate test project instead.
 
 ## 5. Email (optional, do it any time)
-In Cloud Shell, with your SMTP provider's server, user and password (an app password, not your normal one). Type the value
+In Cloud Shell, with your SMTP provider's server, user and password (an app password, not your normal one; put it in place of PASS). Type the value
 yourself; it goes straight into Secret Manager and is not stored in your shell history if you start the line with a space:
 ```sh
- printf '%s' 'smtps://USER:APP-PASSWORD@smtp.example.com:465' | gcloud secrets create tableos-smtp-url --data-file=- --project my-tableos
+ printf '%s' 'smtps://USER:PASS@smtp.example.com:465' | gcloud secrets create tableos-smtp-url --data-file=- --project my-tableos
 gcloud run services update tableos --region asia-south1 --project my-tableos \
   --update-secrets=SMTP_URL=tableos-smtp-url:latest \
   --update-env-vars='MAIL_FROM=TableOS <no-reply@yourdomain.in>'
@@ -87,8 +87,8 @@ Cloud Run → `tableos` → Logs.
 1. GitHub → this repository → Settings → Secrets and variables → Actions → **Variables** → New repository variable:
    name `TABLEOS_DEFAULT_SERVER_URL`, value your `TableOS is live at` address.
 2. Actions → **Windows app** → Run workflow (branch `main`). When it finishes, download the `TableOS-Setup` artifact
-   (`TableOS-Setup-<version>.exe`) from the run page. A GitHub release also carries the installer, but only one built after step 1
-   has your address filled in; with an older one, type the address on the first-run screen.
+   (`TableOS-Setup-<version>.exe`) from the run page. A GitHub release (Actions → **Release**) also carries the installer, but only
+   one built after step 1 has your address filled in; with an older one, type the address on the first-run screen.
 3. On the billing PC run the installer. It is not code-signed, so Windows SmartScreen shows "Windows protected your PC":
    choose **More info → Run anyway**.
 4. First run: server address (pre-filled), owner email and password → `Connect this PC`. Allow TableOS through the Windows
