@@ -37,7 +37,7 @@ function startStaffSession(c: Parameters<typeof setPosCookie>[0], db: { query: (
   setPosCookie(c, STAFF_COOKIE, token, STAFF_SESSION_HOURS * 3600);
   return db.query(
     `INSERT INTO staff_sessions(restaurant_id, outlet_id, terminal_id, staff_id, token_hash, expires_at) VALUES ($1, $2, $3, $4, $5, $6)`,
-    [p.restaurantId, p.outletId, p.terminalId, p.staffId, tokenHash(token), new Date(p.now.getTime() + STAFF_SESSION_HOURS * 3600_000)],
+    [p.restaurantId, p.outletId, p.terminalId, p.staffId, tokenHash(token), new Date(Date.now() + STAFF_SESSION_HOURS * 3600_000)],
   );
 }
 

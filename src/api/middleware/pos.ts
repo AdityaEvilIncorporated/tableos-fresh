@@ -35,7 +35,6 @@ export const clearPosCookie = (c: Context, name: string) => deleteCookie(c, name
 export async function resolvePos(c: Context<AppEnv>): Promise<PosContext | null> {
   const t = getCookie(c, TERMINAL_COOKIE);
   if (!t) return null;
-  const now = c.get('clock').now();
   const db = getOwnerPool();
   const term = await db.query(
     `SELECT t.id, t.restaurant_id, t.outlet_id, o.code, o.name AS outlet_name, r.name AS restaurant_name, r.status
@@ -51,7 +50,8 @@ export async function resolvePos(c: Context<AppEnv>): Promise<PosContext | null>
     const r = await db.query(
       `SELECT st.id, st.name, st.role FROM staff_sessions ss JOIN staff st ON st.id = ss.staff_id
         WHERE ss.token_hash = $1 AND ss.terminal_id = $2 AND ss.expires_at > $3 AND st.active AND st.deleted_at IS NULL`,
-      [tokenHash(s), row.id, now],
+      // Session expiry follows the real clock, not the business clock (which tests may move).
+      [tokenHash(s), row.id, new Date()],
     );
     staff = r.rows[0] ?? null;
   }

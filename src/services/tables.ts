@@ -89,12 +89,18 @@ export async function createTable(db: Db, s: Scope & { outletCode: string }, bod
   // Codes outlive renames and deletes, so a code can be taken by a table with another label now.
   const taken = await db.query(`SELECT 1 FROM tables WHERE code = $1`, [code]);
   if (taken.rowCount) throw conflict(`Table code ${code} is already in use. Choose another label.`, 'table_code_taken');
-  const r = await db.query(
-    `INSERT INTO tables(restaurant_id, outlet_id, label, seats, code, position)
-     VALUES ($1, $2, $3, $4, $5, (SELECT coalesce(max(position), 0) + 1 FROM tables WHERE outlet_id = $2))
-     RETURNING id`,
-    [s.restaurantId, s.outletId, input.label, input.seats, code],
-  );
+  const r = await db
+    .query(
+      `INSERT INTO tables(restaurant_id, outlet_id, label, seats, code, position)
+       VALUES ($1, $2, $3, $4, $5, (SELECT coalesce(max(position), 0) + 1 FROM tables WHERE outlet_id = $2))
+       RETURNING id`,
+      [s.restaurantId, s.outletId, input.label, input.seats, code],
+    )
+    .catch((e: { code?: string }) => {
+      // Two tills adding the same label at the same moment: the second gets the normal message.
+      if (e.code === '23505') throw conflict(`A table named ${input.label} already exists.`, 'table_exists');
+      throw e;
+    });
   return getTable(db, s.outletId, r.rows[0].id);
 }
 

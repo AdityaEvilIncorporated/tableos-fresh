@@ -17,6 +17,8 @@ export interface BillDoc {
   total: number;
   payments?: { method: string; amount: number }[];
   change?: number;
+  /** A voided bill keeps its number and prints VOID. */
+  void?: boolean;
 }
 
 export interface TicketLine {
@@ -106,6 +108,7 @@ function billLines(d: BillDoc): PrintLine[] {
     T(center(`GSTIN: ${d.restaurant.gstin}`)),
     T(center(`FSSAI: ${d.restaurant.fssai}`)),
     T(center('TAX INVOICE'), { bold: true }),
+    ...(d.void ? [T(center('*** VOID ***'), { bold: true })] : []),
     T(rule()),
     T(lr(`Invoice: ${d.invoiceNumber}`, `Table ${d.table}`)),
     T(lr(d.date, d.time)),

@@ -28,7 +28,9 @@ export async function newApi(baseURL = BASE): Promise<Api> {
 }
 
 export function uniq(prefix = 'x') {
-  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.slice(0, 10);
+  // Labels are at most 10 characters, so keep the random part up front: tests create many at once.
+  const rnd = Array.from({ length: 10 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+  return `${prefix}${rnd}`.slice(0, 10);
 }
 
 // ---------- TOTP (SHA-1, 6 digits, 30 s) ----------

@@ -13,7 +13,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | control-center | feat/control-center | merged | unit 75, acceptance 58, e2e 13 | Admin restaurant list, create with outlet and 7-day owner invite link (emailed only when SMTP_URL is set), live 5-row checklist, suspend/reactivate (blocks owner sign-in and till setup), new invite link. |
 | orders-kot | feat/orders-kot | merged | unit 79, acceptance 63, e2e 15 | Order screen (menu, variants/add-ons dialog, notes, qty), KOTs numbered per IST business date, cancel tickets with reason, move/merge, billed-table lock, suspended-restaurant block on new orders, offline banner. |
 | qr-ordering | feat/qr-ordering | not started | | |
-| billing-payments | feat/billing-payments | not started | | |
+| billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
 | print-jobs | feat/print-jobs | not started | | |
 | shifts-reports | feat/shifts-reports | not started | | |
 | hub | feat/hub | not started | | |
@@ -27,7 +27,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-billing-payments, then qr-ordering.
+qr-ordering.
 
 ## Decisions
 Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
@@ -41,6 +41,12 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Owner invites are emailed only when `SMTP_URL` is set; otherwise the admin copies the link (spec fallback).
 - A suspended restaurant's owner gets 409 after a correct password and no session is kept; a wrong password still gets 401.
 - Offline browser POS: the page content sits in a disabled fieldset, so every button and field is disabled until the connection returns.
+
+- Staff sessions expire 12 hours after sign-in by the real clock, not the business clock that tests can move.
+- Discounts of 0 need no approval; a discount above 0 by a cashier needs a manager or owner PIN. Approver PINs do not count towards the till's PIN lockout.
+- The reference refund test billed with a cashier on a table the cashier created; tables are owner-only in the spec, so the rewritten test has the owner add the table. Assertions are unchanged.
+- The acceptance fixture's `uniq()` used mostly the timestamp, so ten labels made at once could collide; it now uses random characters. Two tills adding the same label at once get the normal 409.
+- A voided bill prints `*** VOID ***` under `TAX INVOICE` and keeps its number.
 
 ## Blocked
 Nothing yet.

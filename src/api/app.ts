@@ -4,6 +4,7 @@ import { AppError, badRequest, isAppError } from '../core/errors.ts';
 import type { PosContext } from './middleware/pos.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
+import { billRoutes } from './routes/bills.ts';
 import { menuRoutes } from './routes/menu.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { onboardingRoutes } from './routes/onboarding.ts';
@@ -61,6 +62,7 @@ export function createApp(opts: AppOptions = {}) {
   app.route('/api', menuRoutes());
   app.route('/api', tableRoutes());
   app.route('/api', orderRoutes());
+  app.route('/api', billRoutes());
   app.route('/api/public', publicRoutes());
 
   if (testClock) {

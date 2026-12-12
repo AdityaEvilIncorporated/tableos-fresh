@@ -20,7 +20,7 @@ const body = async (c: Context) => {
   return b as Record<string, unknown>;
 };
 
-function scope(c: Context<AppEnv>): OrderScope {
+export function scope(c: Context<AppEnv>): OrderScope {
   const p = posOf(c);
   return {
     restaurantId: p.restaurantId,
@@ -28,6 +28,7 @@ function scope(c: Context<AppEnv>): OrderScope {
     restaurantStatus: p.restaurantStatus,
     staffId: p.staff.id,
     staffName: p.staff.name,
+    staffRole: p.staff.role,
     now: c.get('clock').now(),
   };
 }

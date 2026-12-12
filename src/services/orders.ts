@@ -10,6 +10,7 @@ export interface OrderScope {
   restaurantStatus: 'active' | 'suspended';
   staffId: string;
   staffName: string;
+  staffRole: 'owner' | 'manager' | 'cashier' | 'waiter';
   now: Date;
 }
 
@@ -65,14 +66,14 @@ export interface TicketView {
 const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 /** Lock the table row so changes to one table's order happen one at a time. */
-async function lockTable(db: Db, outletId: string, id: unknown): Promise<TableRow> {
+export async function lockTable(db: Db, outletId: string, id: unknown): Promise<TableRow> {
   if (!isUuid(id)) throw notFound('This table no longer exists.');
   const r = await db.query(`SELECT id, label, code FROM tables WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL FOR UPDATE`, [id, outletId]);
   if (!r.rowCount) throw notFound('This table no longer exists.');
   return r.rows[0];
 }
 
-async function liveOrder(db: Db, tableId: string): Promise<LiveOrder | null> {
+export async function liveOrder(db: Db, tableId: string): Promise<LiveOrder | null> {
   const r = await db.query(`SELECT id, status FROM orders WHERE table_id = $1 AND status IN ('open', 'billed') FOR UPDATE`, [tableId]);
   return r.rows[0] ?? null;
 }
@@ -119,6 +120,7 @@ export async function readOrder(db: Db, outletId: string, tableId: string) {
   const table = { id: t.rows[0].id, label: t.rows[0].label, code: t.rows[0].code, seats: t.rows[0].seats };
   if (!o.rowCount) return { table, status: 'free' as const, order: null };
   const items = await orderLines(db, o.rows[0].id);
+  const bill = await db.query(`SELECT id FROM bills WHERE order_id = $1 AND status = 'unpaid' ORDER BY created_at DESC LIMIT 1`, [o.rows[0].id]);
   const live = items.filter((i) => i.status !== 'cancelled');
   return {
     table,
@@ -130,6 +132,7 @@ export async function readOrder(db: Db, outletId: string, tableId: string) {
       items,
       pendingCount: items.filter((i) => i.status === 'pending').length,
       subtotalPaise: live.reduce((s, i) => s + i.linePaise, 0),
+      billId: (bill.rows[0]?.id ?? null) as string | null,
     },
   };
 }
@@ -309,22 +312,29 @@ export async function readTicket(db: Db, id: string): Promise<TicketView> {
   };
 }
 
-export async function sendToKitchen(db: Db, s: OrderScope, tableId: string) {
-  const t = await lockTable(db, s.outletId, tableId);
-  const order = await liveOrder(db, t.id);
-  assertChangeable(t, order);
-  const pending = order ? await db.query(`SELECT id FROM order_items WHERE order_id = $1 AND status = 'pending'`, [order.id]) : null;
-  if (!order || !pending?.rowCount) throw conflict(NOTHING_TO_SEND, 'nothing_to_send');
+/** Send every unsent line of the order on a new KOT. The caller holds the table lock. Returns null when nothing is unsent. */
+export async function sendPending(db: Db, s: OrderScope, t: { id: string }, orderId: string) {
+  const pending = await db.query(`SELECT id FROM order_items WHERE order_id = $1 AND status = 'pending'`, [orderId]);
+  if (!pending.rowCount) return null;
   const date = businessDate(s.now);
   const no = await nextTicketNo(db, s, date);
   const k = await db.query(
     `INSERT INTO kitchen_tickets(restaurant_id, outlet_id, order_id, table_id, business_date, ticket_no, kind, staff_id, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, 'new', $7, $8) RETURNING id`,
-    [s.restaurantId, s.outletId, order.id, t.id, date, no, s.staffId, s.now],
+    [s.restaurantId, s.outletId, orderId, t.id, date, no, s.staffId, s.now],
   );
-  await db.query(`UPDATE order_items SET status = 'sent', ticket_id = $2, updated_at = now() WHERE order_id = $1 AND status = 'pending'`, [order.id, k.rows[0].id]);
-  await touch(db, order.id);
-  return { ticket: await readTicket(db, k.rows[0].id), order: await readOrder(db, s.outletId, t.id) };
+  await db.query(`UPDATE order_items SET status = 'sent', ticket_id = $2, updated_at = now() WHERE order_id = $1 AND status = 'pending'`, [orderId, k.rows[0].id]);
+  await touch(db, orderId);
+  return readTicket(db, k.rows[0].id);
+}
+
+export async function sendToKitchen(db: Db, s: OrderScope, tableId: string) {
+  const t = await lockTable(db, s.outletId, tableId);
+  const order = await liveOrder(db, t.id);
+  assertChangeable(t, order);
+  const ticket = order ? await sendPending(db, s, t, order.id) : null;
+  if (!ticket) throw conflict(NOTHING_TO_SEND, 'nothing_to_send');
+  return { ticket, order: await readOrder(db, s.outletId, t.id) };
 }
 
 export async function cancelLine(db: Db, s: OrderScope, id: string, body: Record<string, unknown>) {
@@ -344,6 +354,13 @@ export async function cancelLine(db: Db, s: OrderScope, id: string, body: Record
   await db.query(
     `UPDATE order_items SET status = 'cancelled', cancel_reason = $2, cancel_ticket_id = $3, updated_at = now() WHERE id = $1`,
     [id, reason, k.rows[0].id],
+  );
+  // Cancelling a sent item needs no approval; managers and owners count as their own approver.
+  const lineAmount = await db.query(`SELECT (unit_price_paise + addons_paise) * qty AS amount FROM order_items WHERE id = $1`, [id]);
+  await db.query(
+    `INSERT INTO approvals(restaurant_id, outlet_id, action, ref_id, amount_paise, reason, requested_by, approved_by, created_at)
+     VALUES ($1, $2, 'cancel_item', $3, $4, $5, $6, $7, $8)`,
+    [s.restaurantId, s.outletId, id, lineAmount.rows[0].amount, reason, s.staffId, s.staffRole === 'manager' || s.staffRole === 'owner' ? s.staffId : null, s.now],
   );
   await closeIfEmpty(db, line.order_id, s.now);
   return { ticket: await readTicket(db, k.rows[0].id), order: await readOrder(db, s.outletId, table.id) };

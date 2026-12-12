@@ -11,6 +11,7 @@ import { MenuPage } from './pos/MenuPage.tsx';
 import { AdminGate, RestaurantPage, RestaurantsPage } from './admin/Restaurants.tsx';
 import { TablesPage } from './pos/TablesPage.tsx';
 import { OrderPage } from './pos/OrderPage.tsx';
+import { BillPage } from './pos/BillPage.tsx';
 import { OFFLINE_MESSAGE, useOnline } from './pos/online.ts';
 
 const POS_NAV: { to: string; label: string; icon: string; perm?: string }[] = [
@@ -190,6 +191,7 @@ export function AppRoutes() {
         <Route path="/menu" element={<MenuPage />} />
         <Route path="/tables" element={<TablesPage />} />
         <Route path="/tables/:id" element={<OrderPage />} />
+        <Route path="/bills/:id" element={<BillPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (
           <Route key={path} path={path} element={<Placeholder title={title} text={text} />} />
         ))}

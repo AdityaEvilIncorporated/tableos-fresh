@@ -139,3 +139,17 @@ button.linkish { background: none; border: 0; color: var(--primary); text-decora
   .items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .order-screen .field.inline input { width: 100%; }
 }
+
+/* Bill screen */
+.bill-screen { display: grid; grid-template-columns: 1fr 380px; gap: var(--s4); align-items: start; }
+.bill-screen .receipt { margin: 0; }
+.tabs { display: flex; gap: var(--s2); }
+.tabs .btn { flex: 1; justify-content: center; }
+.tabs .btn[aria-selected='true'] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.split { display: grid; grid-template-columns: 1fr auto; gap: var(--s2); align-items: end; }
+ul.plain, ol.plain { list-style: none; margin: var(--s2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.totals { display: grid; grid-template-columns: 1fr auto; gap: var(--s1) var(--s4); margin: 0; }
+.totals dd { margin: 0; text-align: right; }
+.totals .grand { font-weight: var(--fw-bold); font-size: var(--fs-lg); border-top: 1px solid var(--border); padding-top: var(--s2); }
+a.btn { text-decoration: none; justify-content: center; }
+@media (max-width: 1023px) { .bill-screen { grid-template-columns: 1fr; } }

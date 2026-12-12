@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { formatPaise } from '../../shared/money.ts';
+import { formatPaise, parseRupees } from '../../shared/money.ts';
 import { ApiError, del, get, patch, post } from '../api.ts';
 import { Banner, Field, Icon } from '../components/ui.tsx';
 import type { TableRow } from './TablesPage.tsx';
+import { usePos } from './session.tsx';
 
 interface Price {
   id: string;
@@ -40,7 +41,7 @@ interface Line {
 interface OrderState {
   table: { id: string; label: string; code: string; seats: number };
   status: 'free' | 'occupied' | 'billed';
-  order: null | { id: string; status: string; items: Line[]; pendingCount: number; subtotalPaise: number };
+  order: null | { id: string; status: string; items: Line[]; pendingCount: number; subtotalPaise: number; billId: string | null };
 }
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
@@ -62,6 +63,8 @@ export function OrderPage() {
   const [choosing, setChoosing] = useState<MenuItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState<'move' | 'merge' | null>(null);
+  const [billing, setBilling] = useState(false);
+  const { can } = usePos();
 
   const load = useCallback(async () => {
     try {
@@ -111,10 +114,14 @@ export function OrderPage() {
         e.preventDefault();
         if (state?.order?.pendingCount && navigator.onLine) void send();
       }
+      if (e.key === 'F4' && state?.order?.items.some((i) => i.status !== 'cancelled') && state.status === 'occupied' && can('bill.issue')) {
+        e.preventDefault();
+        setBilling(true);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [send, state]);
+  }, [send, state, can]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -201,6 +208,19 @@ export function OrderPage() {
         <button type="button" className="btn primary big" disabled={busy || billed || !state.order?.pendingCount} onClick={() => void send()}>
           Send to kitchen <span className="kbd">F2</span>
         </button>
+        {billed && state.order?.billId ? (
+          <Link className="btn big" to={`/bills/${state.order.billId}`}>
+            <Icon name="receipt_long" />
+            Open bill
+          </Link>
+        ) : null}
+        {!billed && can('bill.issue') && state.order?.items.some((i) => i.status !== 'cancelled') ? (
+          <button type="button" className="btn big" disabled={busy} onClick={() => setBilling(true)}>
+            <Icon name="receipt_long" />
+            Bill <span className="kbd">F4</span>
+          </button>
+        ) : null}
+        {billing ? <BillDialog tableId={t.id} label={t.label} onClose={() => setBilling(false)} onIssued={(billId) => nav(`/bills/${billId}`)} /> : null}
         {state.order && !billed ? (
           <div className="actions">
             <button type="button" className="btn" onClick={() => setMoving('move')}>
@@ -454,5 +474,150 @@ function MoveDialog({ kind, from, onClose, onDone }: { kind: 'move' | 'merge'; f
         </div>
       </form>
     </div>
+  );
+}
+
+interface Preview {
+  subtotal: number;
+  discount: number;
+  taxes: { rate: number; cgst: number; sgst: number }[];
+  roundOff: number;
+  total: number;
+}
+
+function BillDialog({ tableId, label, onClose, onIssued }: { tableId: string; label: string; onClose: () => void; onIssued: (billId: string) => void }) {
+  const { can } = usePos();
+  const [kind, setKind] = useState<'none' | 'percent' | 'amount'>('none');
+  const [value, setValue] = useState('');
+  const [pin, setPin] = useState('');
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const discount = (() => {
+    if (kind === 'none' || !value.trim()) return { ok: true as const, d: undefined };
+    if (kind === 'percent') {
+      const n = Number(value);
+      return Number.isInteger(n) && n >= 0 && n <= 100 ? { ok: true as const, d: { type: 'percent', value: n } } : { ok: false as const, msg: 'Enter a whole percentage from 0 to 100.' };
+    }
+    const p = parseRupees(value);
+    return p !== null && p >= 0 ? { ok: true as const, d: { type: 'amount', value: p } } : { ok: false as const, msg: 'Enter an amount like 50 or 50.50.' };
+  })();
+  const needsPin = Boolean(discount.ok && discount.d && discount.d.value > 0 && !can('discount.apply'));
+
+  useEffect(() => {
+    if (!discount.ok) return;
+    const h = window.setTimeout(() => {
+      post<Preview>(`/api/tables/${tableId}/bill/preview`, { discount: discount.d })
+        .then((p) => { setPreview(p); setFields({}); })
+        .catch((e) => (e instanceof ApiError && Object.keys(e.fields).length ? setFields(e.fields) : setErr(message(e, 'Could not work out the bill.'))));
+    }, 200);
+    return () => window.clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tableId, kind, value]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  async function issue(e: FormEvent) {
+    e.preventDefault();
+    if (!discount.ok) return setFields({ discount: discount.msg });
+    setBusy(true);
+    try {
+      const r = await post(`/api/tables/${tableId}/bill`, { discount: discount.d, ...(needsPin ? { approverPin: pin } : {}) });
+      onIssued(r.bill.id);
+    } catch (x) {
+      if (x instanceof ApiError && (x.code === 'approval_required' || x.code === 'wrong_approver')) setFields({ pin: x.message });
+      else if (x instanceof ApiError && Object.keys(x.fields).length) setFields(x.fields);
+      else setErr(message(x, 'Could not issue the bill.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop">
+      <form className="modal stack" role="dialog" aria-modal="true" aria-label={`Bill table ${label}`} onSubmit={issue}>
+        <div className="row">
+          <h2 className="section-title">Bill table {label}</h2>
+          <button type="button" className="btn" onClick={onClose} aria-label="Close">
+            <Icon name="close" /> <span className="kbd">Esc</span>
+          </button>
+        </div>
+        {err ? <Banner kind="error">{err}</Banner> : null}
+        <div className="field">
+          <label htmlFor="disc-kind">Discount</label>
+          <select id="disc-kind" value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setValue(''); }}>
+            <option value="none">No discount</option>
+            <option value="percent">Percentage (%)</option>
+            <option value="amount">Flat amount (₹)</option>
+          </select>
+        </div>
+        {kind !== 'none' ? (
+          <Field
+            label={kind === 'percent' ? 'Discount (%)' : 'Discount (₹)'}
+            inputMode="decimal"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            error={fields.discount ?? (!discount.ok ? discount.msg : undefined)}
+          />
+        ) : null}
+        {needsPin ? (
+          <Field
+            label="Manager or owner PIN"
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            autoComplete="off"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            error={fields.pin}
+            hint="A manager or owner must approve this discount."
+          />
+        ) : null}
+        {preview ? (
+          <dl className="totals">
+            <dt>Subtotal</dt>
+            <dd>{formatPaise(preview.subtotal)}</dd>
+            {preview.discount ? (
+              <>
+                <dt>Discount</dt>
+                <dd>−{formatPaise(preview.discount)}</dd>
+              </>
+            ) : null}
+            {preview.taxes.map((t) => (
+              <TaxRows key={t.rate} rate={t.rate} cgst={t.cgst} sgst={t.sgst} />
+            ))}
+            {preview.roundOff ? (
+              <>
+                <dt>Round off</dt>
+                <dd>{preview.roundOff < 0 ? '−' : '+'}{formatPaise(Math.abs(preview.roundOff))}</dd>
+              </>
+            ) : null}
+            <dt className="grand">TOTAL</dt>
+            <dd className="grand">{formatPaise(preview.total)}</dd>
+          </dl>
+        ) : (
+          <p className="muted">Working out the bill…</p>
+        )}
+        <p className="muted small">Unsent items go to the kitchen first.</p>
+        <button className="btn primary big" type="submit" disabled={busy}>Issue bill</button>
+      </form>
+    </div>
+  );
+}
+
+function TaxRows({ rate, cgst, sgst }: { rate: number; cgst: number; sgst: number }) {
+  const r = String(rate / 2).replace(/\.0$/, '');
+  return (
+    <>
+      <dt>CGST {r}%</dt>
+      <dd>{formatPaise(cgst)}</dd>
+      <dt>SGST {r}%</dt>
+      <dd>{formatPaise(sgst)}</dd>
+    </>
   );
 }
