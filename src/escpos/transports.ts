@@ -46,12 +46,19 @@ export function sendNetwork(target: NetworkTarget, bytes: Uint8Array): Promise<v
         fail(new PrintError(`Printer at ${where} could not be reached (${err.code ?? 'network error'}). Check that it is on the same network as this PC, then press Retry.`, 'printer_unreachable'));
       }
     });
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve();
+    };
+    // Printers send no acknowledgement. Success is the printer closing its side after our data,
+    // or, for printers that keep the connection open, a short quiet moment after the data left.
+    // A printer that stops reading stalls the write, so the inactivity timeout above still fires.
+    socket.on('close', done);
     socket.on('connect', () => {
       socket.end(Buffer.from(bytes), () => {
-        if (settled) return;
-        settled = true;
-        socket.destroy();
-        resolve();
+        setTimeout(done, Math.min(1000, timeoutMs * 2)).unref();
       });
     });
   });

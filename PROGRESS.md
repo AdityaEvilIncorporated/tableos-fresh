@@ -74,6 +74,7 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Hub acceptance tests take over the DEMO outlet, so they run last (`npm run test:hub`) after a setup step that closes DEMO's open test orders. Seeding releases any test hub from the seeded outlets.
 - The Windows job has no PostgreSQL: it runs the unit suite (cloud tests skip) including offline hub tests over SQLite, then builds the installer. The cloud-connected hub tests run on Linux CI.
 - No live server exists (nothing is deployed), so the first-run screen's server address is empty unless the repository variable `TABLEOS_DEFAULT_SERVER_URL` is set; the Windows job bakes it into `dist/desktop/config.json`.
+- A network print counts as delivered when the printer closes its side after the data, or one quiet second after the data left (printers send no acknowledgement); a printer that stops reading still times out. This also makes the timeout test hold on Windows, where loopback buffers are larger.
 - The installer is unsigned (no code-signing certificate in the repo); Windows SmartScreen will warn on first run.
 
 ## Blocked
