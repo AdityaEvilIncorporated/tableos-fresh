@@ -6,7 +6,7 @@ import { withTenant } from '../../db/tenant.ts';
 import { acceptQrOrder, listQrOrders, rejectQrOrder } from '../../services/qr.ts';
 import { getTable } from '../../services/tables.ts';
 import type { AppEnv } from '../app.ts';
-import { posOf, requirePos } from '../middleware/pos.ts';
+import { operational, posOf, requirePos } from '../middleware/pos.ts';
 import { publicBaseUrl } from './admin.ts';
 import { scope } from './orders.ts';
 
@@ -39,12 +39,12 @@ export function qrRoutes() {
     const orders = await withTenant(s, (db) => listQrOrders(db, s.outletId, status));
     return c.json({ orders, waiting: status === 'pending' ? orders.length : undefined });
   });
-  r.post('/qr-orders/:id/accept', requirePos('qr.decide'), async (c) => {
+  r.post('/qr-orders/:id/accept', requirePos('qr.decide'), operational, async (c) => {
     const s = scope(c);
     const out = await withTenant(s, (db) => acceptQrOrder(db, s, c.req.param('id')));
     return c.json({ ...out.order, ticket: out.ticket, message: out.message });
   });
-  r.post('/qr-orders/:id/reject', requirePos('qr.decide'), async (c) => {
+  r.post('/qr-orders/:id/reject', requirePos('qr.decide'), operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     return c.json(await withTenant(s, (db) => rejectQrOrder(db, s, c.req.param('id'), b)));

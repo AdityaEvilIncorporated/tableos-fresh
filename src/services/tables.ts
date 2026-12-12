@@ -30,10 +30,10 @@ export async function listTables(db: Db, outletId: string): Promise<TableView[]>
             (SELECT coalesce(sum((i.unit_price_paise + i.addons_paise) * i.qty), 0) FROM order_items i
               WHERE i.order_id = o.id AND i.status <> 'cancelled') AS amount_paise
        FROM tables t
-       LEFT JOIN LATERAL (
-         SELECT id, status, created_at FROM orders
-          WHERE table_id = t.id AND status IN ('open', 'billed') AND merged_into IS NULL
-          ORDER BY created_at DESC LIMIT 1) o ON true
+       -- The newest live order (two can exist after a hub restore brings an older bill back).
+       LEFT JOIN orders o ON o.id = (
+         SELECT id FROM orders WHERE table_id = t.id AND status IN ('open', 'billed') AND merged_into IS NULL
+          ORDER BY created_at DESC LIMIT 1)
       WHERE t.outlet_id = $1 AND t.deleted_at IS NULL
       ORDER BY t.position, length(t.label), t.label`,
     [outletId],

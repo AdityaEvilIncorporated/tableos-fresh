@@ -75,7 +75,7 @@ export async function lockTable(db: Db, outletId: string, id: unknown): Promise<
 }
 
 export async function liveOrder(db: Db, tableId: string): Promise<LiveOrder | null> {
-  const r = await db.query(`SELECT id, status FROM orders WHERE table_id = $1 AND status IN ('open', 'billed') FOR UPDATE`, [tableId]);
+  const r = await db.query(`SELECT id, status FROM orders WHERE table_id = $1 AND status IN ('open', 'billed') ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [tableId]);
   return r.rows[0] ?? null;
 }
 
@@ -117,7 +117,7 @@ export async function readOrder(db: Db, outletId: string, tableId: string) {
   if (!isUuid(tableId)) throw notFound('This table no longer exists.');
   const t = await db.query(`SELECT id, label, code, seats FROM tables WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`, [tableId, outletId]);
   if (!t.rowCount) throw notFound('This table no longer exists.');
-  const o = await db.query(`SELECT id, status, created_at FROM orders WHERE table_id = $1 AND status IN ('open', 'billed')`, [tableId]);
+  const o = await db.query(`SELECT id, status, created_at FROM orders WHERE table_id = $1 AND status IN ('open', 'billed') ORDER BY created_at DESC LIMIT 1`, [tableId]);
   const table = { id: t.rows[0].id, label: t.rows[0].label, code: t.rows[0].code, seats: t.rows[0].seats };
   if (!o.rowCount) return { table, status: 'free' as const, order: null };
   const items = await orderLines(db, o.rows[0].id);

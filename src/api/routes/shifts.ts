@@ -3,7 +3,7 @@ import { withTenant } from '../../db/tenant.ts';
 import { dailyReport, parseRange } from '../../services/reports.ts';
 import { closeShift, currentShift, openShift, recentShifts } from '../../services/shifts.ts';
 import type { AppEnv } from '../app.ts';
-import { requirePos } from '../middleware/pos.ts';
+import { operational, requirePos } from '../middleware/pos.ts';
 import { body } from './bills.ts';
 import { scope } from './orders.ts';
 
@@ -16,13 +16,13 @@ export function shiftRoutes() {
     const s = scope(c);
     return c.json(await withTenant(s, async (db) => ({ shift: await currentShift(db, s.outletId), recent: await recentShifts(db, s.outletId) })));
   });
-  r.post('/shifts/open', shift, async (c) => {
+  r.post('/shifts/open', shift, operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     const out = await withTenant(s, (db) => openShift(db, s, b));
     return c.json({ shift: out, message: 'Shift opened' }, 201);
   });
-  r.post('/shifts/close', shift, async (c) => {
+  r.post('/shifts/close', shift, operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     const out = await withTenant(s, (db) => closeShift(db, s, b));

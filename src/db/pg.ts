@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { hubContext } from './context.ts';
 
 // bigint (int8) columns hold paise; sums stay far below 2^53, so return numbers.
 pg.types.setTypeParser(20, (v) => Number(v));
@@ -8,6 +9,9 @@ let appPool: pg.Pool | undefined;
 
 /** Owner connection: migrations, seed, admin work and global lookups. */
 export function getOwnerPool(): pg.Pool {
+  // On the outlet hub every lookup goes to its SQLite database.
+  const hub = hubContext();
+  if (hub) return hub.store as unknown as pg.Pool;
   ownerPool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL ?? process.env.ADMIN_DATABASE_URL, max: 5 });
   return ownerPool;
 }

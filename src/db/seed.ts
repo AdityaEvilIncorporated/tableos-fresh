@@ -39,7 +39,7 @@ async function seedAdmin(db: Db) {
   );
 }
 
-async function seedOutlet(db: Db, s: SeedOutlet) {
+export async function seedOutlet(db: Db, s: SeedOutlet) {
   const o = s.key;
   const rid = ids.restaurant(o);
   const oid = ids.outlet(o);
@@ -52,6 +52,9 @@ async function seedOutlet(db: Db, s: SeedOutlet) {
     `INSERT INTO outlets(id, restaurant_id, code, name, printer_mode, pin_key) VALUES ($1,$2,$3,$4,'virtual',$5) ON CONFLICT DO NOTHING`,
     [oid, rid, s.outlet.code, s.outlet.name, pinKey],
   );
+  // Seeded outlets start as browser-POS outlets: release any Windows app a test connected.
+  await db.query(`UPDATE outlets SET hub_terminal_id = NULL WHERE id = $1 AND hub_terminal_id IS NOT NULL`, [oid]);
+  await db.query(`UPDATE terminals SET revoked_at = now() WHERE outlet_id = $1 AND kind = 'hub' AND revoked_at IS NULL`, [oid]);
 
   const staff: { name: string; role: string; pin: string; userId?: string }[] = [...s.staff];
   if (s.owner) {

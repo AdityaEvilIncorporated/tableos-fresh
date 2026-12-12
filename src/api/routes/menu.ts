@@ -7,7 +7,7 @@ import {
 import { readMenu } from '../../services/menu.ts';
 import { MAX_BYTES, TOO_LARGE, planImport } from '../../services/menu-import.ts';
 import type { AppEnv } from '../app.ts';
-import { posOf, requirePos } from '../middleware/pos.ts';
+import { cloudOnly, operational, posOf, requirePos } from '../middleware/pos.ts';
 
 const body = async (c: { req: { json: () => Promise<unknown> } }) => {
   const b = await c.req.json();
@@ -30,49 +30,49 @@ export function menuRoutes() {
     const p = posOf(c);
     return c.json({ categories: await withTenant(p, (db) => listCategories(db, p.outletId)) });
   });
-  r.post('/categories', manage, async (c) => {
+  r.post('/categories', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const b = await body(c);
     const category = await withTenant(p, (db) => createCategory(db, p, b));
     return c.json({ category, message: `${category.name} added.` }, 201);
   });
-  r.patch('/categories/:id', manage, async (c) => {
+  r.patch('/categories/:id', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const b = await body(c);
     const category = await withTenant(p, (db) => updateCategory(db, p.outletId, c.req.param('id'), b));
     return c.json({ category, message: 'Saved.' });
   });
-  r.delete('/categories/:id', manage, async (c) => {
+  r.delete('/categories/:id', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     await withTenant(p, (db) => deleteCategory(db, p.outletId, c.req.param('id')));
     return c.json({ message: 'Category deleted.' });
   });
 
-  r.post('/menu/items', manage, async (c) => {
+  r.post('/menu/items', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const b = await body(c);
     const item = await withTenant(p, (db) => createItem(db, p, b));
     return c.json({ item, message: `${item.name} added.` }, 201);
   });
-  r.patch('/menu/items/:id', manage, async (c) => {
+  r.patch('/menu/items/:id', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const b = await body(c);
     const item = await withTenant(p, (db) => updateItem(db, p, c.req.param('id'), b));
     return c.json({ item, message: 'Saved.' });
   });
-  r.delete('/menu/items/:id', manage, async (c) => {
+  r.delete('/menu/items/:id', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const name = await withTenant(p, (db) => deleteItem(db, p.outletId, c.req.param('id')));
     return c.json({ message: `${name} deleted.` });
   });
-  r.patch('/menu/items/:id/stock', requirePos('stock.mark'), async (c) => {
+  r.patch('/menu/items/:id/stock', requirePos('stock.mark'), operational, async (c) => {
     const p = posOf(c);
     const b = await body(c);
     const item = await withTenant(p, (db) => setStock(db, p.outletId, c.req.param('id'), b));
     return c.json({ item, message: item.outOfStock ? `${item.name} marked out of stock.` : `${item.name} marked in stock.` });
   });
 
-  r.post('/menu/import', manage, async (c) => {
+  r.post('/menu/import', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const len = Number(c.req.header('content-length') ?? 0);
     if (len > MAX_BYTES) return c.json({ error: { code: 'csv_too_large', message: TOO_LARGE, errors: [TOO_LARGE] } }, 422);

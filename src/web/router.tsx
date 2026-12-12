@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, Route, Routes } from 'react-router';
+import { Link, NavLink, Outlet, Route, Routes, useLocation } from 'react-router';
 import { Icon } from './components/ui.tsx';
 import { PinDialog } from './pos/PinDialog.tsx';
 import { PosSessionProvider, usePos } from './pos/session.tsx';
@@ -22,6 +22,8 @@ const PrintsPage = page(() => import('./pos/PrintsPage.tsx'), 'PrintsPage');
 const PrinterSettingsPage = page(() => import('./pos/PrinterSettingsPage.tsx'), 'PrinterSettingsPage');
 const ShiftPage = page(() => import('./pos/ShiftPage.tsx'), 'ShiftPage');
 const ReportsPage = page(() => import('./pos/ReportsPage.tsx'), 'ReportsPage');
+const PairPage = page(() => import('./hub/PairPage.tsx'), 'PairPage');
+const BackupsPage = page(() => import('./hub/BackupsPage.tsx'), 'BackupsPage');
 const CustomerOrder = page(() => import('./qr/CustomerOrder.tsx'), 'CustomerOrder');
 const RestaurantsPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantsPage');
 const RestaurantPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantPage');
@@ -32,7 +34,7 @@ const AdminGateLazy = lazy(async () => {
 const AdminGate = ({ children }: { children: ReactNode }) => <AdminGateLazy>{children}</AdminGateLazy>;
 const Loading = () => <p className="muted">Loading…</p>;
 
-const POS_NAV: { to: string; label: string; icon: string; perm?: string }[] = [
+const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly?: boolean }[] = [
   { to: '/tables', label: 'Tables', icon: 'table_restaurant' },
   { to: '/menu', label: 'Menu', icon: 'restaurant_menu' },
   { to: '/qr-orders', label: 'QR orders', icon: 'qr_code_2' },
@@ -41,21 +43,30 @@ const POS_NAV: { to: string; label: string; icon: string; perm?: string }[] = [
   { to: '/prints', label: 'Prints', icon: 'print' },
   { to: '/staff', label: 'Staff', icon: 'group', perm: 'staff.manage' },
   { to: '/settings/printer', label: 'Printer', icon: 'settings', perm: 'printer.manage' },
+  { to: '/settings/backups', label: 'Backups', icon: 'backup', perm: 'printer.manage', hubOnly: true },
 ];
 
 const ROLE_NAME: Record<string, string> = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter' };
 
 function StatusBar() {
   const { me, askPin } = usePos();
-  const online = useOnline();
+  const browserOnline = useOnline();
+  const hub = useHubStatus(me?.app === 'hub');
+  const online = hub ? hub.online : browserOnline;
+  const synced = hub ? hub.sync : 'All changes synced';
   return (
     <div className="status" role="status" aria-live="polite">
       <span>
         <Icon name={online ? 'wifi' : 'wifi_off'} /> {online ? 'Online' : 'Offline'}
       </span>
       <span>
-        <Icon name="cloud_done" /> All changes synced
+        <Icon name={synced === 'All changes synced' ? 'cloud_done' : online ? 'cloud_sync' : 'cloud_off'} /> {synced}
       </span>
+      {hub?.pairingCode ? (
+        <span>
+          <Icon name="smartphone" /> Phones: {hub.address} · code {hub.pairingCode}
+        </span>
+      ) : null}
       <span>
         <Icon name="print" /> Printer: Virtual
       </span>
@@ -73,16 +84,25 @@ function StatusBar() {
 
 /** POS layout from build-kit/design: 88 px icon nav, content, 36 px status bar. */
 function PosShell() {
-  const online = useOnline();
+  const browserOnline = useOnline();
   return (
     <PosSessionProvider>
-      {(session) => (
+      {(session) => {
+        // The Windows app works without internet; only the browser POS needs to be online.
+        const online = session.me?.app === 'hub' || browserOnline;
+        return (
         <div className="shell">
           <PosNav />
           <main className="main" id="main">
             {!online ? (
               <div className="ban er offline" role="alert">
                 <Icon name="wifi_off" /> {OFFLINE_MESSAGE}
+              </div>
+            ) : null}
+            {session.me?.app === 'hub' ? <OnlineOnlyNote /> : null}
+            {session.me?.app !== 'hub' && session.me?.outlet?.windowsApp ? (
+              <div className="ban wn" role="note">
+                <Icon name="desktop_windows" /> {VIEW_ONLY_MESSAGE}
               </div>
             ) : null}
             {/* A disabled fieldset disables every button and field inside: nothing can be saved offline. */}
@@ -93,9 +113,50 @@ function PosShell() {
           <StatusBar />
           {session.pinOpen ? <PinDialog closable={!session.needPin} onClose={session.closePin} onDone={() => void session.refresh()} /> : null}
         </div>
-      )}
+        );
+      }}
     </PosSessionProvider>
   );
+}
+
+/** In the Windows app, menu, tables and staff are read-only: they are edited in the browser POS. */
+function OnlineOnlyNote() {
+  const { pathname } = useLocation();
+  if (!['/menu', '/staff'].includes(pathname)) return null;
+  return (
+    <div className="ban wn" role="note">
+      <Icon name="cloud" /> Menu changes are made in the browser POS while online.
+    </div>
+  );
+}
+
+const VIEW_ONLY_MESSAGE = 'This outlet uses the TableOS Windows app. Orders and bills are view-only here.';
+
+interface HubStatus {
+  sync: string;
+  online: boolean;
+  address: string | null;
+  pairingCode?: string;
+}
+/** On the Windows app: sync state every 5 seconds, plus the phone address and pairing code on the billing PC. */
+function useHubStatus(enabled: boolean) {
+  const [s, setS] = useState<HubStatus | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let stop = false;
+    const load = () =>
+      fetch('/api/hub/status', { credentials: 'same-origin' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((b) => !stop && b && setS(b))
+        .catch(() => {});
+    void load();
+    const t = window.setInterval(load, 5000);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+    };
+  }, [enabled]);
+  return enabled ? s : null;
 }
 
 /** Tell the server this till is open (keeps QR ordering available) and learn how many QR orders wait. */
@@ -126,7 +187,7 @@ function PosNav() {
   const waiting = useHeartbeat(Boolean(me));
   return (
     <nav className="nav" aria-label="Main">
-      {POS_NAV.filter((n) => !me || !n.perm || can(n.perm)).map((n) => (
+      {POS_NAV.filter((n) => (!me || !n.perm || can(n.perm)) && (!n.hubOnly || me?.app === 'hub')).map((n) => (
         <NavLink key={n.to} to={n.to}>
           <Icon name={n.icon} />
           {n.label}
@@ -234,6 +295,7 @@ export function AppRoutes() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<OwnerLogin />} />
         <Route path="/invite/:token" element={<Invite />} />
+        <Route path="/pair" element={<PairPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
       <Route element={<PlainShell title="Control center" />}>
@@ -252,6 +314,7 @@ export function AppRoutes() {
         <Route path="/prints" element={<PrintsPage />} />
         <Route path="/shift" element={<ShiftPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/settings/backups" element={<BackupsPage />} />
         <Route path="/settings/printer" element={<PrinterSettingsPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (
           <Route key={path} path={path} element={<Placeholder title={title} text={text} />} />

@@ -1,0 +1,237 @@
+import { randomBytes, randomInt } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
+import path from 'node:path';
+import { getRequestListener } from '@hono/node-server';
+import { Hono, type Context } from 'hono';
+import { setCookie } from 'hono/cookie';
+import type { AppEnv } from '../api/app.ts';
+import { TERMINAL_COOKIE, newToken, tokenHash } from '../api/middleware/pos.ts';
+import { AppError, badRequest } from '../core/errors.ts';
+import { createClock, type Clock } from '../core/clock.ts';
+import { runInHub, type HubContext } from '../db/context.ts';
+import { SqliteStore } from '../db/sqlite-adapter.ts';
+import { migrateSqlite, openSqlite, type SqliteDb } from '../db/sqlite.ts';
+import type { Snapshot } from '../db/sync-tables.ts';
+import { createTransport } from '../escpos/transports.ts';
+import { buildApp, listen, type Running } from '../server/index.ts';
+import { backupLabel, backupNow, listBackups, restoreWarning } from './backups.ts';
+import { applySnapshot, ensureSyncTriggers, getMeta, setMeta } from './store.ts';
+import { SyncClient, cloudFetch } from './sync-client.ts';
+
+export const HUB_PORT = 8787;
+export const SYNC_EVERY_MS = 15_000;
+export const BACKUP_EVERY_MS = 30 * 60_000;
+export const WRONG_PAIRING = 'That pairing code is not correct. Check the code on the billing PC.';
+export const NOT_SET_UP = 'This PC is not set up yet. Connect it or restore the outlet first.';
+
+export interface HubOptions {
+  dataDir: string;
+  /** 'connect' and 'restore' run first-time setup against the cloud; 'existing' opens what is on disk. */
+  mode: 'connect' | 'restore' | 'existing';
+  serverUrl?: string;
+  email?: string;
+  password?: string;
+  port?: number;
+  host?: string;
+  localKey?: string;
+  syncIntervalMs?: number;
+  clock?: Clock;
+  webDir?: string;
+}
+
+export interface Hub {
+  url: string;
+  port: number;
+  dataDir: string;
+  localKey: string;
+  pairingCode: string;
+  address: string;
+  stop(): Promise<void>;
+  kill(): Promise<void>;
+  sync(): Promise<void>;
+  syncStatus(): Promise<string>;
+  listBackups(): string[];
+  backupNow(): Promise<void>;
+  restoreBackup(name: string): Promise<void>;
+  resendLastBatch(): Promise<void>;
+}
+
+const dbFile = (dataDir: string) => path.join(dataDir, 'tableos.db');
+
+function openStore(dataDir: string) {
+  mkdirSync(dataDir, { recursive: true });
+  const db = openSqlite(dbFile(dataDir));
+  migrateSqlite(db);
+  ensureSyncTriggers(db);
+  return db;
+}
+
+/** The PC's address on the outlet Wi-Fi, for waiter phones. */
+export function lanAddress(port: number) {
+  for (const list of Object.values(networkInterfaces())) {
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) return `http://${a.address}:${port}`;
+  }
+  return `http://localhost:${port}`;
+}
+
+/** First run: ask the cloud for this outlet and load its snapshot. Rejects with the cloud's message when refused. */
+async function setUp(db: SqliteDb, o: HubOptions) {
+  if (!o.serverUrl) throw new Error('Enter the TableOS server address.');
+  const res = await cloudFetch<{ token: string; terminalId: string; snapshot: Snapshot }>(o.serverUrl, o.mode === 'restore' ? '/api/hub/restore' : '/api/hub/register', {
+    method: 'POST',
+    body: JSON.stringify({ email: o.email, password: o.password, name: 'Billing PC' }),
+  });
+  db.transaction(() => {
+    applySnapshot(db, res.snapshot);
+    setMeta(db, 'server_url', o.serverUrl!);
+    setMeta(db, 'token', res.token);
+    setMeta(db, 'terminal_id', res.terminalId);
+    setMeta(db, 'restaurant_id', String(res.snapshot.restaurant.id));
+    setMeta(db, 'outlet_id', String(res.snapshot.outlet.id));
+    setMeta(db, 'replaced', null);
+    setMeta(db, 'needs_resync', null);
+    if (!getMeta(db, 'pairing_code')) setMeta(db, 'pairing_code', String(randomInt(0, 1_000_000)).padStart(6, '0'));
+  }).immediate();
+}
+
+/** The outlet hub: the TableOS Windows app's local server over SQLite. */
+export async function createHub(o: HubOptions): Promise<Hub> {
+  const store = new SqliteStore(openStore(o.dataDir));
+  if (o.mode !== 'existing') {
+    try {
+      await setUp(store.db, o);
+    } catch (e) {
+      store.db.close();
+      throw e;
+    }
+  } else if (!getMeta(store.db, 'token')) {
+    store.db.close();
+    throw new Error(NOT_SET_UP);
+  }
+  // A changed server address (for example a test pointing at an unreachable one) is kept for this run.
+  if (o.mode === 'existing' && o.serverUrl) setMeta(store.db, 'server_url', o.serverUrl);
+
+  const localKey = o.localKey ?? randomBytes(24).toString('base64url');
+  const sync = new SyncClient(store);
+  const ctx: HubContext = {
+    store,
+    localKey,
+    transport: createTransport({ allowNetwork: true, virtualDir: path.join(o.dataDir, 'prints'), timeoutMs: 5000 }),
+    billingBlocked: () => Boolean(getMeta(store.db, 'needs_resync')),
+  };
+  const pairingCode = () => getMeta(store.db, 'pairing_code') ?? '';
+
+  // Pairing and status, served only by the hub.
+  const local = new Hono<AppEnv>();
+  const wrong = new Map<string, number[]>();
+  const pair = async (c: Context<AppEnv>) => {
+    const body = (await c.req.json().catch(() => null)) as { code?: unknown } | null;
+    if (!body || typeof body !== 'object') throw badRequest('Send the pairing code as JSON.', 'invalid_json');
+    const who = c.req.header('x-forwarded-for') ?? 'phone';
+    const now = Date.now();
+    const recent = (wrong.get(who) ?? []).filter((t) => now - t < 10 * 60_000);
+    if (recent.length >= 10) throw new AppError(429, 'too_many_attempts', 'Too many wrong codes. Wait 10 minutes, then try again.');
+    if (typeof body.code !== 'string' || body.code.trim() !== pairingCode()) {
+      wrong.set(who, [...recent, now]);
+      throw new AppError(401, 'wrong_pairing_code', WRONG_PAIRING);
+    }
+    const token = newToken();
+    const outletId = getMeta(store.db, 'outlet_id')!;
+    const restaurantId = getMeta(store.db, 'restaurant_id')!;
+    await store.tx((tx) =>
+      tx.query(`INSERT INTO terminals(restaurant_id, outlet_id, kind, name, token_hash, last_seen_at) VALUES ($1, $2, 'phone', 'Phone', $3, $4)`, [
+        restaurantId, outletId, tokenHash(token), new Date(),
+      ]),
+    );
+    setCookie(c, TERMINAL_COOKIE, token, { httpOnly: true, sameSite: 'Lax', path: '/', maxAge: 365 * 24 * 3600 });
+    return c.json({ message: 'This phone is paired. Enter your PIN.' });
+  };
+  local.post('/pair', pair);
+  local.post('/hub/pair', pair);
+  local.get('/hub/status', (c) => {
+    const own = c.req.header('x-tableos-local-key') === localKey;
+    return c.json({
+      sync: sync.status(),
+      online: !sync.isOffline,
+      pending: sync.pending(),
+      address: running ? lanAddress(running.port) : null,
+      pairingCode: own ? pairingCode() : undefined,
+      billingBlocked: ctx.billingBlocked(),
+    });
+  });
+  local.get('/hub/backups', (c) => {
+    if (c.req.header('x-tableos-local-key') !== localKey) throw new AppError(403, 'local_only', 'Backups are managed on the billing PC.');
+    return c.json({ backups: listBackups(o.dataDir).reverse().map((name) => ({ name, label: backupLabel(name), warning: restoreWarning(name) })) });
+  });
+  local.post('/hub/restore-backup', async (c) => {
+    if (c.req.header('x-tableos-local-key') !== localKey) throw new AppError(403, 'local_only', 'Backups are managed on the billing PC.');
+    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
+    await restore(String(body.name ?? ''));
+    return c.json({ message: 'Restored from backup. Connect to the internet once so invoice numbers continue correctly.' });
+  });
+
+  const app = buildApp({ mode: 'hub', clock: o.clock ?? createClock(), extraRoutes: local, webDir: o.webDir, testClock: false });
+  const handler = getRequestListener((req) => runInHub(ctx, () => app.fetch(req)));
+  const port = o.port ?? Number(process.env.HUB_PORT ?? HUB_PORT);
+  let running: Running | null = await listen(handler, port, o.host);
+  const url = `http://127.0.0.1:${running.port}`;
+
+  async function backup() {
+    await backupNow(store.db, o.dataDir);
+  }
+  async function restore(name: string) {
+    if (!listBackups(o.dataDir).includes(name)) throw new AppError(404, 'no_backup', 'That backup does not exist.');
+    await sync.idle();
+    await store.drain();
+    store.db.close();
+    const file = dbFile(o.dataDir);
+    for (const f of [`${file}-wal`, `${file}-shm`]) if (existsSync(f)) unlinkSync(f);
+    copyFileSync(path.join(o.dataDir, 'backups', name), file);
+    store.db = openStore(o.dataDir);
+    // Billing waits for one sync so invoice numbers continue after the cloud's.
+    setMeta(store.db, 'needs_resync', '1');
+  }
+
+  const timers = [
+    setInterval(() => void sync.sync(), o.syncIntervalMs ?? SYNC_EVERY_MS),
+    setInterval(() => void backup().catch(() => {}), BACKUP_EVERY_MS),
+  ];
+  timers.forEach((t) => t.unref());
+  await backup().catch(() => {});
+  void sync.sync();
+
+  let stopped = false;
+  async function shutdown(hard: boolean) {
+    if (stopped) return;
+    stopped = true;
+    timers.forEach(clearInterval);
+    const r = running;
+    running = null;
+    r?.server.closeAllConnections?.();
+    await r?.close().catch(() => {});
+    if (hard) return; // power loss: no checkpoint, no backup, the handle is simply abandoned
+    await store.drain().catch(() => {});
+    await backup().catch(() => {});
+    store.db.close();
+  }
+
+  return {
+    url,
+    port: running.port,
+    dataDir: o.dataDir,
+    localKey,
+    get pairingCode() {
+      return pairingCode();
+    },
+    address: lanAddress(running.port),
+    stop: () => shutdown(false),
+    kill: () => shutdown(true),
+    sync: () => sync.sync(),
+    syncStatus: async () => sync.status(),
+    listBackups: () => listBackups(o.dataDir),
+    backupNow: backup,
+    restoreBackup: restore,
+    resendLastBatch: () => sync.resendLastBatch(),
+  };
+}

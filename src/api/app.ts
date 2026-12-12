@@ -10,6 +10,7 @@ import { orderRoutes } from './routes/orders.ts';
 import { qrRoutes } from './routes/qr.ts';
 import { printRoutes } from './routes/printing.ts';
 import { shiftRoutes } from './routes/shifts.ts';
+import { hubCloudRoutes } from './routes/hub.ts';
 import { onboardingRoutes } from './routes/onboarding.ts';
 import { posRoutes } from './routes/pos.ts';
 import { publicRoutes } from './routes/public.ts';
@@ -24,6 +25,10 @@ export interface AppOptions {
   clock?: Clock;
   /** Honour the X-TableOS-Now header and /api/test/clock. Never on in production. */
   testClock?: boolean;
+  /** 'hub' serves the outlet's Windows app over SQLite: no owner sign-in, control center or public QR routes. */
+  mode?: 'cloud' | 'hub';
+  /** Extra routes mounted at /api (the hub's pairing and status endpoints). */
+  extraRoutes?: Hono<AppEnv>;
 }
 
 export function createApp(opts: AppOptions = {}) {
@@ -57,11 +62,14 @@ export function createApp(opts: AppOptions = {}) {
   app.get('/health', (c) => c.text('ok'));
   app.get('/api/version', (c) => c.json({ version: APP_VERSION }));
 
-  app.route('/api/auth', authRoutes());
+  const cloud = (opts.mode ?? 'cloud') === 'cloud';
+  if (opts.extraRoutes) app.route('/api', opts.extraRoutes);
+  if (cloud) app.route('/api/auth', authRoutes());
   app.route('/api', posRoutes());
-  app.route('/api', onboardingRoutes());
+  if (cloud) app.route('/api', onboardingRoutes());
   app.route('/api/staff', staffRoutes());
-  app.route('/api', adminRoutes());
+  if (cloud) app.route('/api', adminRoutes());
+  if (cloud) app.route('/api', hubCloudRoutes());
   app.route('/api', menuRoutes());
   app.route('/api', tableRoutes());
   app.route('/api', orderRoutes());
@@ -69,7 +77,7 @@ export function createApp(opts: AppOptions = {}) {
   app.route('/api', qrRoutes());
   app.route('/api', printRoutes());
   app.route('/api', shiftRoutes());
-  app.route('/api/public', publicRoutes());
+  if (cloud) app.route('/api/public', publicRoutes());
 
   if (testClock) {
     app.post('/api/test/clock', async (c) => {

@@ -15,6 +15,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | qr-ordering | feat/qr-ordering | not started | | |
 | print-jobs | feat/print-jobs | merged | unit 98, acceptance 82, e2e 20 | Print jobs for KOTs, cancel tickets, bills and test prints; virtual and network settings (network fails at once in the cloud), preview, retry, reprint, raw ESC/POS download, `/prints` and `/settings/printer` screens. |
 | shifts-reports | feat/shifts-reports | merged | unit 101, acceptance 87, e2e 21 | One open cash shift per outlet with expected/counted/difference, daily sales, top items, payment mix and tax totals over a date range, `/shift` and `/reports` screens. |
+| hub | feat/hub | merged | unit 108, acceptance 87, e2e 21, hub 13 | Outlet hub over SQLite (`src/hub`): connect and restore from the cloud, offline order to KOT to bill to payment to shift, phone pairing, network printing over TCP, WAL with full fsync, backups, push/pull sync with change ids, replacement PC; cloud side `/api/hub/*`, `/api/sync/*` and view-only browser POS. |
 | billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
 | qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
 | print-jobs | feat/print-jobs | not started | | |
@@ -30,7 +31,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-hub, then hub-sync.
+hub-sync: Electron shell, Windows installer and the windows-latest CI job.
 
 ## Decisions
 Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
@@ -62,6 +63,14 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Shift close is one form: Close shift, counted cash, Confirm. The difference shows live as a warning before Confirm.
 - Reports allow at most 366 days per request and list every date in the range, including days without bills.
 - Payment mix subtracts refunds per method on the refund's own date, so a range can show a negative method total.
+- The hub runs the same services as the cloud: a small adapter translates their PostgreSQL SQL ($n parameters, casts, now(), = ANY, FOR UPDATE) for SQLite, and a per-request context picks the hub's database, so several hubs can run in one process (the tests do).
+- Hub writes are serialised through one queue with `BEGIN IMMEDIATE`; printing over the network happens after COMMIT so a slow printer never holds the write lock.
+- Change capture uses SQLite triggers into `sync_queue` in the same transaction; rows applied from the cloud are not queued again. The cloud records each change id in `sync_receipts`, so a resent batch changes nothing.
+- The hub pulls the whole (small) catalog only when its fingerprint changes, plus pending QR orders, restaurant status and counters. Counters always keep the larger value on both sides.
+- The hub's printer settings can be changed on the billing PC (needed to point at the outlet printer); the newer of the hub's and the browser's change wins.
+- The billing PC's own window shows tables and menu before anyone enters a PIN; every change still needs a PIN.
+- A table can now hold two live orders: after a restore from an older backup, sync brings back a bill taken after that backup next to an order taken since. Table actions use the newest; the older bill stays in Bills to be paid. The unique index was replaced by a plain one.
+- Hub acceptance tests take over the DEMO outlet, so they run last (`npm run test:hub`) after a setup step that closes DEMO's open test orders. Seeding releases any test hub from the seeded outlets.
 
 ## Blocked
 Nothing yet.

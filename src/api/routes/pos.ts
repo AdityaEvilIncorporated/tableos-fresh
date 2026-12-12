@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { AppError, forbidden, unauthorized } from '../../core/errors.ts';
 import { ROLE_PERMISSIONS } from '../../core/permissions.ts';
+import { hubContext } from '../../db/context.ts';
 import { getOwnerPool } from '../../db/pg.ts';
 import { withTenant } from '../../db/tenant.ts';
 import { getAuth } from '../../server/auth.ts';
@@ -9,7 +10,7 @@ import { SUSPENDED_SIGN_IN } from '../../services/restaurants.ts';
 import { checkPin } from '../../services/staff.ts';
 import type { AppEnv } from '../app.ts';
 import {
-  STAFF_COOKIE, STAFF_SESSION_HOURS, TERMINAL_COOKIE, clearPosCookie, newToken, requirePos, resolvePos, setPosCookie, tokenHash, type PosContext,
+  PAIRING_NEEDED, STAFF_COOKIE, STAFF_SESSION_HOURS, TERMINAL_COOKIE, clearPosCookie, newToken, requirePos, resolvePos, setPosCookie, tokenHash, type PosContext,
 } from '../middleware/pos.ts';
 
 export async function sessionUser(headers: Headers) {
@@ -47,8 +48,9 @@ export function meBody(pos: PosContext) {
     role: pos.staff?.role ?? null,
     staff: pos.staff,
     restaurant: { id: pos.restaurantId, name: pos.restaurantName, status: pos.restaurantStatus },
-    outlet: { id: pos.outletId, code: pos.outletCode, name: pos.outletName },
+    outlet: { id: pos.outletId, code: pos.outletCode, name: pos.outletName, windowsApp: Boolean(pos.hubTerminalId) },
     terminal: { id: pos.terminalId },
+    app: hubContext() ? ('hub' as const) : ('cloud' as const),
     permissions: pos.staff ? ROLE_PERMISSIONS[pos.staff.role] : [],
   };
 }
@@ -118,6 +120,7 @@ export function posRoutes() {
   r.get('/me', async (c) => {
     const pos = await resolvePos(c);
     if (pos?.staff) return c.json(meBody(pos));
+    if (hubContext()) throw unauthorized(pos ? 'Enter your PIN to continue.' : PAIRING_NEEDED, pos ? 'no_staff' : 'not_paired');
     const user = await sessionUser(c.req.raw.headers);
     if (!user) {
       if (pos) throw new AppError(401, 'no_staff', 'Enter your PIN to continue.');

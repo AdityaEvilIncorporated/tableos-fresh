@@ -5,6 +5,8 @@ export default defineConfig({
   testDir: '.',
   outputDir: '../../test-results/acceptance-artifacts',
   testMatch: '**/*.spec.ts',
+  // The hub suites take over DEMO; they run last with hub.config.ts.
+  testIgnore: ['hub/**', 'hub-sync/**'],
   workers: 1,
   fullyParallel: false,
   timeout: 60_000,

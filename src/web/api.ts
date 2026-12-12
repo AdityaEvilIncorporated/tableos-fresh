@@ -49,6 +49,8 @@ export interface Me {
   user?: { id: string; email: string; name: string; role: 'admin' | 'owner' };
   staff?: { id: string; name: string; role: 'owner' | 'manager' | 'cashier' | 'waiter' } | null;
   restaurant: { id: string; name: string; status: string } | null;
-  outlet: { id: string; code: string; name: string } | null;
+  outlet: { id: string; code: string; name: string; windowsApp?: boolean } | null;
   permissions: string[];
+  /** 'hub' when served by the outlet's Windows app. */
+  app?: 'cloud' | 'hub';
 }

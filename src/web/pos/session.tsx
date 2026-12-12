@@ -36,7 +36,9 @@ export function PosSessionProvider({ children }: { children: (s: PosSession & { 
       setNeedPin(noStaff);
       setPinOpen(noStaff);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'no_staff') {
+      if (e instanceof ApiError && e.code === 'not_paired') {
+        nav('/pair');
+      } else if (e instanceof ApiError && e.code === 'no_staff') {
         setMe(null);
         setNeedPin(true);
         setPinOpen(true);

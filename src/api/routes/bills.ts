@@ -1,9 +1,10 @@
 import { Hono, type Context } from 'hono';
-import { badRequest } from '../../core/errors.ts';
+import { AppError, badRequest } from '../../core/errors.ts';
+import { hubContext } from '../../db/context.ts';
 import { withTenant } from '../../db/tenant.ts';
 import { issueBill, listApprovals, listBills, previewBill, readBill, recordPayment, refundBill, voidBill } from '../../services/billing.ts';
 import type { AppEnv } from '../app.ts';
-import { requirePos } from '../middleware/pos.ts';
+import { operational, requirePos } from '../middleware/pos.ts';
 import { scope } from './orders.ts';
 
 export const body = async (c: Context) => {
@@ -19,6 +20,8 @@ export const body = async (c: Context) => {
   return b as Record<string, unknown>;
 };
 
+export const RESYNC_NEEDED = 'Restored from backup. Connect to the internet once so invoice numbers continue correctly.';
+
 /** GST bills, payments, voids, refunds and the approvals log. */
 export function billRoutes() {
   const r = new Hono<AppEnv>();
@@ -29,8 +32,9 @@ export function billRoutes() {
     const b = await body(c);
     return c.json(await withTenant(s, (db) => previewBill(db, s, c.req.param('id'), b)));
   });
-  r.post('/tables/:id/bill', issue, async (c) => {
+  r.post('/tables/:id/bill', issue, operational, async (c) => {
     const s = scope(c);
+    if (hubContext()?.billingBlocked()) throw new AppError(409, 'resync_needed', RESYNC_NEEDED);
     const b = await body(c);
     const out = await withTenant(s, (db) => issueBill(db, s, c.req.param('id'), b));
     return c.json({ ...out, message: `Bill ${out.bill.invoice} issued.` }, 201);
@@ -44,17 +48,17 @@ export function billRoutes() {
     const s = scope(c);
     return c.json({ bill: await withTenant(s, (db) => readBill(db, s.outletId, c.req.param('id'))) });
   });
-  r.post('/bills/:id/payments', requirePos('payment.record'), async (c) => {
+  r.post('/bills/:id/payments', requirePos('payment.record'), operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     return c.json(await withTenant(s, (db) => recordPayment(db, s, c.req.param('id'), b)), 201);
   });
-  r.post('/bills/:id/void', issue, async (c) => {
+  r.post('/bills/:id/void', issue, operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     return c.json(await withTenant(s, (db) => voidBill(db, s, c.req.param('id'), b)));
   });
-  r.post('/bills/:id/refund', requirePos('payment.record'), async (c) => {
+  r.post('/bills/:id/refund', requirePos('payment.record'), operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     return c.json(await withTenant(s, (db) => refundBill(db, s, c.req.param('id'), b)), 201);

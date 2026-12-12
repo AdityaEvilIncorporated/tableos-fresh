@@ -4,6 +4,7 @@ import {
   IPV4_MESSAGE, PrintError, createTransport, encodeDocument, isIPv4, renderEscpos,
   type PrintDoc, type PrinterSettings, type Transport,
 } from '../escpos/index.ts';
+import { hubContext } from '../db/context.ts';
 import { billToDoc } from '../shared/bill-doc.ts';
 import { readBill } from './billing.ts';
 import { readTicket, type TicketView } from './orders.ts';
@@ -18,10 +19,11 @@ export type JobKind = 'kot' | 'cancel' | 'bill' | 'test';
 type Db = Pick<pg.PoolClient, 'query'>;
 
 // The cloud never opens printer sockets; the hub swaps in a transport that can.
-let transport: Transport = createTransport({ allowNetwork: false });
+let cloudTransport: Transport = createTransport({ allowNetwork: false });
 export function setPrintTransport(t: Transport) {
-  transport = t;
+  cloudTransport = t;
 }
+const transport = () => hubContext()?.transport ?? cloudTransport;
 
 const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -62,7 +64,7 @@ async function deliver(db: Db, outletId: string, id: string, bytes: Uint8Array) 
   const settings = await printerSettings(db, outletId);
   let error: string | null = null;
   try {
-    await transport.deliver({ id, bytes }, target(settings));
+    await transport().deliver({ id, bytes }, target(settings));
   } catch (e) {
     error = e instanceof PrintError || e instanceof Error ? e.message : 'The printer did not accept the job. Press Retry.';
   }
@@ -74,7 +76,7 @@ async function deliver(db: Db, outletId: string, id: string, bytes: Uint8Array) 
 }
 
 /** Create a job for a document and print it at once. The order or bill stays whatever happens. */
-export async function printDoc(db: Db, s: PrintScope, kind: JobKind, refId: string | null, doc: PrintDoc, opts: { reprint?: boolean } = {}) {
+export async function printDoc(db: Db, s: PrintScope, kind: JobKind, refId: string | null, doc: PrintDoc, opts: { reprint?: boolean; inline?: boolean } = {}) {
   const bytes = encodeDocument(doc, { reprint: opts.reprint });
   const r = await db.query(
     `INSERT INTO print_jobs(restaurant_id, outlet_id, kind, ref_id, is_reprint, escpos, created_at, updated_at)
@@ -82,6 +84,16 @@ export async function printDoc(db: Db, s: PrintScope, kind: JobKind, refId: stri
     [s.restaurantId, s.outletId, kind, refId, Boolean(opts.reprint), Buffer.from(bytes), s.now],
   );
   const id = r.rows[0].id as string;
+  const after = (db as { afterCommit?: (() => Promise<void>)[] }).afterCommit;
+  if (after && !opts.inline) {
+    // Hub: talk to the printer after COMMIT so a slow printer never holds the write lock.
+    // The request still waits for it, so the caller sees the job's final status.
+    const hub = hubContext()!;
+    after.push(async () => {
+      await hub.store.tx((tx) => deliver(tx as unknown as Db, s.outletId, id, bytes));
+    });
+    return readJob(db, id);
+  }
   await deliver(db, s.outletId, id, bytes);
   return readJob(db, id);
 }
@@ -164,7 +176,7 @@ export async function reprintTicket(db: Db, s: PrintScope, ticketId: string) {
 
 export async function testPrint(db: Db, s: PrintScope) {
   const settings = await printerSettings(db, s.outletId);
-  const job = await printDoc(db, s, 'test', null, { type: 'test', outlet: settings.outlet, ...istParts(s.now) });
+  const job = await printDoc(db, s, 'test', null, { type: 'test', outlet: settings.outlet, ...istParts(s.now) }, { inline: true });
   if (job.status === 'printed') await db.query(`UPDATE outlets SET printer_tested_at = $2, updated_at = now() WHERE id = $1`, [s.outletId, s.now]);
   return job;
 }

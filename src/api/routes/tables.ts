@@ -3,7 +3,7 @@ import { badRequest } from '../../core/errors.ts';
 import { withTenant } from '../../db/tenant.ts';
 import { createTable, deleteTable, listTables, updateTable } from '../../services/tables.ts';
 import type { AppEnv } from '../app.ts';
-import { posOf, requirePos } from '../middleware/pos.ts';
+import { cloudOnly, posOf, requirePos } from '../middleware/pos.ts';
 
 const body = async (c: { req: { json: () => Promise<unknown> } }) => {
   const b = await c.req.json();
@@ -19,19 +19,19 @@ export function tableRoutes() {
     const p = posOf(c);
     return c.json({ tables: await withTenant(p, (db) => listTables(db, p.outletId)) });
   });
-  r.post('/tables', manage, async (c) => {
+  r.post('/tables', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const b = await body(c);
     const table = await withTenant(p, (db) => createTable(db, p, b));
     return c.json({ table, message: `Table ${table.label} added.` }, 201);
   });
-  r.patch('/tables/:id', manage, async (c) => {
+  r.patch('/tables/:id', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const b = await body(c);
     const table = await withTenant(p, (db) => updateTable(db, p.outletId, c.req.param('id'), b));
     return c.json({ table, message: 'Saved.' });
   });
-  r.delete('/tables/:id', manage, async (c) => {
+  r.delete('/tables/:id', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const table = await withTenant(p, (db) => deleteTable(db, p.outletId, c.req.param('id')));
     return c.json({ message: `Table ${table.label} deleted.` });
