@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Order · T1</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&family=Material+Symbols+Rounded" rel="stylesheet">
+<link rel="stylesheet" href="design-tokens.css"><link rel="stylesheet" href="tableos-base.css">
+<style>.o{display:grid;grid-template-columns:190px 1fr 360px;gap:var(--s4);height:100%}
+.cats{display:flex;flex-direction:column;gap:var(--s2)}.cats .btn{justify-content:flex-start}.cats .btn[aria-pressed=true]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:var(--s3);align-content:start;margin-top:var(--s3)}
+.it{padding:var(--s3);min-height:92px;text-align:left;font:inherit;color:inherit;cursor:pointer}.it:hover{box-shadow:var(--shadow-2)}.it:disabled{opacity:.55;cursor:not-allowed}
+.veg{display:inline-block;width:12px;height:12px;border:2px solid var(--free-fg);border-radius:2px;margin-right:6px}
+.panel{display:flex;flex-direction:column;padding:var(--s4);gap:var(--s3)}.line{padding:var(--s2) 0;border-bottom:1px solid var(--border)}
+.q{display:inline-flex;align-items:center;gap:6px}.q button{width:var(--tap);height:var(--tap);border-radius:var(--r-md);border:1.5px solid var(--border);background:var(--surface);color:var(--text);font-size:18px}</style></head><body>
+<div class="shell"><nav class="nav" aria-label="Main"><a href="pos-tables.html"><span class="ms">table_restaurant</span>Tables</a><a href="#" aria-current="page"><span class="ms">receipt_long</span>Order</a><a href="pos-bill.html"><span class="ms">payments</span>Bill</a></nav>
+<main class="main"><div class="o"><section aria-label="Menu"><div class="row"><h1 style="margin:0;font-size:var(--fs-lg)">T1 · Order</h1><label class="field" style="flex-direction:row;align-items:center;gap:8px">Search menu <span class="kbd">F3</span><input style="width:220px" placeholder="Paneer"></label></div>
+<div style="display:flex;gap:var(--s2);margin-top:var(--s3);flex-wrap:wrap"><button class="btn" aria-pressed="true" style="background:var(--primary);color:var(--on-primary)">Starters</button><button class="btn">Breads</button><button class="btn">South Indian</button><button class="btn">Drinks</button><button class="btn">Desserts</button></div>
+<div class="items"><button class="card it"><span class="veg"></span><b>Paneer Tikka</b><div class="money">₹250</div><div class="muted">Half / Full</div></button>
+<button class="card it"><span class="veg"></span><b>Butter Naan</b><div class="money">₹60</div></button>
+<button class="card it"><span class="veg"></span><b>Masala Dosa</b><div class="money">₹120</div><div class="muted">Add-ons: Cheese, Extra chutney</div></button>
+<button class="card it"><span class="veg"></span><b>Sweet Lime Soda</b><div class="money">₹90</div><div class="muted">Sweet / Salted</div></button>
+<button class="card it" disabled><span class="veg"></span><b>Dal Makhani</b><div class="money">₹220</div><span class="chip busy"><span class="ms">block</span>Out of stock</span></button></div></section><span></span>
+<aside class="card panel" aria-label="Order panel"><div class="row"><b style="font-size:var(--fs-lg)">T1 · 3 guests</b><span class="chip busy"><span class="ms">timer</span>Occupied</span></div>
+<div class="line"><div class="row"><span><span class="chip free"><span class="ms">check</span>Sent to kitchen</span> Paneer Tikka (Full)</span><span class="money">₹250</span></div><button class="btn danger" style="min-height:44px;margin-top:6px"><span class="ms">cancel</span>Cancel item</button></div>
+<div class="line"><div class="row"><span>Butter Naan<br><span class="muted">Note: less butter</span></span><span class="q"><button aria-label="Less">−</button><b>2</b><button aria-label="More">+</button></span><span class="money">₹120</span></div></div>
+<div class="line"><div class="row"><span>Masala Dosa + Cheese</span><span class="q"><button aria-label="Less">−</button><b>1</b><button aria-label="More">+</button></span><span class="money">₹150</span></div></div>
+<div style="flex:1"></div><div class="row"><span>Subtotal</span><span class="money" style="font-size:var(--fs-money)">₹520.00</span></div>
+<button class="btn primary" style="justify-content:center;min-height:52px">Send to kitchen <span class="kbd">F2</span></button><button class="btn" style="justify-content:center">Bill <span class="kbd">F4</span></button></aside></div></main>
+<div class="status"><span><span class="ms">cloud_off</span> Offline: 3 changes waiting</span><span><span class="ms">print</span> Printer: Ready</span><span class="muted">Sent to kitchen · 7:42 PM</span></div></div></body></html>

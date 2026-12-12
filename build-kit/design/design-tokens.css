@@ -1,0 +1,36 @@
+/* TableOS design tokens. Font: Public Sans (Google Fonts, free; tabular numerals for money).
+   Contrast (WCAG AA = 4.5:1 text, 3:1 UI): light --text on --bg 15:1; --muted on --surface 6.3:1;
+   --on-primary on --primary 6.2:1; status text on its tint all >= 6:1. Dark: --text 14:1, --muted 7:1. */
+:root{
+ --font:'Public Sans',system-ui,'Segoe UI',sans-serif;
+ --fs-xs:12px;--fs-sm:14px;--fs-md:16px;--fs-lg:20px;--fs-xl:28px;--fs-money:32px;
+ --fw-reg:400;--fw-med:600;--fw-bold:700;
+ --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+ --r-sm:6px;--r-md:10px;--r-lg:16px;--r-pill:999px;
+ --tap:44px;
+ --shadow-1:0 1px 2px rgba(16,40,36,.10);
+ --shadow-2:0 8px 24px rgba(16,40,36,.16);
+ --z-base:0;--z-sticky:10;--z-modal:100;--z-toast:200;
+ --bg:#F4F7F6;--surface:#FFFFFF;--surface-2:#E9EFED;--border:#B9C7C3;
+ --text:#14211F;--muted:#4F5F5C;
+ --primary:#0B6B5D;--primary-hover:#085448;--on-primary:#FFFFFF;
+ --accent:#C2410C;            /* saffron-red: kitchen / attention only; 5.2:1 on white */
+ --free-bg:#DDF2E4;--free-fg:#17623A;
+ --busy-bg:#FFE9C2;--busy-fg:#7A4300;
+ --billed-bg:#DCE8FB;--billed-fg:#1B479A;
+ --danger:#B42318;--danger-bg:#FDE4E1;
+ --ok:#17623A;--warn:#7A4300;
+ --focus:#0B57D0;             /* 3px ring, 2px offset; >=3:1 on all surfaces */
+}
+[data-theme="dark"]{
+ --bg:#0F1819;--surface:#17282A;--surface-2:#20363A;--border:#4A6468;
+ --text:#E8F0EE;--muted:#A5B8B4;
+ --primary:#4FD1B5;--primary-hover:#7BE0CA;--on-primary:#05201A;
+ --accent:#FF9A62;
+ --free-bg:#17402B;--free-fg:#8FE0AE;
+ --busy-bg:#4A3510;--busy-fg:#FFD27A;
+ --billed-bg:#1E3562;--billed-fg:#AFC9FF;
+ --danger:#FF8A80;--danger-bg:#4A1D1A;
+ --ok:#8FE0AE;--warn:#FFD27A;
+ --focus:#8AB4FF;
+}

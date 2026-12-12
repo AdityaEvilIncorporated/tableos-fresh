@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Menu · Table T5</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&family=Material+Symbols+Rounded" rel="stylesheet">
+<link rel="stylesheet" href="design-tokens.css"><link rel="stylesheet" href="tableos-base.css">
+<style>body{max-width:414px;margin:0 auto;padding-bottom:96px}header{padding:var(--s4);background:var(--primary);color:var(--on-primary)}h1{margin:0;font-size:var(--fs-lg)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--s2);padding:var(--s3) var(--s4);position:sticky;top:0;background:var(--bg);z-index:var(--z-sticky)}.chips .btn[aria-pressed=true]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.i{display:flex;gap:var(--s3);justify-content:space-between;align-items:center;margin:0 var(--s4) var(--s3);padding:var(--s3)}.i b{display:block}
+.add{min-width:80px;justify-content:center;border-color:var(--primary);color:var(--primary)}
+.bar{position:fixed;bottom:0;left:0;right:0;max-width:414px;margin:0 auto;padding:var(--s3) var(--s4);background:var(--surface);border-top:1px solid var(--border);box-shadow:var(--shadow-2)}</style></head><body>
+<header><h1>Spice Court · Table T5</h1><div>Pick what you like. No sign-in needed.</div></header>
+<div class="chips" role="group" aria-label="Categories"><button class="btn" aria-pressed="true">Starters</button><button class="btn" aria-pressed="false">Breads</button><button class="btn" aria-pressed="false">South Indian</button><button class="btn" aria-pressed="false">Drinks</button></div>
+<div class="card i"><div><b>Paneer Tikka</b><span class="muted">Smoky cottage cheese, mint chutney</span><div class="money">₹250</div></div><button class="btn add">Add</button></div>
+<div class="card i"><div><b>Masala Dosa</b><span class="muted">Crisp dosa, potato filling</span><div class="money">₹120</div></div><div style="display:inline-flex;align-items:center;gap:6px"><button class="btn" style="min-width:44px;padding:0" aria-label="Less">−</button><b>1</b><button class="btn" style="min-width:44px;padding:0" aria-label="More">+</button></div></div>
+<div class="card i"><div><b>Butter Naan</b><span class="muted">Soft tandoor bread</span><div class="money">₹60</div></div><button class="btn add">Add</button></div>
+<div class="card i"><div><b>Sweet Lime Soda</b><span class="muted">Sweet or salted</span><div class="money">₹90</div></div><button class="btn add">Add</button></div>
+<div class="card i" style="opacity:.7"><div><b>Dal Makhani</b><span class="chip busy"><span class="ms">block</span>Not available today</span></div></div>
+<div class="bar"><div class="row" style="margin-bottom:var(--s2)"><span>1 item in cart</span><b>₹120.00</b></div><button class="btn primary" style="width:100%;justify-content:center;min-height:52px">Place order</button></div>
+<section style="max-width:414px;margin:var(--s5) auto;padding:0 var(--s4)"><b>After you place the order</b><div class="card" style="padding:var(--s4);margin-top:8px"><span class="ms">hourglass_top</span> Order sent. Waiting for staff to accept.</div></section></body></html>
