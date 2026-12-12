@@ -47,7 +47,7 @@ jobs:
           & "$env:PGBIN\psql.exe" -U postgres -h 127.0.0.1 -v ON_ERROR_STOP=1 -c "CREATE DATABASE app"; if ($LASTEXITCODE) { exit 1 }
           & "$env:PGBIN\psql.exe" -U postgres -h 127.0.0.1 -v ON_ERROR_STOP=1 -c "CREATE ROLE tableos_app LOGIN PASSWORD 'tableos_app' NOSUPERUSER NOBYPASSRLS"; if ($LASTEXITCODE) { exit 1 }
 
-      - name: Hub tests against a local cloud server
+      - name: Full flow (browser) and hub tests against a local cloud server
         shell: bash
         env:
           PORT: '3000'
@@ -64,6 +64,8 @@ jobs:
           SERVER=$!
           for i in $(seq 90); do curl -sf http://127.0.0.1:3000/health > /dev/null && break; sleep 1; done
           curl -sf http://localhost:3000/health || { cat server.log; exit 1; }
+          # The full flow runs first: the hub tests then take over the DEMO outlet.
+          npx playwright test tests/e2e/full-flow.spec.ts --trace off || { cat server.log; kill $SERVER; exit 1; }
           npm run test:hub || { cat server.log; kill $SERVER; exit 1; }
           kill $SERVER || true
 
@@ -80,6 +82,25 @@ jobs:
       - name: Check the installer exists
         shell: bash
         run: ls -l release/TableOS-Setup-0.1.0.exe
+
+      # Install silently for the current user, check the app and its server files landed, then uninstall.
+      - name: Install and uninstall the app silently
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'TableOS'
+          $p = Start-Process -FilePath 'release\TableOS-Setup-0.1.0.exe' -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+          if (-not (Test-Path (Join-Path $dir 'TableOS.exe'))) { Get-ChildItem $dir -Recurse -Depth 1; throw 'TableOS.exe was not installed' }
+          $asar = Join-Path $dir 'resources\app.asar'
+          if (-not (Test-Path $asar)) { throw 'resources\app.asar is missing' }
+          $sqlite = Get-ChildItem (Join-Path $dir 'resources\app.asar.unpacked') -Recurse -Filter 'better_sqlite3.node' -ErrorAction SilentlyContinue
+          if (-not $sqlite) { throw 'The SQLite native module was not unpacked' }
+          $un = Get-ChildItem $dir -Filter 'Uninstall*.exe' | Select-Object -First 1
+          if (-not $un) { throw 'No uninstaller' }
+          $u = Start-Process -FilePath $un.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "Uninstaller exited with $($u.ExitCode)" }
+          for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $dir 'TableOS.exe')); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path (Join-Path $dir 'TableOS.exe')) { throw 'Uninstall left TableOS.exe behind' }
 
       - name: Upload installer
         uses: actions/upload-artifact@v4

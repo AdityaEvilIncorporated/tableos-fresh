@@ -21,6 +21,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
 | qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
 | hardening | feat/hardening | merged | unit 134, acceptance 87, e2e 38, hub 14, Windows job | Security headers and CSP, request size limits, limits on wrong admin codes, approval PINs, Windows-app connect, hub pairing and QR orders; RLS, app-role and secret-scan tests; axe WCAG AA checks on every screen and dialog at 360 px and desktop; loading, empty and error states; design fixes (waiter send bar, phone labels, F1/F3/F5/F6, Tables subtitle). See Hardening below. |
+| testing | feat/testing | done, waiting on PR | unit 151, acceptance 87, e2e 39, hub 14, Windows job with full flow and installer install/uninstall | Full flow QR order → KOT → GST bill → payment → receipt → shift close → owner report as unit, API and browser tests. See Testing below. |
 
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
@@ -30,7 +31,15 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-Step 1, the gap check, advanced features and hardening are done. Next: testing, demo data and docs, release (separate threads).
+Step 1, the gap check, advanced features, hardening and testing are done. Next: demo data and docs, release (separate threads).
+
+## Testing
+Done on `feat/testing` (12–13 Dec 2026), branched from `feat/hardening`.
+- Unit (`src/escpos/flow-receipt.test.ts`): one table's visit without a server: mixed 5 % and 18 % GST with CGST/SGST per rate and round-off, the kitchen ticket (lines, note, no prices), the paid receipt's ESC/POS bytes decoding to the same lines with Paid by Cash and change, all within 48 columns, and split payments adding back to the total.
+- API (`src/api/full-flow.test.ts`): a brand-new restaurant from the control center through one business day: admin creates it, owner accepts the invite and sets up staff, menu and a table, cashier opens the shift, a guest orders by QR code, the waiter accepts, KOT #1 prints, the cashier bills (exact GST figures, invoice number, printed TAX INVOICE), takes cash with change, reprints the receipt (Paid by Cash, ESC/POS starts with ESC @), the table is free, the shift closes with no difference, and the owner's daily report, tax totals, payment mix, top items, day summary and activity log all match; cashiers and waiters are refused the report.
+- Browser (`tests/e2e/full-flow.spec.ts`): the same flow on screen at the Demo Dhaba, guest on a 360 px phone: QR order, accept on QR orders, KOT on Prints, bill dialog and 80 mm preview, cash with change, Paid by Cash on the receipt, Close shift, Reports with day summary, daily sales, tax totals and top items.
+- Windows job: now runs the browser full flow against the local cloud server on windows-latest before the hub tests, and after building the installer installs it silently, checks `TableOS.exe`, `app.asar` and the unpacked SQLite module are there, then uninstalls silently and checks it is gone.
+- Local run before push: typecheck clean; unit 151 passed; acceptance 87 passed; e2e 39 passed; hub 14 passed.
 
 ## Hardening
 Done on `feat/hardening` (12–13 Dec 2026).
@@ -136,6 +145,12 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Hardening: no CSRF token was added. Owner, admin and till cookies are SameSite=Lax and every change is JSON or CSV sent by fetch, so another site cannot send them with the cookies; Better Auth checks the origin on its own routes.
 - Hardening: the CSP allows inline style attributes (`style-src 'unsafe-inline'`) because React sets them; scripts stay `'self'` only.
 - Hardening: `Send to kitchen (N new items)` counts lines, not portions, so 2 x Paneer Tikka on one line is 1 new item.
+
+- Testing: the browser full flow sends the `X-TableOS-Now` test clock on every request (till and phone) with a random 2025 date, so that day holds only its own bill and report totals can be checked exactly while sharing the Demo Dhaba with other tests.
+- Testing: the API full flow builds its own restaurant through the control center (not the seed), so it covers onboarding too and its KOT and invoice numbers start at 1.
+- Testing: on Windows the full flow runs before the hub tests, because the hub tests take over the DEMO outlet and make its browser POS view-only.
+- Testing: the installer check installs per user into the runner's temp folder and uninstalls again; it does not start the app, because the first-run screen needs a live server address.
+- Testing: split payments put the leftover paise on the last part (as built in `splitAmount`); the test checks that rather than an even spread.
 
 ## Blocked
 Nothing yet.
