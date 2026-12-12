@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,8 @@ import { setCookie } from 'hono/cookie';
 import type { AppEnv } from '../api/app.ts';
 import { TERMINAL_COOKIE, newToken, tokenHash } from '../api/middleware/pos.ts';
 import { AppError, badRequest } from '../core/errors.ts';
+import { Limiter } from '../core/limiter.ts';
+import { clientIp } from '../api/middleware/security.ts';
 import { createClock, type Clock } from '../core/clock.ts';
 import { runInHub, type HubContext } from '../db/context.ts';
 import { SqliteStore } from '../db/sqlite-adapter.ts';
@@ -22,6 +24,9 @@ import { SyncClient, cloudFetch } from './sync-client.ts';
 export const HUB_PORT = 8787;
 export const SYNC_EVERY_MS = 15_000;
 export const BACKUP_EVERY_MS = 30 * 60_000;
+/** Compare pairing codes in constant time. */
+const sameCode = (a: string, b: string) => a.length === b.length && b.length > 0 && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
 export const WRONG_PAIRING = 'That pairing code is not correct. Check the code on the billing PC.';
 export const NOT_SET_UP = 'This PC is not set up yet. Connect it or restore the outlet first.';
 
@@ -124,16 +129,20 @@ export async function createHub(o: HubOptions): Promise<Hub> {
 
   // Pairing and status, served only by the hub.
   const local = new Hono<AppEnv>();
-  const wrong = new Map<string, number[]>();
+  const wrongPairing = new Limiter(10, 10 * 60_000);
+  const wrongPairingAll = new Limiter(50, 10 * 60_000);
   const pair = async (c: Context<AppEnv>) => {
     const body = (await c.req.json().catch(() => null)) as { code?: unknown } | null;
     if (!body || typeof body !== 'object') throw badRequest('Send the pairing code as JSON.', 'invalid_json');
-    const who = c.req.header('x-forwarded-for') ?? 'phone';
-    const now = Date.now();
-    const recent = (wrong.get(who) ?? []).filter((t) => now - t < 10 * 60_000);
-    if (recent.length >= 10) throw new AppError(429, 'too_many_attempts', 'Too many wrong codes. Wait 10 minutes, then try again.');
-    if (typeof body.code !== 'string' || body.code.trim() !== pairingCode()) {
-      wrong.set(who, [...recent, now]);
+    // The phone's own Wi-Fi address (never a header it could change), plus a cap for all phones together,
+    // so the 6-digit code cannot be guessed from many addresses at once.
+    const who = clientIp(c, { trustProxy: false });
+    if (wrongPairing.blocked(who) || wrongPairingAll.blocked('all')) {
+      throw new AppError(429, 'too_many_attempts', 'Too many wrong codes. Wait 10 minutes, then try again.');
+    }
+    if (typeof body.code !== 'string' || !sameCode(body.code.trim(), pairingCode())) {
+      wrongPairing.hit(who);
+      wrongPairingAll.hit('all');
       throw new AppError(401, 'wrong_pairing_code', WRONG_PAIRING);
     }
     const token = newToken();
@@ -161,11 +170,11 @@ export async function createHub(o: HubOptions): Promise<Hub> {
     });
   });
   local.get('/hub/backups', (c) => {
-    if (c.req.header('x-tableos-local-key') !== localKey) throw new AppError(403, 'local_only', 'Backups are managed on the billing PC.');
+    if (c.req.header('x-tableos-local-key') !== localKey) throw new AppError(403, 'local_only', 'Backups are managed on the billing PC. Open Backups there.');
     return c.json({ backups: listBackups(o.dataDir).reverse().map((name) => ({ name, label: backupLabel(name), warning: restoreWarning(name) })) });
   });
   local.post('/hub/restore-backup', async (c) => {
-    if (c.req.header('x-tableos-local-key') !== localKey) throw new AppError(403, 'local_only', 'Backups are managed on the billing PC.');
+    if (c.req.header('x-tableos-local-key') !== localKey) throw new AppError(403, 'local_only', 'Backups are managed on the billing PC. Open Backups there.');
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
     await restore(String(body.name ?? ''));
     return c.json({ message: 'Restored from backup. Connect to the internet once so invoice numbers continue correctly.' });
@@ -181,7 +190,7 @@ export async function createHub(o: HubOptions): Promise<Hub> {
     await backupNow(store.db, o.dataDir);
   }
   async function restore(name: string) {
-    if (!listBackups(o.dataDir).includes(name)) throw new AppError(404, 'no_backup', 'That backup does not exist.');
+    if (!listBackups(o.dataDir).includes(name)) throw new AppError(404, 'no_backup', 'That backup does not exist. Reload the list and choose another backup.');
     await sync.idle();
     await store.drain();
     store.db.close();

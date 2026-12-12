@@ -52,7 +52,7 @@ export async function listTables(db: Db, outletId: string): Promise<TableView[]>
 
 export async function getTable(db: Db, outletId: string, id: string): Promise<TableView> {
   const t = (await listTables(db, outletId)).find((x) => x.id === id);
-  if (!t) throw notFound('This table no longer exists.');
+  if (!t) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
   return t;
 }
 
@@ -112,7 +112,7 @@ export async function updateTable(db: Db, outletId: string, id: string, body: Re
       WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`,
     [id, outletId, input.label ?? null, input.seats ?? null],
   );
-  if (!r.rowCount) throw notFound('This table no longer exists.');
+  if (!r.rowCount) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
   return getTable(db, outletId, id);
 }
 

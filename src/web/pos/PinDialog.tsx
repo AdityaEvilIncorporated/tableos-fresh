@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, post } from '../api.ts';
+import { ApiError, post, errorText } from '../api.ts';
 import { Banner, Icon } from '../components/ui.tsx';
 
 /** Switch user: a 4-digit PIN, typed or tapped. */
@@ -26,7 +26,7 @@ export function PinDialog({ onDone, onClose, closable }: { onDone: () => void; o
       setPin('');
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'That did not work. Try again.');
+      setError(errorText(err, 'That did not work. Try again.'));
       setPin('');
       input.current?.focus();
     } finally {

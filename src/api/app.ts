@@ -3,6 +3,9 @@ import { createClock, type Clock } from '../core/clock.ts';
 import { AppError, badRequest, isAppError } from '../core/errors.ts';
 import { auditTrail } from './middleware/audit.ts';
 import { idempotency } from './middleware/idempotency.ts';
+import {
+  PUBLIC_ORDERS_LIMIT, PUBLIC_READS_LIMIT, clientIp, publicLimits, rateLimit, securityHeaders, sizeLimits,
+} from './middleware/security.ts';
 import type { PosContext } from './middleware/pos.ts';
 import { activityRoutes } from './routes/activity.ts';
 import { adminRoutes } from './routes/admin.ts';
@@ -32,12 +35,15 @@ export interface AppOptions {
   mode?: 'cloud' | 'hub';
   /** Extra routes mounted at /api (the hub's pairing and status endpoints). */
   extraRoutes?: Hono<AppEnv>;
+  /** Per-address limits on the public QR routes. Off under NODE_ENV=test, where every test shares one address. */
+  rateLimits?: boolean;
 }
 
 export function createApp(opts: AppOptions = {}) {
   const clock = opts.clock ?? createClock();
   const testClock = opts.testClock ?? process.env.NODE_ENV !== 'production';
   const app = new Hono<AppEnv>();
+  const limits = opts.rateLimits ?? process.env.NODE_ENV !== 'test';
 
   app.onError((err, c) => {
     if (isAppError(err)) return c.json(err.toJSON(), err.status as 400);
@@ -47,6 +53,9 @@ export function createApp(opts: AppOptions = {}) {
     console.error(err);
     return c.json({ error: { code: 'internal_error', message: 'Something went wrong on the server. Try again in a moment.' } }, 500);
   });
+
+  app.use('*', securityHeaders);
+  app.use('/api/*', sizeLimits());
 
   app.use('*', async (c, next) => {
     const at = testClock ? c.req.header('x-tableos-now') : undefined;
@@ -85,7 +94,13 @@ export function createApp(opts: AppOptions = {}) {
   app.route('/api', printRoutes());
   app.route('/api', shiftRoutes());
   app.route('/api', activityRoutes());
-  if (cloud) app.route('/api/public', publicRoutes());
+  if (cloud) {
+    // QR customers need no login, so their routes are limited per phone address.
+    const enabled = () => limits;
+    app.post('/api/public/*', rateLimit({ limiter: publicLimits.orders, key: (c) => clientIp(c), message: PUBLIC_ORDERS_LIMIT, enabled }));
+    app.get('/api/public/*', rateLimit({ limiter: publicLimits.reads, key: (c) => clientIp(c), message: PUBLIC_READS_LIMIT, enabled }));
+    app.route('/api/public', publicRoutes());
+  }
 
   if (testClock) {
     app.post('/api/test/clock', async (c) => {

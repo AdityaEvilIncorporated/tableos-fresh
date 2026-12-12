@@ -11,7 +11,7 @@ import {
 import type { SyncChange } from '../../db/sync-tables.ts';
 import type { AppEnv } from '../app.ts';
 import { newToken, tokenHash } from '../middleware/pos.ts';
-import { WRONG_LOGIN } from './auth.ts';
+import { WRONG_LOGIN, assertSignInAllowed, noteSignInFailure } from './auth.ts';
 import { ownerHome } from './pos.ts';
 
 const MAX_BATCH = 500;
@@ -31,11 +31,15 @@ async function ownerFromLogin(body: Record<string, unknown>) {
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
   if (!email || !password) throw unauthorized(WRONG_LOGIN, 'invalid_login');
+  // Same limit as the sign-in page: 10 wrong passwords per email in 15 minutes.
+  const now = Date.now();
+  assertSignInAllowed(email, now);
   type SignIn = { token?: string | null; user?: { id: string; role?: string } };
   let res: SignIn | null = null;
   try {
     res = (await getAuth().api.signInEmail({ body: { email, password } })) as unknown as SignIn;
   } catch {
+    noteSignInFailure(email, now);
     throw unauthorized(WRONG_LOGIN, 'invalid_login');
   }
   if (res?.token) await getOwnerPool().query(`DELETE FROM session WHERE token = $1`, [res.token]);

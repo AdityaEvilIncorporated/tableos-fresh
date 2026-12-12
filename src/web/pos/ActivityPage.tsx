@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, get } from '../api.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { ApiError, get, errorText } from '../api.ts';
+import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 
 interface Entry {
   id: string;
@@ -45,7 +45,7 @@ export function ActivityPage() {
       if (k) q.set('action', k);
       setEntries((await get<{ entries: Entry[] }>(`/api/activity?${q}`)).entries);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load the activity log.');
+      setError(errorText(e, 'Could not load the activity log.'));
     }
   }, []);
   useEffect(() => void load(today(), today(), ''), [load]);
@@ -67,12 +67,12 @@ export function ActivityPage() {
         <button className="btn primary" type="submit">Show</button>
       </form>
       {error ? <Banner kind="error">{error}</Banner> : null}
-      {entries === null && !error ? <p className="muted">Loading…</p> : null}
+      {entries === null && !error ? <Loading /> : null}
       {entries && !entries.length ? (
         <section className="card empty"><p>Nothing recorded for these dates.</p></section>
       ) : null}
       {entries?.length ? (
-        <div className="card pad scroll-x">
+        <div className="card pad scroll-x" tabIndex={0} role="region" aria-label="Activity entries">
           <table className="data" aria-label="Activity">
             <thead><tr><th>Time</th><th>Who</th><th>What happened</th></tr></thead>
             <tbody>

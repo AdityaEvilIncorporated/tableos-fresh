@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, Route, Routes, useLocation } from 'react-router';
-import { Icon } from './components/ui.tsx';
+import { Icon, Loading as LoadingState } from './components/ui.tsx';
 import { PinDialog } from './pos/PinDialog.tsx';
 import { PosSessionProvider, usePos } from './pos/session.tsx';
 import { OFFLINE_MESSAGE, useOnline } from './pos/online.ts';
@@ -33,7 +33,7 @@ const AdminGateLazy = lazy(async () => {
   return { default: m.AdminGate as ComponentType<{ children: ReactNode }> };
 });
 const AdminGate = ({ children }: { children: ReactNode }) => <AdminGateLazy>{children}</AdminGateLazy>;
-const Loading = () => <p className="muted">Loading…</p>;
+const Loading = () => <LoadingState label="Loading…" />;
 
 const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly?: boolean }[] = [
   { to: '/tables', label: 'Tables', icon: 'table_restaurant' },

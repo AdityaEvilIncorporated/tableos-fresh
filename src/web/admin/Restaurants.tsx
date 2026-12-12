@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ApiError, get, post, type Me } from '../api.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { ApiError, get, post, type Me, errorText } from '../api.ts';
+import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 
 interface ChecklistRow {
   key: string;
@@ -27,7 +27,7 @@ interface Invite {
   message: string;
 }
 
-const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const message = errorText;
 
 /** Control center pages need a signed-in admin; others go to the admin sign-in. */
 export function AdminGate({ children }: { children: ReactNode }) {
@@ -38,7 +38,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
       .then((me) => (me.kind === 'user' && me.role === 'admin' ? setOk(true) : nav('/admin/login', { replace: true })))
       .catch(() => nav('/admin/login', { replace: true }));
   }, [nav]);
-  return ok ? <>{children}</> : <p className="muted">Loading…</p>;
+  return ok ? <>{children}</> : <Loading />;
 }
 
 function StatusChip({ status }: { status: Restaurant['status'] }) {
@@ -270,7 +270,7 @@ export function RestaurantPage() {
     }
   }
 
-  if (!r) return error ? <Banner kind="error">{error}</Banner> : <p className="muted">Loading…</p>;
+  if (!r) return error ? <Banner kind="error">{error}</Banner> : <Loading />;
   return (
     <div className="stack">
       <Link to="/restaurants">

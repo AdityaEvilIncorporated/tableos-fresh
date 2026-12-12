@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { formatPaise } from '../../shared/money.ts';
-import { ApiError, get, post } from '../api.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { ApiError, get, post, errorText } from '../api.ts';
+import { Banner, Field, Icon, Loading, EmptyState } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
 
 interface QrOrder {
@@ -15,7 +15,7 @@ interface QrOrder {
   createdAt: string;
 }
 
-const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const message = errorText;
 const ago = (iso: string) => {
   const m = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
   return m < 1 ? 'just now' : `${m} min ago`;
@@ -50,7 +50,7 @@ export function QrOrdersPage() {
       window.dispatchEvent(new Event('tableos:qr-changed'));
       await load();
     } catch (e) {
-      setError(message(e, 'That did not work.'));
+      setError(message(e, 'That did not work. Reload QR orders and try again.'));
       setNote('');
     }
   }
@@ -60,10 +60,9 @@ export function QrOrdersPage() {
       <h1 className="page-title">QR orders</h1>
       {note ? <Banner kind="ok">{note}</Banner> : null}
       {error ? <Banner kind="error">{error}</Banner> : null}
+      {!loaded && !error ? <Loading label="Loading QR orders…" /> : null}
       {loaded && !orders.length ? (
-        <section className="card empty">
-          <p>No QR orders waiting. New orders from table QR codes appear here.</p>
-        </section>
+        <EmptyState icon="qr_code_2">No QR orders waiting. New orders from table QR codes appear here.</EmptyState>
       ) : null}
       <div className="qr-list">
         {orders.map((o) => (

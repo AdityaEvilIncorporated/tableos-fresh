@@ -14,7 +14,7 @@ export const body = async (c: Context) => {
   try {
     b = JSON.parse(text);
   } catch {
-    throw badRequest('The request body is not valid JSON.', 'invalid_json');
+    throw badRequest('The request body is not valid JSON. Fix it and send again.', 'invalid_json');
   }
   if (!b || typeof b !== 'object' || Array.isArray(b)) throw badRequest('Send a JSON object.', 'invalid_json');
   return b as Record<string, unknown>;

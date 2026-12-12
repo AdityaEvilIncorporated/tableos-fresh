@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ApiError, get, patch, post } from '../api.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { ApiError, get, patch, post, errorText } from '../api.ts';
+import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
 import { PERMISSIONS, PERMISSION_LABEL, can, type StaffRole } from '../../core/permissions.ts';
 
@@ -16,6 +16,7 @@ const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', wai
 export function StaffPage() {
   const { can } = usePos();
   const [staff, setStaff] = useState<Staff[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [form, setForm] = useState({ name: '', role: 'waiter', pin: '' });
@@ -26,9 +27,10 @@ export function StaffPage() {
   const load = useCallback(async () => {
     try {
       setStaff((await get<{ staff: Staff[] }>('/api/staff')).staff);
+      setLoaded(true);
       setError('');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load staff.');
+      setError(errorText(e, 'Could not load staff.'));
     }
   }, []);
   useEffect(() => {
@@ -47,7 +49,7 @@ export function StaffPage() {
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
       else if (err instanceof ApiError && err.code === 'pin_taken') setFields({ pin: err.message });
-      else setError(err instanceof ApiError ? err.message : 'Could not add.');
+      else setError(errorText(err, 'Could not add.'));
     }
   }
 
@@ -60,7 +62,7 @@ export function StaffPage() {
       setError('');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save.');
+      setError(errorText(err, 'Could not save.'));
     }
   }
 
@@ -73,7 +75,8 @@ export function StaffPage() {
       <h1 className="page-title">Staff</h1>
       {error ? <Banner kind="error">{error}</Banner> : null}
       {note ? <Banner kind="ok">{note}</Banner> : null}
-      <section className="card" style={{ padding: 'var(--s4)', overflowX: 'auto' }}>
+      {!loaded && !error ? <Loading label="Loading staff…" /> : null}
+      <section className="card" style={{ padding: 'var(--s4)', overflowX: 'auto' }} tabIndex={0} aria-label="Staff list">
         <table className="tbl">
           <thead>
             <tr>
@@ -190,7 +193,7 @@ const ROLES: StaffRole[] = ['waiter', 'cashier', 'manager', 'owner'];
 /** What each role can do (fixed by TableOS; shown so the owner picks the right role). */
 export function RoleMatrix() {
   return (
-    <section className="card pad scroll-x" aria-labelledby="roles-title">
+    <section className="card pad scroll-x" aria-labelledby="roles-title" tabIndex={0}>
       <h2 id="roles-title" style={{ marginTop: 0, fontSize: 'var(--fs-lg)' }}>What each role can do</h2>
       <table className="data perm" aria-label="Role permissions">
         <thead>

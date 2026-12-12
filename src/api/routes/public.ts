@@ -52,7 +52,7 @@ export function publicRoutes() {
     try {
       body = await c.req.json();
     } catch {
-      throw badRequest('The request body is not valid JSON.', 'invalid_json');
+      throw badRequest('The request body is not valid JSON. Fix it and send again.', 'invalid_json');
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw badRequest('Send a JSON object.', 'invalid_json');
     const out = await withTenant({ restaurantId: t.restaurant_id, outletId: t.outlet_id }, (db) =>

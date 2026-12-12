@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { formatPaise } from '../../shared/money.ts';
-import { ApiError, del, get, patch, post } from '../api.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { ApiError, del, get, patch, post, errorText } from '../api.ts';
+import { Banner, Field, Icon, Loading, EmptyState } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
 import { StockAlert } from './StockAlert.tsx';
 
@@ -22,7 +22,7 @@ const STATUS = {
   billed: { label: 'Billed', chip: 'billed', icon: 'receipt', card: 'b' },
 } as const;
 
-const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const message = errorText;
 
 export function TablesPage() {
   const { can, me } = usePos();
@@ -30,6 +30,7 @@ export function TablesPage() {
   // QR codes carry the public web address, so they are downloaded in the browser POS, not the Windows app.
   const qrDownloads = owner && me?.app !== 'hub';
   const [tables, setTables] = useState<TableRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [adding, setAdding] = useState(false);
@@ -40,6 +41,7 @@ export function TablesPage() {
   const load = useCallback(async () => {
     try {
       setTables((await get<{ tables: TableRow[] }>('/api/tables')).tables);
+      setLoaded(true);
     } catch (e) {
       setError(message(e, 'Could not load tables.'));
     }
@@ -96,10 +98,9 @@ export function TablesPage() {
       {note ? <Banner kind="ok">{note}</Banner> : null}
       {error ? <Banner kind="error">{error}</Banner> : null}
       {adding || editing ? <TableForm table={editing} onDone={done} onCancel={() => { setAdding(false); setEditing(null); }} /> : null}
-      {!tables.length ? (
-        <section className="card empty">
-          <p>No tables yet. {owner ? 'Add your first table.' : 'Ask the owner to add tables.'}</p>
-        </section>
+      {!loaded && !error ? <Loading label="Loading tables…" /> : null}
+      {loaded && !tables.length ? (
+        <EmptyState icon="table_restaurant">No tables yet. {owner ? 'Add your first table.' : 'Ask the owner to add tables.'}</EmptyState>
       ) : null}
       <div className="table-grid">
         {shown.map((t) => (

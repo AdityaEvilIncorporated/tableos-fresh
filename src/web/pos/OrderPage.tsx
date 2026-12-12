@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { formatPaise, parseRupees } from '../../shared/money.ts';
-import { ApiError, del, get, patch, post } from '../api.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { ApiError, del, get, patch, post, errorText } from '../api.ts';
+import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 import type { TableRow } from './TablesPage.tsx';
 import { usePos } from './session.tsx';
 
@@ -44,7 +44,7 @@ interface OrderState {
   order: null | { id: string; status: string; items: Line[]; pendingCount: number; subtotalPaise: number; billId: string | null };
 }
 
-const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const message = errorText;
 const STATUS_CHIP = {
   free: ['free', 'check_circle', 'Free'],
   occupied: ['busy', 'timer', 'Occupied'],
@@ -131,7 +131,7 @@ export function OrderPage() {
       .filter((i) => !q || i.name.toLowerCase().includes(q));
   }, [cats, cat, search]);
 
-  if (!state) return error ? <Banner kind="error">{error}</Banner> : <p className="muted">Loading…</p>;
+  if (!state) return error ? <Banner kind="error">{error}</Banner> : <Loading />;
   const t = state.table;
   const billed = state.status === 'billed';
   const [chip, icon, label] = STATUS_CHIP[state.status];

@@ -101,9 +101,9 @@ export async function listRestaurants(db: Db): Promise<RestaurantView[]> {
 }
 
 export async function getRestaurant(db: Db, id: string): Promise<RestaurantView> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound('This restaurant does not exist.');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound('This restaurant does not exist. Go back to the restaurant list and open it again.');
   const r = await db.query(`${SELECT} WHERE r.id = $1`, [id]);
-  if (!r.rowCount) throw notFound('This restaurant does not exist.');
+  if (!r.rowCount) throw notFound('This restaurant does not exist. Go back to the restaurant list and open it again.');
   return view(r.rows[0]);
 }
 

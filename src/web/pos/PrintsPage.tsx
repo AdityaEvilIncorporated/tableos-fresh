@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, get, post } from '../api.ts';
-import { Banner, Icon } from '../components/ui.tsx';
+import { ApiError, get, post, errorText } from '../api.ts';
+import { Banner, Icon, Loading, EmptyState } from '../components/ui.tsx';
 import { ReceiptPreview } from '../components/receipt-preview.ts';
 
 export interface PrintJob {
@@ -14,7 +14,7 @@ export interface PrintJob {
   preview: { lines: string[] };
 }
 
-const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const message = errorText;
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const STATUS: Record<PrintJob['status'], [string, string]> = { printed: ['free', 'Printed'], failed: ['busy', 'Failed'], queued: ['billed', 'Waiting'] };
 
@@ -68,7 +68,8 @@ export function PrintsPage() {
         </div>
       </div>
       {notice ? <Banner kind={notice.kind}>{notice.text}</Banner> : null}
-      {loaded && !shown.length ? <p className="muted">{filter === 'failed' ? 'No failed prints.' : 'Nothing printed yet. KOTs and bills appear here.'}</p> : null}
+      {!loaded && notice?.kind !== 'error' ? <Loading label="Loading print jobs…" /> : null}
+      {loaded && !shown.length ? <EmptyState icon="print">{filter === 'failed' ? 'No failed prints.' : 'Nothing printed yet. KOTs and bills appear here.'}</EmptyState> : null}
       <div className="prints">
         {shown.map((j) => (
           <article key={j.id} className="card pad stack" aria-label={`Print ${j.title}`}>

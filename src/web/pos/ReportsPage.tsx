@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { formatPaise } from '../../shared/money.ts';
-import { ApiError, get } from '../api.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { ApiError, get, errorText } from '../api.ts';
+import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 
 interface Row {
   date: string;
@@ -53,7 +53,7 @@ export function ReportsPage() {
       // One day: the owner's summary with last week's comparison and loose ends.
       if (f === t) setSummary(await get<Summary>(`/api/reports/summary?date=${f}`).catch(() => null));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load the report.');
+      setError(errorText(e, 'Could not load the report.'));
     }
   }, []);
   useEffect(() => void load(today(), today()), [load]);
@@ -67,6 +67,7 @@ export function ReportsPage() {
           <Icon name="print" /> Print
         </button>
       </div>
+      {!report && !error ? <Loading label="Loading the report…" /> : null}
       <form className="row-left no-print" aria-label="Date range" onSubmit={(e) => { e.preventDefault(); void load(from, to); }}>
         <Field label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         <Field label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
@@ -106,7 +107,7 @@ export function ReportsPage() {
               </dl>
             </div>
           </div>
-          <div className="card pad scroll-x">
+          <div className="card pad scroll-x" tabIndex={0} role="region" aria-label="Daily sales table">
             <table className="data" aria-label="Daily sales">
               <thead>
                 <tr>

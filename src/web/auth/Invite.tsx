@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { ApiError, get, post } from '../api.ts';
+import { ApiError, get, post, errorText } from '../api.ts';
 import { AuthCard, Banner, Field } from '../components/ui.tsx';
 
 /** Owner accepts the invitation: password and their 4-digit PIN. */
@@ -16,7 +16,7 @@ export function Invite() {
   useEffect(() => {
     get(`/api/invites/${encodeURIComponent(token)}`)
       .then(setInfo)
-      .catch((e) => setLinkError(e instanceof ApiError ? e.message : 'This invite link is not valid.'));
+      .catch((e) => setLinkError(errorText(e, 'This invite link is not valid.')));
   }, [token]);
 
   async function submit(e: FormEvent) {
@@ -33,7 +33,7 @@ export function Invite() {
       setDone(r.message);
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
-      else setError(err instanceof ApiError ? err.message : 'That did not work. Try again.');
+      else setError(errorText(err, 'That did not work. Try again.'));
     }
   }
 

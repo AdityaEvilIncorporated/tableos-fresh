@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { ApiError, post } from '../api.ts';
+import { ApiError, post, errorText } from '../api.ts';
 import { AuthCard, Banner, Field } from '../components/ui.tsx';
 
 /** Control center sign-in: email + password, then the authenticator code. */
@@ -27,7 +27,7 @@ export function AdminLogin() {
         nav('/restaurants');
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Sign-in did not work. Try again.');
+      setError(errorText(err, 'Sign-in did not work. Try again.'));
     } finally {
       setBusy(false);
     }

@@ -73,13 +73,13 @@ export async function updateCategory(db: Db, outletId: string, id: string, body:
       WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL RETURNING id, name, position`,
     [id, outletId, input.name ?? null, input.displayOrder ?? null],
   );
-  if (!r.rowCount) throw notFound('This category no longer exists.');
+  if (!r.rowCount) throw notFound('This category no longer exists. Reload the menu and try again.');
   return { id: r.rows[0].id, name: r.rows[0].name, displayOrder: r.rows[0].position };
 }
 
 export async function deleteCategory(db: Db, outletId: string, id: string) {
   const c = await db.query(`SELECT name FROM menu_categories WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`, [id, outletId]);
-  if (!c.rowCount) throw notFound('This category no longer exists.');
+  if (!c.rowCount) throw notFound('This category no longer exists. Reload the menu and try again.');
   const n = await db.query(`SELECT 1 FROM menu_items WHERE category_id = $1 AND deleted_at IS NULL LIMIT 1`, [id]);
   if (n.rowCount) throw conflict(`${c.rows[0].name} still has items. Move or delete them first.`, 'category_not_empty');
   await db.query(`UPDATE menu_categories SET deleted_at = now(), updated_at = now() WHERE id = $1`, [id]);
@@ -208,7 +208,7 @@ export async function createItem(db: Db, s: Scope, body: Record<string, unknown>
 
 export async function updateItem(db: Db, s: Scope, id: string, body: Record<string, unknown>) {
   const cur = await db.query(`SELECT name, category_id FROM menu_items WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`, [id, s.outletId]);
-  if (!cur.rowCount) throw notFound('This item no longer exists.');
+  if (!cur.rowCount) throw notFound('This item no longer exists. Reload the menu and try again.');
   const input = itemInput(body, true);
   const categoryId = input.categoryId ?? cur.rows[0].category_id;
   if (input.categoryId) await assertCategory(db, s.outletId, input.categoryId);
@@ -229,7 +229,7 @@ export async function deleteItem(db: Db, outletId: string, id: string) {
     `UPDATE menu_items SET deleted_at = now(), updated_at = now() WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL RETURNING name`,
     [id, outletId],
   );
-  if (!r.rowCount) throw notFound('This item no longer exists.');
+  if (!r.rowCount) throw notFound('This item no longer exists. Reload the menu and try again.');
   return r.rows[0].name as string;
 }
 
@@ -239,7 +239,7 @@ export async function setStock(db: Db, outletId: string, id: string, body: Recor
     `UPDATE menu_items SET out_of_stock = $3, updated_at = now() WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL RETURNING name`,
     [id, outletId, body.outOfStock],
   );
-  if (!r.rowCount) throw notFound('This item no longer exists.');
+  if (!r.rowCount) throw notFound('This item no longer exists. Reload the menu and try again.');
   return getItem(db, outletId, id);
 }
 
@@ -248,7 +248,7 @@ export async function getItem(db: Db, outletId: string, id: string) {
     `SELECT id, category_id, name, description, price_paise, gst_rate, out_of_stock FROM menu_items WHERE id = $1 AND outlet_id = $2`,
     [id, outletId],
   );
-  if (!r.rowCount) throw notFound('This item no longer exists.');
+  if (!r.rowCount) throw notFound('This item no longer exists. Reload the menu and try again.');
   const i = r.rows[0];
   const v = await db.query(`SELECT id, name, price_paise FROM item_variants WHERE item_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [id]);
   const a = await db.query(`SELECT id, name, price_paise FROM item_addons WHERE item_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [id]);

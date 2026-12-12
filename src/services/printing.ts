@@ -132,16 +132,16 @@ function jobTitle(kind: JobKind, lines: string[]) {
 }
 
 export async function readJob(db: Db, id: string) {
-  if (!isUuid(id)) throw notFound('This print job does not exist.');
+  if (!isUuid(id)) throw notFound('This print job does not exist. Reload Prints to see the current list.');
   const r = await db.query(`SELECT * FROM print_jobs WHERE id = $1`, [id]);
-  if (!r.rowCount) throw notFound('This print job does not exist.');
+  if (!r.rowCount) throw notFound('This print job does not exist. Reload Prints to see the current list.');
   return jobView(r.rows[0]);
 }
 
 export async function jobBytes(db: Db, id: string) {
-  if (!isUuid(id)) throw notFound('This print job does not exist.');
+  if (!isUuid(id)) throw notFound('This print job does not exist. Reload Prints to see the current list.');
   const r = await db.query(`SELECT escpos FROM print_jobs WHERE id = $1`, [id]);
-  if (!r.rowCount) throw notFound('This print job does not exist.');
+  if (!r.rowCount) throw notFound('This print job does not exist. Reload Prints to see the current list.');
   return new Uint8Array(r.rows[0].escpos as Buffer);
 }
 
@@ -166,7 +166,7 @@ export async function retryJob(db: Db, s: PrintScope, id: string) {
 export async function reprintJob(db: Db, s: PrintScope, id: string) {
   const job = await readJob(db, id);
   if (job.type === 'test') return testPrint(db, s);
-  if (!job.refId) throw conflict('This job cannot be reprinted.', 'not_reprintable');
+  if (!job.refId) throw conflict('This job cannot be reprinted. Reprint the KOT or bill it came from instead.', 'not_reprintable');
   return job.type === 'bill' ? printBill(db, s, job.refId, { reprint: true }) : reprintTicket(db, s, job.refId);
 }
 

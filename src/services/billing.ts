@@ -4,6 +4,7 @@ import { AppError, conflict, forbidden, invalid, notFound } from '../core/errors
 import { computeBill, type Discount } from '../core/gst.ts';
 import { formatPaise } from '../core/money.ts';
 import { pinLookup, verifyPin } from '../core/pin.ts';
+import { TOO_MANY_APPROVER_PINS, approverFailures } from '../core/limiter.ts';
 import { billToDoc } from '../shared/bill-doc.ts';
 import { printDoc } from './printing.ts';
 import { liveOrder, lockTable, sendPending, type OrderScope } from './orders.ts';
@@ -39,7 +40,15 @@ async function approval(db: Db, s: OrderScope, pin: unknown, what: string): Prom
   if (pin === undefined || pin === null || pin === '') {
     throw forbidden(`A manager or owner must approve this ${what}. Enter their PIN.`, 'approval_required');
   }
-  return (await approverByPin(db, s.outletId, pin)).id;
+  // Approval PINs are not part of the till's sign-in lockout, but repeated wrong ones are refused for a while.
+  const key = `${s.outletId}:${s.staffId}`;
+  if (approverFailures.blocked(key)) throw new AppError(429, 'too_many_attempts', TOO_MANY_APPROVER_PINS);
+  try {
+    return (await approverByPin(db, s.outletId, pin)).id;
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'wrong_approver') approverFailures.hit(key);
+    throw e;
+  }
 }
 
 async function logApproval(
@@ -183,7 +192,7 @@ export async function issueBill(db: Db, s: OrderScope, tableId: string, body: Re
 }
 
 export async function readBill(db: Db, outletId: string, id: string) {
-  if (!isUuid(id)) throw notFound('This bill does not exist.');
+  if (!isUuid(id)) throw notFound('This bill does not exist. Open the table again to see its current bill.');
   const r = await db.query(
     `SELECT b.*, t.label AS table_label, t.code AS table_code, r.name AS r_name, r.address AS r_address, r.gstin AS r_gstin, r.fssai AS r_fssai,
             s.name AS created_by_name
@@ -191,7 +200,7 @@ export async function readBill(db: Db, outletId: string, id: string) {
       WHERE b.id = $1 AND b.outlet_id = $2`,
     [id, outletId],
   );
-  if (!r.rowCount) throw notFound('This bill does not exist.');
+  if (!r.rowCount) throw notFound('This bill does not exist. Open the table again to see its current bill.');
   const b = r.rows[0];
   const lines = (await db.query(`SELECT * FROM bill_lines WHERE bill_id = $1 ORDER BY position`, [id])).rows;
   const payments = (await db.query(`SELECT p.*, s.name AS staff_name FROM payments p LEFT JOIN staff s ON s.id = p.staff_id WHERE bill_id = $1 ORDER BY created_at, id`, [id])).rows;
@@ -253,9 +262,9 @@ export async function readBill(db: Db, outletId: string, id: string) {
 export type BillView = Awaited<ReturnType<typeof readBill>>;
 
 async function lockBill(db: Db, outletId: string, id: string) {
-  if (!isUuid(id)) throw notFound('This bill does not exist.');
+  if (!isUuid(id)) throw notFound('This bill does not exist. Open the table again to see its current bill.');
   const r = await db.query(`SELECT * FROM bills WHERE id = $1 AND outlet_id = $2 FOR UPDATE`, [id, outletId]);
-  if (!r.rowCount) throw notFound('This bill does not exist.');
+  if (!r.rowCount) throw notFound('This bill does not exist. Open the table again to see its current bill.');
   return r.rows[0];
 }
 
@@ -275,7 +284,7 @@ const parsePositive = (v: unknown, field: string, msg: string) => {
 export async function recordPayment(db: Db, s: OrderScope, billId: string, body: Record<string, unknown>) {
   const b = await lockBill(db, s.outletId, billId);
   if (b.status === 'void') throw conflict('This bill is void. Bill the table again.', 'bill_void');
-  if (b.status !== 'unpaid') throw conflict('This bill is already paid.', 'bill_paid');
+  if (b.status !== 'unpaid') throw conflict('This bill is already paid. Open Bills to see its payments.', 'bill_paid');
   const method = parseMethod(body.method);
   const balance = Number(b.total_paise) - Number(b.paid_paise);
   const amount = body.amount === undefined || body.amount === null ? balance : parsePositive(body.amount, 'amount', 'Enter an amount more than zero.');
@@ -303,7 +312,7 @@ export async function recordPayment(db: Db, s: OrderScope, billId: string, body:
 
 export async function voidBill(db: Db, s: OrderScope, billId: string, body: Record<string, unknown>) {
   const b = await lockBill(db, s.outletId, billId);
-  if (b.status === 'void') throw conflict('This bill is already void.', 'bill_void');
+  if (b.status === 'void') throw conflict('This bill is already void. Bill the table again if the guests still need to pay.', 'bill_void');
   if (b.status !== 'unpaid') throw conflict('This bill is paid. Record a refund instead.', 'bill_paid');
   if (Number(b.paid_paise) > 0) throw conflict('This bill has payments recorded. Record the remaining payment, then record a refund.', 'bill_has_payments');
   const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
@@ -319,7 +328,7 @@ export async function voidBill(db: Db, s: OrderScope, billId: string, body: Reco
 
 export async function refundBill(db: Db, s: OrderScope, billId: string, body: Record<string, unknown>) {
   const b = await lockBill(db, s.outletId, billId);
-  if (b.status === 'void') throw conflict('This bill is void. There is nothing to refund.', 'bill_void');
+  if (b.status === 'void') throw conflict('This bill is void. There is nothing to refund; check the bill number.', 'bill_void');
   if (b.status === 'unpaid') {
     const due = Number(b.total_paise) - Number(b.paid_paise);
     throw conflict(`Refunds are only for fully paid bills. Record the remaining ${formatPaise(due)} first.`, 'bill_not_paid');

@@ -4,9 +4,9 @@ import { documentLines } from '../../escpos/documents.ts';
 import { billToDoc, type BillLike } from '../../shared/bill-doc.ts';
 import { formatPaise, parseRupees } from '../../shared/money.ts';
 import { splitAmount } from '../../core/gst.ts';
-import { ApiError, get, post } from '../api.ts';
+import { ApiError, get, post, errorText } from '../api.ts';
 import { ReceiptPreview } from '../components/receipt-preview.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
 
 interface Bill extends BillLike {
@@ -23,7 +23,7 @@ interface Bill extends BillLike {
 
 const METHOD_LABEL = { cash: 'Cash', card: 'Card', upi: 'UPI' } as const;
 const STATUS_LABEL = { unpaid: 'Unpaid', paid: 'Paid', refunded: 'Refunded', void: 'VOID' } as const;
-const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const message = errorText;
 const rupees = (p: number) => (p / 100).toFixed(2).replace(/\.00$/, '');
 
 export function BillPage() {
@@ -50,7 +50,7 @@ export function BillPage() {
     setNote(r.change ? `${r.message}. Change to return: ${formatPaise(r.change)}.` : r.message);
   };
 
-  if (!bill) return error ? <Banner kind="error">{error}</Banner> : <p className="muted">Loading…</p>;
+  if (!bill) return error ? <Banner kind="error">{error}</Banner> : <Loading />;
   const chip = bill.status === 'unpaid' ? 'busy' : bill.status === 'void' ? 'billed' : 'free';
 
   return (
@@ -347,7 +347,7 @@ function ReprintButton({ billId }: { billId: string }) {
       const r = await post<{ job: { status: string; error: string | null } }>(`/api/bills/${billId}/reprint`);
       setNote(r.job.status === 'printed' ? 'Reprint sent' : (r.job.error ?? 'Printing failed. See Prints.'));
     } catch (e) {
-      setNote(e instanceof ApiError ? e.message : 'Could not reprint. Try again.');
+      setNote(errorText(e, 'Could not reprint. Try again.'));
     }
   }
   return (

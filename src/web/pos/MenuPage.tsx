@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { formatPaise, parseRupees } from '../../shared/money.ts';
-import { ApiError, del, get, patch, post, postCsv } from '../api.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { ApiError, del, get, patch, post, postCsv, errorText } from '../api.ts';
+import { Banner, Field, Icon, Loading, EmptyState } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
 
 interface Price {
@@ -27,12 +27,13 @@ interface Category {
 }
 
 const rupees = (p: number) => (p / 100).toFixed(p % 100 ? 2 : 0);
-const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const message = errorText;
 
 export function MenuPage() {
   const { can } = usePos();
   const owner = can('menu.manage');
   const [cats, setCats] = useState<Category[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [panel, setPanel] = useState<'none' | 'import' | 'category' | 'item'>('none');
@@ -41,6 +42,7 @@ export function MenuPage() {
   const load = useCallback(async () => {
     try {
       setCats((await get<{ categories: Category[] }>('/api/menu')).categories);
+      setLoaded(true);
     } catch (e) {
       setError(message(e, 'Could not load the menu.'));
     }
@@ -108,10 +110,9 @@ export function MenuPage() {
       {panel === 'import' ? <ImportPanel onDone={done} /> : null}
       {panel === 'category' ? <CategoryForm onDone={done} onCancel={() => setPanel('none')} /> : null}
       {panel === 'item' ? <ItemForm cats={cats} item={editing} onDone={done} onCancel={() => { setPanel('none'); setEditing(null); }} /> : null}
-      {!cats.length ? (
-        <section className="card empty">
-          <p>The menu is empty. {owner ? 'Add a category or import a CSV file to start.' : 'Ask the owner to add items.'}</p>
-        </section>
+      {!loaded && !error ? <Loading label="Loading the menu…" /> : null}
+      {loaded && !cats.length ? (
+        <EmptyState icon="restaurant_menu">The menu is empty. {owner ? 'Add a category or import a CSV file to start.' : 'Ask the owner to add items.'}</EmptyState>
       ) : null}
       {cats.map((c) => (
         <section key={c.id} className="card menu-cat" aria-label={c.name}>
@@ -140,10 +141,10 @@ export function MenuPage() {
                       <button
                         className={`chip-btn chip ${it.outOfStock ? 'busy' : 'free'}`}
                         onClick={() => toggleStock(it)}
-                        aria-label={it.outOfStock ? `Mark ${it.name} in stock` : `Mark ${it.name} out of stock`}
                       >
                         <Icon name={it.outOfStock ? 'block' : 'check'} />
                         {it.outOfStock ? 'Out of stock' : 'In stock'}
+                        <span className="sr-only">{it.outOfStock ? `, mark ${it.name} in stock` : `, mark ${it.name} out of stock`}</span>
                       </button>
                     </td>
                     {owner ? (

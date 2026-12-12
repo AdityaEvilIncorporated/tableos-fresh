@@ -25,7 +25,7 @@ const SKIP = /^\/api\/(auth|pos\/(switch-user|sign-out-user|terminals|heartbeat)
 export const idempotency: MiddlewareHandler<AppEnv> = async (c, next) => {
   const key = c.req.header(KEY_HEADER);
   if (!key || c.req.method === 'GET' || c.req.method === 'HEAD' || SKIP.test(c.req.path)) return next();
-  if (!KEY.test(key)) throw badRequest('The Idempotency-Key header must be 16 to 64 letters, digits, dashes or underscores.', 'invalid_idempotency_key');
+  if (!KEY.test(key)) throw badRequest('The Idempotency-Key header must be 16 to 64 letters, digits, dashes or underscores. Send a new key and try again.', 'invalid_idempotency_key');
   const scope = getCookie(c, TERMINAL_COOKIE) ?? c.req.header('x-tableos-local-key') ?? 'public';
   const id = createHash('sha256').update(`${scope}\n${c.req.method}\n${c.req.path}\n${key}`).digest('hex');
   const now = c.get('clock').now();

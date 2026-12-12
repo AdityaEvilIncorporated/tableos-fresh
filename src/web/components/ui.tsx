@@ -42,3 +42,22 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
     </section>
   );
 }
+
+/** Loading state from the design: a spinner with its label kept, announced politely to screen readers. */
+export function Loading({ label = 'Loading…' }: { label?: string }) {
+  return (
+    <p className="loading muted" aria-live="polite" aria-busy="true">
+      <span className="spinner" aria-hidden="true" /> {label}
+    </p>
+  );
+}
+
+/** Empty state from the design: what is missing and what to do about it. */
+export function EmptyState({ icon, children }: { icon: string; children: ReactNode }) {
+  return (
+    <section className="card empty">
+      <Icon name={icon} />
+      <p>{children}</p>
+    </section>
+  );
+}

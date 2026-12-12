@@ -75,9 +75,9 @@ const STATUS_MESSAGE = { pending: PLACED, accepted: ACCEPTED, rejected: REJECTED
 
 /** What the customer's page shows for one order (looked up by its unguessable id). */
 export async function publicOrderStatus(db: Db, id: string) {
-  if (!isUuid(id)) throw notFound('This order does not exist.');
+  if (!isUuid(id)) throw notFound('This order does not exist. Please ask the staff.');
   const r = await db.query(`SELECT id, status FROM qr_orders WHERE id = $1`, [id]);
-  if (!r.rowCount) throw notFound('This order does not exist.');
+  if (!r.rowCount) throw notFound('This order does not exist. Please ask the staff.');
   const status = r.rows[0].status as keyof typeof STATUS_MESSAGE;
   return { order: { id, status }, message: STATUS_MESSAGE[status] };
 }
@@ -104,9 +104,9 @@ export async function listQrOrders(db: Db, outletId: string, status = 'pending')
 }
 
 async function lockPending(db: Db, outletId: string, id: string) {
-  if (!isUuid(id)) throw notFound('This QR order does not exist.');
+  if (!isUuid(id)) throw notFound('This QR order does not exist. Reload QR orders to see the current list.');
   const r = await db.query(`SELECT * FROM qr_orders WHERE id = $1 AND outlet_id = $2 FOR UPDATE`, [id, outletId]);
-  if (!r.rowCount) throw notFound('This QR order does not exist.');
+  if (!r.rowCount) throw notFound('This QR order does not exist. Reload QR orders to see the current list.');
   const q = r.rows[0];
   if (q.status !== 'pending') throw conflict(`This QR order was already ${q.status}.`, 'qr_decided');
   return q;

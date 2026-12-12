@@ -82,7 +82,7 @@ export function adminRoutes() {
     const out = await tx(async (db) => {
       const rest = await getRestaurant(db, c.req.param('id'));
       if (rest.ownerJoined) throw conflict('The owner has already set up their account.', 'owner_joined');
-      if (!rest.ownerEmail) throw notFound('This restaurant has no owner email.');
+      if (!rest.ownerEmail) throw notFound('This restaurant has no owner email. Add the owner email, then create the invite link.');
       return issueInvite(db, rest, rest.ownerEmail, publicBaseUrl(c), c.get('clock').now());
     });
     kickOutbox();

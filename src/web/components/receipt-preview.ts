@@ -9,7 +9,7 @@ import type { PrintLine } from '../../escpos/encode.ts';
 export function ReceiptPreview({ lines, title }: { lines: (string | PrintLine)[]; title?: string }) {
   return h(
     'figure',
-    { className: 'receipt', 'aria-label': '80 mm print preview' },
+    { className: 'receipt', 'aria-label': '80 mm print preview', tabIndex: 0 },
     title ? h('figcaption', { className: 'sr-only' }, title) : null,
     h(
       'pre',

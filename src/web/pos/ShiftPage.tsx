@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { formatPaise, parseRupees } from '../../shared/money.ts';
-import { ApiError, get, post } from '../api.ts';
-import { Banner, Field, Icon } from '../components/ui.tsx';
+import { ApiError, get, post, errorText } from '../api.ts';
+import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 
 interface Shift {
   id: string;
@@ -19,7 +19,7 @@ interface Shift {
   closedAt: string | null;
 }
 
-const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const message = errorText;
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const signed = (p: number) => (p < 0 ? `−${formatPaise(-p)}` : formatPaise(p));
 
@@ -43,7 +43,7 @@ export function ShiftPage() {
   }, []);
   useEffect(() => void load(), [load]);
 
-  if (!loaded) return error ? <Banner kind="error">{error}</Banner> : <p className="muted">Loading…</p>;
+  if (!loaded) return error ? <Banner kind="error">{error}</Banner> : <Loading />;
   return (
     <section className="stack">
       <h1 className="page-title">Shift</h1>

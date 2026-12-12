@@ -11,6 +11,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The text to show for a failed call: the server's message, or the fallback with what to do next. */
+export function errorText(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) return e.message;
+  return /try again|check|ask|wait/i.test(fallback) ? fallback : `${fallback} Try again in a moment.`;
+}
+
 /** A random key per change, so a retry after a dropped connection is not applied twice (works on plain http too). */
 export function newRequestKey(): string {
   const b = new Uint8Array(16);

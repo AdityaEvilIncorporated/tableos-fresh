@@ -4,6 +4,7 @@ import { getOwnerPool } from '../../db/pg.ts';
 import { getAuth } from '../../server/auth.ts';
 import { SUSPENDED_SIGN_IN, ownerRestaurantSuspended } from '../../services/restaurants.ts';
 import type { AppEnv } from '../app.ts';
+import { TOO_MANY_CODES, clientIp, totpFailures } from '../middleware/security.ts';
 
 export const WRONG_LOGIN = 'Email or password is not correct.';
 export const WRONG_CODE = 'That code is not correct. Enter the current 6-digit code from your authenticator app.';
@@ -19,6 +20,16 @@ function recentFailures(email: string, now: number) {
   const list = (failures.get(email) ?? []).filter((t) => now - t < WINDOW_MS);
   failures.set(email, list);
   return list;
+}
+
+/** Shared with the Windows app's connect and restore, which also check the owner's password. */
+export function assertSignInAllowed(email: string, now: number) {
+  if (email && recentFailures(email, now).length >= MAX_FAILURES) {
+    throw new AppError(429, 'too_many_attempts', 'Too many sign-in attempts. Wait 15 minutes, then try again.');
+  }
+}
+export function noteSignInFailure(email: string, now: number) {
+  if (email) recentFailures(email, now).push(now);
 }
 
 const toSnake = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase() || 'auth_error';
@@ -59,9 +70,7 @@ export function authRoutes() {
     const body = (await c.req.json().catch(() => ({}))) as { email?: unknown };
     const email = normalizeEmail(body.email);
     const now = c.get('clock').now().getTime();
-    if (email && recentFailures(email, now).length >= MAX_FAILURES) {
-      throw new AppError(429, 'too_many_attempts', 'Too many sign-in attempts. Wait 15 minutes, then try again.');
-    }
+    assertSignInAllowed(email, now);
     const res = await forward(c, raw);
     if (res.status === 401 || res.status === 400) {
       if (email) recentFailures(email, now).push(now);
@@ -80,8 +89,14 @@ export function authRoutes() {
   });
 
   r.post('/two-factor/verify-totp', async (c) => {
+    // Wrong authenticator codes are limited per address, so a known password does not open a code-guessing loop.
+    const ip = clientIp(c);
+    if (totpFailures.blocked(ip)) throw new AppError(429, 'too_many_attempts', TOO_MANY_CODES);
     const res = await forward(c);
-    if (res.status >= 400 && res.status < 500) return reshape(res, { status: 401, code: 'invalid_code', message: WRONG_CODE });
+    if (res.status >= 400 && res.status < 500) {
+      totpFailures.hit(ip);
+      return reshape(res, { status: 401, code: 'invalid_code', message: WRONG_CODE });
+    }
     return reshape(res);
   });
 

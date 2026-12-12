@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ApiError, api, get, post } from '../api.ts';
-import { Banner, Field } from '../components/ui.tsx';
+import { ApiError, api, get, post, errorText } from '../api.ts';
+import { Banner, Field, Loading } from '../components/ui.tsx';
 import { ReceiptPreview } from '../components/receipt-preview.ts';
 import type { PrintJob } from './PrintsPage.tsx';
 
@@ -29,7 +29,7 @@ export function PrinterSettingsPage() {
       setMode(x.mode);
       setIp(x.ip ?? '');
       setPort(String(x.port));
-    });
+    }).catch((e) => setNotice({ kind: 'error', text: errorText(e, 'Could not load the printer settings.') }));
   }, []);
 
   async function save(e: React.FormEvent) {
@@ -42,7 +42,7 @@ export function PrinterSettingsPage() {
       setNotice({ kind: 'ok', text: 'Printer settings saved' });
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);
-      setNotice({ kind: 'error', text: err instanceof ApiError ? err.message : 'Could not save. Try again.' });
+      setNotice({ kind: 'error', text: errorText(err, 'Could not save. Try again.') });
     }
   }
   async function test() {
@@ -53,11 +53,11 @@ export function PrinterSettingsPage() {
       setNotice(r.job.status === 'printed' ? { kind: 'ok', text: 'Test print sent' } : { kind: 'error', text: r.job.error ?? 'Test print failed.' });
       if (r.job.status === 'printed') setS((x) => (x ? { ...x, testedAt: r.job.createdAt } : x));
     } catch (err) {
-      setNotice({ kind: 'error', text: err instanceof ApiError ? err.message : 'Could not print. Try again.' });
+      setNotice({ kind: 'error', text: errorText(err, 'Could not print. Try again.') });
     }
   }
 
-  if (!s) return <p className="muted">Loading…</p>;
+  if (!s) return notice ? <Banner kind={notice.kind}>{notice.text}</Banner> : <Loading />;
   return (
     <section className="stack">
       <h1 className="page-title">Settings · Printer</h1>

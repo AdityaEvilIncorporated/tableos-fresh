@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import QRCode from 'qrcode';
-import { ApiError, get, post } from '../api.ts';
-import { AuthCard, Banner, Field } from '../components/ui.tsx';
+import { ApiError, get, post, errorText } from '../api.ts';
+import { AuthCard, Banner, Field, Loading } from '../components/ui.tsx';
 
 /** First admin setup from the link printed by admin:create / go-live. */
 export function AdminSetup() {
@@ -21,7 +21,7 @@ export function AdminSetup() {
         setInfo(r);
         setQr(await QRCode.toString(r.otpauthUri, { type: 'svg', margin: 0 }));
       })
-      .catch((e) => setInvalid(e instanceof ApiError ? e.message : 'This setup link is no longer valid. Ask for a new one.'));
+      .catch((e) => setInvalid(errorText(e, 'This setup link is no longer valid. Ask for a new one.')));
   }, [token]);
 
   async function submit(e: FormEvent) {
@@ -38,7 +38,7 @@ export function AdminSetup() {
       setDone(r.message);
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
-      else setError(err instanceof ApiError ? err.message : 'Setup did not work. Try again.');
+      else setError(errorText(err, 'Setup did not work. Try again.'));
     }
   }
 
@@ -62,7 +62,7 @@ export function AdminSetup() {
   return (
     <AuthCard title="Set up admin account">
       {!info ? (
-        <p className="muted">Loading…</p>
+        <Loading />
       ) : (
         <form className="stack" onSubmit={submit} noValidate>
           <p style={{ margin: 0 }}>

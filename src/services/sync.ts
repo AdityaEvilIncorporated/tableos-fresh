@@ -96,7 +96,7 @@ export async function applyPush(db: Db, hub: { restaurantId: string; outletId: s
   const closedShifts: { id: string; businessDate: string }[] = [];
   for (const ch of changes) {
     if (!ch || typeof ch.changeId !== 'string' || typeof ch.entity !== 'string' || !ch.row || typeof ch.row !== 'object') {
-      throw new AppError(422, 'invalid_sync', 'A change in the batch is malformed.');
+      throw new AppError(422, 'invalid_sync', 'A change in the batch is malformed. Restart the TableOS app so it sends its changes again.');
     }
     const partial = PARTIAL_PUSH[ch.entity];
     if (!partial && !(PUSH_TABLES as readonly string[]).includes(ch.entity)) throw new AppError(422, 'invalid_sync', `The hub cannot change ${ch.entity}.`);

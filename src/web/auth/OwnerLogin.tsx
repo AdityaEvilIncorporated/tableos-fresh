@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { ApiError, post } from '../api.ts';
+import { ApiError, post, errorText } from '../api.ts';
 import { AuthCard, Banner, Field } from '../components/ui.tsx';
 
 /** Owner sign-in. Signing in also sets this browser up as a till; the owner becomes the current user. */
@@ -24,7 +24,7 @@ export function OwnerLogin() {
       await post('/api/pos/terminals', { name: navigator.userAgent.includes('Mobile') ? 'Phone' : 'Browser' });
       nav('/tables');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Sign-in did not work. Try again.');
+      setError(errorText(err, 'Sign-in did not work. Try again.'));
     } finally {
       setBusy(false);
     }

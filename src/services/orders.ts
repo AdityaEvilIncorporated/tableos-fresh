@@ -68,9 +68,9 @@ const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{
 
 /** Lock the table row so changes to one table's order happen one at a time. */
 export async function lockTable(db: Db, outletId: string, id: unknown): Promise<TableRow> {
-  if (!isUuid(id)) throw notFound('This table no longer exists.');
+  if (!isUuid(id)) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
   const r = await db.query(`SELECT id, label, code FROM tables WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL FOR UPDATE`, [id, outletId]);
-  if (!r.rowCount) throw notFound('This table no longer exists.');
+  if (!r.rowCount) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
   return r.rows[0];
 }
 
@@ -114,9 +114,9 @@ export async function orderLines(db: Db, orderId: string): Promise<OrderLine[]> 
 }
 
 export async function readOrder(db: Db, outletId: string, tableId: string) {
-  if (!isUuid(tableId)) throw notFound('This table no longer exists.');
+  if (!isUuid(tableId)) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
   const t = await db.query(`SELECT id, label, code, seats FROM tables WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`, [tableId, outletId]);
-  if (!t.rowCount) throw notFound('This table no longer exists.');
+  if (!t.rowCount) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
   const o = await db.query(`SELECT id, status, created_at FROM orders WHERE table_id = $1 AND status IN ('open', 'billed') ORDER BY created_at DESC LIMIT 1`, [tableId]);
   const table = { id: t.rows[0].id, label: t.rows[0].label, code: t.rows[0].code, seats: t.rows[0].seats };
   if (!o.rowCount) return { table, status: 'free' as const, order: null };
@@ -153,7 +153,7 @@ export async function resolveLine(db: Db, outletId: string, body: Record<string,
     `SELECT id, name, price_paise, gst_rate, out_of_stock FROM menu_items WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`,
     [body.menuItemId, s.outletId],
   );
-  if (!it.rowCount) throw notFound('This item is no longer on the menu.');
+  if (!it.rowCount) throw notFound('This item is no longer on the menu. Reload the menu and pick another item.');
   const item = it.rows[0];
   if (item.out_of_stock) throw conflict(outOfStockMessage(item.name), 'out_of_stock');
 
@@ -232,14 +232,14 @@ async function touch(db: Db, orderId: string) {
 
 /** The line, its order and its table, locked. */
 async function lockLine(db: Db, outletId: string, id: string) {
-  if (!isUuid(id)) throw notFound('This item is no longer on the order.');
+  if (!isUuid(id)) throw notFound('This item is no longer on the order. Reload the order to see its current lines.');
   const r = await db.query(
     `SELECT i.id, i.order_id, i.status, i.name, i.qty, i.variant_name, i.addons_json, i.note, o.table_id
        FROM order_items i JOIN orders o ON o.id = i.order_id
       WHERE i.id = $1 AND i.outlet_id = $2 AND o.status IN ('open', 'billed')`,
     [id, outletId],
   );
-  if (!r.rowCount) throw notFound('This item is no longer on the order.');
+  if (!r.rowCount) throw notFound('This item is no longer on the order. Reload the order to see its current lines.');
   const t = await lockTable(db, outletId, r.rows[0].table_id);
   const o = await liveOrder(db, t.id);
   assertChangeable(t, o);
@@ -295,13 +295,13 @@ const ticketLine = (x: { qty: number; name: string; variant_name: string | null;
 });
 
 export async function readTicket(db: Db, id: string): Promise<TicketView> {
-  if (!isUuid(id)) throw notFound('This ticket does not exist.');
+  if (!isUuid(id)) throw notFound('This ticket does not exist. Reload the order to see its tickets.');
   const k = await db.query(
     `SELECT k.id, k.kind, k.ticket_no, k.business_date, k.created_at, t.label, t.code, coalesce(s.name, '') AS staff
        FROM kitchen_tickets k JOIN tables t ON t.id = k.table_id LEFT JOIN staff s ON s.id = k.staff_id WHERE k.id = $1`,
     [id],
   );
-  if (!k.rowCount) throw notFound('This ticket does not exist.');
+  if (!k.rowCount) throw notFound('This ticket does not exist. Reload the order to see its tickets.');
   const kt = k.rows[0];
   const lines = await db.query(
     `SELECT qty, name, variant_name, addons_json, note, cancel_reason FROM order_items
@@ -384,7 +384,7 @@ export async function cancelLine(db: Db, s: OrderScope, id: string, body: Record
 
 /** Lock both tables in id order so two opposite moves cannot deadlock. */
 async function lockPair(db: Db, outletId: string, a: unknown, b: unknown) {
-  if (!isUuid(a) || !isUuid(b)) throw notFound('This table no longer exists.');
+  if (!isUuid(a) || !isUuid(b)) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
   if (a === b) throw conflict('Choose a different table.', 'same_table');
   const [first, second] = a < b ? [a, b] : [b, a];
   const x = await lockTable(db, outletId, first);
