@@ -6,7 +6,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 |---|---|---|---|---|
 | skeleton | feat/app-skeleton | merged | unit 18, acceptance 10, e2e 3 | |
 | schema-seed | feat/schema-seed | merged | unit 32, acceptance 16, e2e 3 | Seed contract in docs/seed.md. Admin TOTP key changed to an ASCII secret so Better Auth's own TOTP works (see seed-data.ts). |
-| escpos | feat/escpos | not started | | |
+| escpos | feat/escpos | merged | unit 41, acceptance 20, e2e 3 | `src/escpos/` (encode, render, documents, transports) and `ReceiptPreview`. Cloud refuses network printing with the spec message. |
 | go-live | feat/go-live | not started | | |
 | auth-roles | feat/auth-roles | not started | | |
 | menu-tables | feat/menu-tables | not started | | |
@@ -27,7 +27,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-escpos and go-live (rest of wave 2), then auth-roles.
+go-live, then auth-roles.
 
 ## Notes for later tasks
 - auth-roles: Better Auth config is in `src/server/auth.ts`; schema in `002_auth.sql`. Regenerate SQL with `scripts/auth-schema.ts` if the config changes. Invitation tokens are stored as SHA-256 hex.

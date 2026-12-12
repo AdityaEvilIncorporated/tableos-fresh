@@ -22,3 +22,9 @@
   .page, .main { padding: var(--s4); }
   .topbar { padding: var(--s3) var(--s4); }
 }
+
+/* 80 mm receipt preview (print-*.html mockups): black on white, monospace, 48 columns. */
+.receipt { margin: 0 auto; width: 80mm; max-width: 100%; overflow-x: auto; background: #fff; color: #000; padding: 4mm; box-shadow: var(--shadow-2); }
+.receipt pre { margin: 0; font: 12px/1.35 'Courier New', monospace; white-space: pre; }
+.receipt .b { font-weight: 700; }
+.receipt .x2 { font-size: 24px; line-height: 1.2; font-weight: 700; }
