@@ -1,0 +1,228 @@
+{
+  "skeleton": {
+    "task_id": "task-771f9d9b",
+    "title": "Repository skeleton, server, SPA shell, migration runner, test harness",
+    "tier": "MEDIUM",
+    "depends_on": [],
+    "acceptance_criteria": [
+      "`GET /health` returns 200 with body `ok`, and `GET /api/version` returns JSON `{\"version\":\"0.1.0\"}`",
+      "`GET /` and `GET /restaurants` both return 200 HTML whose `<title>` is `TableOS`",
+      "`GET /api/does-not-exist` returns 404 JSON with `error.code` `not_found` and a non-empty `error.message`",
+      "Running `npm run db:migrate` twice against an empty database exits 0 both times, and each migration appears exactly once in `schema_migrations`",
+      "`formatPaise(12345600)` returns `\u20b91,23,456.00`, `formatPaise(26250)` returns `\u20b9262.50`, and `formatPrintRupees(26300)` returns `Rs. 263.00`"
+    ]
+  },
+  "schema-seed": {
+    "task_id": "task-dda106a5",
+    "title": "Full data model (PostgreSQL + SQLite), row-level security, seed",
+    "tier": "HARD",
+    "depends_on": [
+      "skeleton"
+    ],
+    "acceptance_criteria": [
+      "After `npm run db:seed` the database matches the seed contract: restaurants `Demo Dhaba`, `Second Cafe` and `Fresh Bowl` with outlet codes DEMO, CAFE and FRSH; DEMO tables T1\u2013T30 with codes DEMO-T1\u2026DEMO-T30; Paneer Tikka at 25000 paise and 5 % GST; and Gulab Jamun out of stock",
+      "Running `npm run db:seed` a second time exits 0 and leaves every table's row count unchanged",
+      "Inside `withTenant` for Demo Dhaba, reading menu items returns no Second Cafe item (no `Cold Coffee`), and inserting a menu item with Second Cafe's restaurant_id fails with a row-level security error",
+      "Querying any tenant table as the app role with no tenant set returns zero rows",
+      "Applying the SQLite migrations to an empty file creates the same tenant table names as PostgreSQL, and seeding DEMO into it gives 30 tables and 6 menu items",
+      "Arjun's stored PIN hash is not `1111`, verifies against `1111` and does not verify against `1112`"
+    ]
+  },
+  "escpos": {
+    "task_id": "task-eb3315cd",
+    "title": "ESC/POS encoder, renderer, documents, transports and receipt preview",
+    "tier": "MEDIUM",
+    "depends_on": [
+      "skeleton"
+    ],
+    "acceptance_criteria": [
+      "Encoding the sample bill gives bytes that start with `1B 40` and end with `1D 56 42 00`",
+      "Rendering the encoded sample bill gives lines that include `TAX INVOICE`, `Invoice: DEMO/2627/000001`, `CGST 2.5%`, `SGST 2.5%` and a `TOTAL` line containing `Rs. 263.00`, and no line is longer than 48 characters",
+      "A KOT for table T1 renders `KOT #1   Table T1`, `2 x Paneer Tikka` and `Note: less spicy`, a cancel ticket renders `CANCELLED` and its reason, and any document encoded as a reprint has `*** REPRINT ***` as its first line",
+      "The network transport delivers exactly the encoded bytes to a fake printer on 127.0.0.1. Against a closed port it rejects with `Printer at 127.0.0.1:<port> refused the connection. Check the printer's IP address in Settings > Printer, then press Retry.`",
+      "The virtual transport given a directory writes `<id>.bin` with the exact bytes and `<id>.txt` with the rendered lines",
+      "ReceiptPreview renders the given lines inside an element whose accessible name is `80 mm print preview`"
+    ]
+  },
+  "go-live": {
+    "task_id": "task-c7974e06",
+    "title": "go-live CLI: dry run, apply, update, teardown, smoke checks, Dockerfile, release docs",
+    "tier": "MEDIUM",
+    "depends_on": [
+      "skeleton"
+    ],
+    "acceptance_criteria": [
+      "`go-live --billing-account 000000-AAAAAA-BBBBBB --project tableos-test` with the fake runner runs no create, update or delete command, lists each resource with region `asia-south1`, and ends with `Dry run only. Nothing was created. Run again with --apply to create these resources.`",
+      "The dry run prints `Estimated monthly cost (list prices, asia-south1): US$<amount>`, where the amount equals the sum of the printed per-resource costs",
+      "Omitting `--project` exits with code 2 and prints `Missing --project.`",
+      "`--apply --admin-email admin@example.com` runs the create commands in the documented order, ending with the migration job and the Cloud Run deploy. A second apply in which the fake runner reports every resource as existing prints `exists, skipping` for each one and still deploys and runs the smoke checks",
+      "`go-live teardown --project p --apply` without `--confirm p` exits 2 with `This deletes all restaurant data. Add --confirm p to continue.`. With `--confirm p`, the delete commands run and no `projects delete` command runs",
+      "Smoke checks against a running local server pass for `/health`, `/admin/login` and `/order/SMOKE-CHECK`. Against a closed port they exit 1 with a message containing the failing URL"
+    ]
+  },
+  "auth-roles": {
+    "task_id": "task-2b519923",
+    "title": "Admin TOTP login and setup, owner invite and login, POS terminals, PIN switching, staff management, permissions",
+    "tier": "HARD",
+    "depends_on": [
+      "schema-seed"
+    ],
+    "acceptance_criteria": [
+      "Admin sign-in with `admin@tableos.test` / `demo-admin-pass` alone leaves `GET /api/me` at 401. After verifying a TOTP code generated from the seed secret, `/api/me` returns role `admin`. A wrong code returns `That code is not correct. Enter the current 6-digit code from your authenticator app.`, and a wrong password returns `Email or password is not correct.`",
+      "`POST /api/auth/sign-up/email` with a new email returns a non-2xx status, and that email cannot sign in afterwards",
+      "Owner `owner@demo.test` signs in, creates a terminal and switches to PIN `1111`, after which `/api/me` shows staff `Arjun` with role `cashier` at outlet `DEMO`. A wrong PIN returns 401 `Wrong PIN. 4 attempts left.`. After 5 wrong PINs, even `1111` is refused with 429 `Too many wrong PINs. Try again in 5 minutes.`",
+      "`/api/me` permissions for waiter PIN `3333` exclude `discount.apply`, `bill.void`, `bill.refund` and `reports.view`, and for manager PIN `2222` include all four. Owner PIN `9999` switches to `Priya` with role `owner`",
+      "Accepting invite `seed-invite-token-0001` with password `new-owner-pass-1` and PIN `5555` lets `new-owner@fresh.test` sign in as owner of Fresh Bowl and switch in with `5555`. Accepting it again returns `This invite link has already been used. Sign in instead.`, and invite `seed-invite-token-expired` returns `This invite link has expired. Ask TableOS support for a new one.`",
+      "The owner creates staff `Neha` (cashier, PIN `4444`), who can then switch in with `4444`. Creating another staff member with PIN `1111` returns 409 `This PIN is already used by another staff member. Choose a different PIN.`, and a waiter calling `POST /api/staff` gets 403"
+    ]
+  },
+  "menu-tables": {
+    "task_id": "task-c022321b",
+    "title": "Menu management, CSV import, out of stock, tables with codes and status",
+    "tier": "MEDIUM",
+    "depends_on": [
+      "auth-roles"
+    ],
+    "acceptance_criteria": [
+      "The owner creates category `Soups` and item `Tomato Soup` (5 %) with variants `Small` 9000 and `Large` 12000 and add-on `Croutons` 2000, and `GET /api/menu` returns it with those paise values",
+      "Importing a CSV with a non-numeric price in row 3 and gst_rate 7 in row 4 returns 422 listing `Row 3: price must be a number like 250 or 250.50.` and `Row 4: gst_rate must be 0, 5, 12 or 18.`, and the menu is unchanged",
+      "Importing a CSV in which Dal Makhani has a row with variant `Half` and another row with an empty variant returns 422 with a row error containing `has rows with and without a variant`",
+      "Importing a valid CSV with 2 categories and 3 items returns `Menu imported: 2 categories, 3 items.`, and a row priced `250.50` is stored as 25050 paise. Re-importing Paneer Tikka at `260` updates the existing item to 26000 instead of adding a second one",
+      "Waiter PIN `3333` can mark Paneer Tikka out of stock (`GET /api/menu` then shows `outOfStock: true`), but gets 403 `Only the owner can change the menu.` when creating an item",
+      "The owner creates table `T31`, which gets code `DEMO-T31`, and `GET /api/tables` then lists 31 DEMO tables, all `free`. Creating `t31` returns 409 `A table named T31 already exists.`, and renaming T31 to `Patio1` keeps its code `DEMO-T31`"
+    ]
+  },
+  "control-center": {
+    "task_id": "task-b6a4af2b",
+    "title": "Control center: restaurants list, create with owner invite, live checklist, suspend/reactivate",
+    "tier": "MEDIUM",
+    "depends_on": [
+      "menu-tables"
+    ],
+    "acceptance_criteria": [
+      "The admin creates `Spice Route` (GSTIN `29PQRST6789U1Z2`, FSSAI `10012345678901`, owner `owner@spice.test`, outlet code `SPCE`) and gets `Restaurant created` with an invite link matching `/invite/<token>` and the note `Email is not set up. Copy the invite link and send it to the owner.`",
+      "Creating a restaurant with GSTIN `29ABC` returns 422 `GSTIN must be 15 characters, like 29ABCDE1234F1Z5.`, with outlet code `DEMO` returns 409 `Outlet code DEMO is already in use. Choose another.`, and with GSTIN `29ABCDE1234F1Z5` returns 409 `A restaurant with this GSTIN already exists.`",
+      "The Fresh Bowl checklist shows all five rows `Pending` (`0 of 5 done`), and Demo Dhaba shows Menu, Tables and Staff `Done` and Printer and First bill `Pending` (`3 of 5 done`)",
+      "After the Fresh Bowl invite is accepted and that owner creates table `F1`, the Fresh Bowl checklist shows Tables `Done` without any other action",
+      "After the admin suspends Demo Dhaba, `owner@demo.test` sign-in is refused with `This restaurant is suspended. Contact TableOS support to reactivate it.`. After Reactivate, sign-in works again. An owner calling `GET /api/admin/restaurants` gets 403",
+      "In the web app, `/restaurants` \u2192 `Add restaurant` \u2192 fill the form \u2192 `Create` shows `Restaurant created`"
+    ]
+  },
+  "orders-kot": {
+    "task_id": "task-b5771942",
+    "title": "Orders, kitchen tickets, move/merge, cancel with reason, browser POS order screen",
+    "tier": "MEDIUM",
+    "depends_on": [
+      "menu-tables"
+    ],
+    "acceptance_criteria": [
+      "Waiter `3333` adds 2 \u00d7 Paneer Tikka with note `less spicy` to T1, after which T1 is `occupied`. Send returns message `Sent to kitchen`, and ticket #1 contains exactly `2 x Paneer Tikka` with that note",
+      "After adding 1 \u00d7 Butter Naan with Extra butter and sending again, ticket #2 contains only Butter Naan. Sending with no new items returns 409 `There are no new items to send.`",
+      "Adding Gulab Jamun returns 409 `Gulab Jamun is out of stock. Choose another item.`, and adding Dal Makhani without a variant returns 422 `Choose a variant for Dal Makhani: Half or Full.`",
+      "Cancelling a sent item without a reason returns 422 `Enter a reason to cancel a sent item.`. With reason `Customer changed mind` the item is cancelled and a `cancel` ticket with that reason is created. When every item on T4's only sent line is cancelled, T4 becomes `free`",
+      "Moving T1's order to T2 makes T1 `free` and T2 `occupied` with the same items. Moving onto occupied T3 returns 409 `Table T3 is occupied. Use Merge to combine the orders.`. Merging T3 into T2 puts both orders' items on T2 and frees T3",
+      "In the web app, Tables \u2192 T5 \u2192 Paneer Tikka \u2192 `Send to kitchen` shows `Sent to kitchen`. With the browser offline, the banner `No internet connection. Saving is paused until you are back online.` appears and `Send to kitchen` is disabled"
+    ]
+  },
+  "qr-ordering": {
+    "task_id": "task-3c4b0189",
+    "title": "QR codes, public QR ordering page, staff accept/reject, outlet availability and suspension",
+    "tier": "MEDIUM",
+    "depends_on": [
+      "orders-kot",
+      "control-center"
+    ],
+    "acceptance_criteria": [
+      "With the POS heartbeat recent, `GET /api/public/tables/DEMO-T1/menu` returns restaurant `Demo Dhaba`, table `T1` and the menu with Gulab Jamun marked out of stock. `GET /api/public/tables/NOPE-1/menu` returns 404 `This table code is not valid. Please ask the staff.`",
+      "Placing an order on DEMO-T1 without any login returns `Order sent. Waiting for staff to accept.`. It appears in `GET /api/qr-orders` for waiter `3333` and creates no kitchen ticket. A sixth pending order on the same table returns 409 `This table already has 5 orders waiting. Please ask the staff.`",
+      "Accepting the order adds its items to T1's order and creates a kitchen ticket, and the public status shows `Your order was accepted and sent to the kitchen.`. Rejecting another order shows `The staff could not accept your order. Please ask the staff.`",
+      "With no POS heartbeat for over 120 seconds (by the server clock), the public menu reports unavailable with `Ordering is unavailable right now. Please ask the staff.`, and placing an order returns 409 with that message",
+      "After the admin suspends Demo Dhaba, starting an order on free T6 returns 409 `This restaurant is suspended. You can finish open bills, but new orders are blocked.`, adding an item to the already-open T1 order still succeeds, and the QR page for DEMO-T1 is unavailable",
+      "The owner's `GET /api/tables/:id/qr.svg` for T1 returns an SVG, and the gzipped public menu JSON for an outlet with 200 items is under 60 KB"
+    ]
+  },
+  "billing-payments": {
+    "task_id": "task-f3b53442",
+    "title": "GST bills, invoice numbering, discounts, split payments, voids and refunds with approval",
+    "tier": "HARD",
+    "depends_on": [
+      "orders-kot"
+    ],
+    "acceptance_criteria": [
+      "With the server clock at 2026-12-14, billing T1 with 1 \u00d7 Paneer Tikka returns subtotal 25000, discount 0, cgst 625, sgst 625, roundOff 50, total 26300 and invoice `DEMO/2627/000001`, and T1 becomes `billed`. Adding an item to T1 then returns 409 `Table T1 has a bill issued. Void the bill to change the order.`",
+      "Billing 2 \u00d7 Paneer Tikka + 1 \u00d7 Butter Naan with Extra butter with a 10 % discount approved by PIN `2222` gives subtotal 57500, discount 5750, cgst 1294, sgst 1294, roundOff -38 and total 54300. Cashier `1111` without an approver PIN gets 403 `A manager or owner must approve this discount. Enter their PIN.`",
+      "Ten bills issued concurrently on T11\u2013T20 get ten distinct, consecutive invoice numbers with no gaps. With the clock at 2027-04-01 the next bill is `DEMO/2728/000001`",
+      "Paying a 26300 bill with 13000 cash and then 13300 UPI returns `Payment recorded` each time, marks the bill `paid` and frees the table. Paying more than the balance returns 409 `Amount is more than the balance due of \u20b9263.00. Enter \u20b9263.00 or less.`",
+      "Voiding an unpaid bill with no payments, a reason and PIN `2222` marks it `void`, keeps its invoice number and makes the table `occupied`, and the next bill takes the next number. Voiding a bill with a partial payment returns 409 `This bill has payments recorded. Record the remaining payment, then record a refund.`, and refunding it returns 409 starting `Refunds are only for fully paid bills.`",
+      "A 5000 cash refund on a paid 26300 bill (reason and approval) is recorded, and a further 30000 refund returns 409 `Refund cannot be more than \u20b9213.00 (the amount paid and not yet refunded).`. `GET /api/approvals` lists the discount, void and refund with requester and approver names"
+    ]
+  },
+  "print-jobs": {
+    "task_id": "task-f905a171",
+    "title": "Print jobs for KOTs and bills, preview, retry, reprint, printer settings and test print",
+    "tier": "MEDIUM",
+    "depends_on": [
+      "escpos",
+      "billing-payments"
+    ],
+    "acceptance_criteria": [
+      "Sending T1's order on DEMO (virtual mode) creates a `kot` print job with status `printed` whose preview lines include `KOT #1   Table T1` and `2 x Paneer Tikka`",
+      "Issuing a bill creates a `bill` print job whose preview includes the invoice number and a `TOTAL` line with `Rs. 263.00`. `POST /api/bills/:id/reprint` creates a new job whose first preview line is `*** REPRINT ***`",
+      "`GET /api/print-jobs/:id/escpos` returns bytes that start with `1B 40`, and rendering them gives exactly the job's preview lines",
+      "After the owner sets printer mode `network` with IP `192.168.1.50` on DEMO (no Windows app), the next KOT job is `failed` with `Network printing works only from the TableOS Windows app on the outlet's network. Switch Settings > Printer to Virtual, or install the Windows app.`, and the order is still sent. After switching back to `virtual`, `POST /api/print-jobs/:id/retry` marks it `printed`",
+      "`POST /api/settings/printer/test` by the owner returns a printed job whose preview contains `TEST PRINT`, and the Demo Dhaba checklist then shows Printer `Done` once a bill exists. Cashier `1111` gets 403 on `PUT /api/settings/printer`, and IP `999.1.1.1` returns 422 `Enter an IPv4 address like 192.168.1.50.`",
+      "In the web app, a failed job on `/prints` shows its error message and a `Retry` button"
+    ]
+  },
+  "shifts-reports": {
+    "task_id": "task-8dc7e735",
+    "title": "Cash shifts and owner reports",
+    "tier": "MEDIUM",
+    "depends_on": [
+      "billing-payments"
+    ],
+    "acceptance_criteria": [
+      "Cashier `1111` opens a shift with 500000. A second open returns 409 with a message starting `A shift is already open (opened by Arjun at`",
+      "During the shift, a 26300 cash payment, a 10000 UPI payment and a 5000 cash refund are recorded. Closing with counted 520000 then returns `Shift closed`, expected 521300 and difference -1300. Closing again returns 409 `No shift is open. Open a shift first.`",
+      "On 2026-12-14, bill A (1 \u00d7 Paneer Tikka, paid cash), bill B (1 \u00d7 Fresh Lime Soda, paid UPI) and bill C (voided) are issued, and on 2026-12-15 a 5000 cash refund is made on bill A. The report for 14\u201315 Dec shows for 14 Dec: 2 bills, subtotal 34000, cgst 1435, sgst 1435, roundOff 30, total 36900, refunds 0, net 36900; and for 15 Dec: 0 bills, refunds 5000, net -5000",
+      "For that range the payment mix shows cash 21300, UPI 10600 and card 0, and the tax totals show 5 % taxable 25000 / cgst 625 / sgst 625 and 18 % taxable 9000 / cgst 810 / sgst 810",
+      "Top items list `Dal Makhani (Full)` and `Dal Makhani (Half)` as separate rows with their quantities and taxable amounts, and voided bills contribute nothing",
+      "Waiter `3333` gets 403 `Waiters cannot open reports. Ask a manager or owner.` on `/api/reports/daily`. In the web app, Shift \u2192 `Close shift` \u2192 enter cash \u2192 `Confirm` shows `Shift closed`"
+    ]
+  },
+  "hub": {
+    "task_id": "task-901fea63",
+    "title": "Outlet hub: SQLite server, first-run connect, offline POS, phone pairing, network printing, durability",
+    "tier": "HARD",
+    "depends_on": [
+      "print-jobs",
+      "shifts-reports"
+    ],
+    "acceptance_criteria": [
+      "startTestHub connected to a test server as `owner@demo.test` gets the DEMO snapshot: the hub's `GET /api/tables` lists T1\u2013T30 and its menu has Paneer Tikka at 25000. A second hub trying `Connect this PC` for DEMO is refused with `This outlet already has a Windows app. Use Restore this outlet on this PC to replace it.`",
+      "Once the hub is registered, the cloud browser POS for DEMO answers 409 `This outlet uses the TableOS Windows app. Orders and bills are view-only here.` to adding an item, opening a shift, marking stock and accepting a QR order, while `GET /api/menu`, `GET /api/bills` and `GET /api/reports/daily` still return 200",
+      "With the cloud server stopped, the hub runs the full flow at PIN `1111`: open shift \u2192 add Paneer Tikka to T1 \u2192 send \u2192 bill (invoice `DEMO/2627/000001`, total 26300) \u2192 cash `Payment recorded` \u2192 close shift with `Shift closed`. Adding an item takes under 300 ms (median of 20 adds)",
+      "A client without the local key or pairing gets 401 `Enter the pairing code shown on the billing PC.` on switch-user, a wrong code returns `That pairing code is not correct. Check the code on the billing PC.`, and after pairing with the right code PIN `3333` works",
+      "After an order is saved and a bill issued, the hub is killed without a clean close and restarted on the same dataDir, and the order, the bill and its invoice number are still there",
+      "With the hub's printer set to network mode pointing at a fake printer on 127.0.0.1, the printer receives exactly the KOT bytes returned by the hub's `/api/print-jobs/:id/escpos`. Against a closed port the job fails with the `refused the connection` message, and after the printer starts, Retry marks it `printed`"
+    ]
+  },
+  "hub-sync": {
+    "task_id": "task-6383da6c",
+    "title": "Hub sync, idempotent push/pull, suspension and QR relay, backups and restore, replacement PC, Electron shell and installer",
+    "tier": "HARD",
+    "depends_on": [
+      "hub",
+      "qr-ordering",
+      "control-center"
+    ],
+    "acceptance_criteria": [
+      "Bills made at the hub while the cloud is unreachable leave the status at `Offline. <n> changes will sync when the internet is back.` with the real count. After the cloud is reachable and a sync runs, the status is `All changes synced`, and the cloud's `GET /api/bills` shows the same invoice numbers and totals",
+      "Pushing the same batch of changes to `/api/sync/push` twice leaves the cloud's bill, payment and order-item counts unchanged after the second push",
+      "After the owner changes Paneer Tikka's price online to 26000, the hub's menu shows 26000 after a sync. After the admin suspends Demo Dhaba, the hub refuses a new order on free T7 with the suspension message, but a payment on an already billed table is still recorded",
+      "A QR order placed on DEMO-T2 while the hub is syncing appears in the hub's `/api/qr-orders` after a sync. Accepting it at the hub creates a kitchen ticket there, and after the next sync the public status is `Your order was accepted and sent to the kitchen.`",
+      "The hub keeps at most 14 backups. After `Restore from backup`, issuing a bill is refused with `Restored from backup. Connect to the internet once so invoice numbers continue correctly.` until a sync succeeds, after which the next invoice number is one higher than the highest number already in the cloud",
+      "A fresh hub using `Restore this outlet on this PC` on a new dataDir gets every synced bill, payment and closed shift, and its next bill continues the invoice sequence without a gap or repeat. The old hub's next sync shows `This PC was replaced by another PC. Contact the owner to reconnect it.`"
+    ]
+  }
+}

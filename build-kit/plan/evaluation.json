@@ -1,0 +1,29 @@
+{
+  "kind": "web",
+  "install": "ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci",
+  "build": "npm run build",
+  "test": "npm test -- --reporter=junit --outputFile={junit}",
+  "start": "npm start",
+  "ready_path": "/health",
+  "journeys": [
+    {
+      "name": "health",
+      "path": "/health",
+      "expect_text": "ok"
+    },
+    {
+      "name": "version",
+      "path": "/api/version",
+      "expect_text": "0.1.0"
+    },
+    {
+      "name": "app-shell",
+      "path": "/",
+      "expect_text": "TableOS"
+    }
+  ],
+  "seed": "npm run db:seed",
+  "services": [
+    "postgres"
+  ]
+}

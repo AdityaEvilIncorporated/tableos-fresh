@@ -1,0 +1,1 @@
+-- 001_init.sql: initial empty baseline migration for TableOS.

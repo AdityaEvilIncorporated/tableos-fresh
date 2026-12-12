@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      TZ: UTC
+      PORT: '3000'
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/app
+      ADMIN_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/app
+      APP_DATABASE_URL: postgres://tableos_app:tableos_app@127.0.0.1:5432/app
+      BETTER_AUTH_URL: http://localhost:3000
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      # Acceptance suites for tasks that are merged. Add a folder here when its task lands.
+      ACCEPTANCE_SUITES: skeleton
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create the app database role
+        run: |
+          psql postgres://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 -c \
+            "CREATE ROLE tableos_app LOGIN PASSWORD 'tableos_app' NOSUPERUSER NOBYPASSRLS"
+
+      - name: Generate auth secret
+        run: echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Typecheck and build
+        run: npm run build
+
+      - name: Migrate
+        run: npm run db:migrate
+
+      - name: Unit tests
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml
+
+      - name: Seed
+        run: npm run db:seed
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Start app
+        run: |
+          nohup npm start > server.log 2>&1 &
+          for i in $(seq 60); do
+            curl -sf http://127.0.0.1:3000/health && curl -sf http://localhost:3000/health && exit 0
+            sleep 1
+          done
+          cat server.log; exit 1
+
+      - name: Acceptance tests
+        run: npx playwright test -c tests/acceptance $ACCEPTANCE_SUITES --reporter=line,junit
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: test-results/acceptance-junit.xml
+
+      - name: Browser tests (e2e)
+        run: npm run test:e2e
+
+      - name: Server log
+        if: failure()
+        run: cat server.log || true
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            test-results/
+            tests/acceptance/test-results/
+          if-no-files-found: ignore

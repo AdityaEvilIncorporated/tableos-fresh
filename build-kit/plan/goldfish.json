@@ -1,0 +1,142 @@
+[
+  {
+    "round": 1,
+    "critiques": [
+      {
+        "issue": "Owner has no way to set or obtain their 4-digit PIN. \u00a72 states 'The owner also has a PIN', and Switch user / manager-or-owner approvals rely on it, but /invite/<token> only collects Password and Confirm password and /staff only describes adding/editing/deactivating manager/cashier/waiter staff.",
+        "severity": "major",
+        "suggestion": "Add a required 4-digit PIN field to /invite/<token> and/or explicitly include the owner's PIN in /staff."
+      },
+      {
+        "issue": "Contradiction on cancelling sent items: Common rules -> Permissions puts 'cancel sent items (with reason)' in row 1 (allowed for Waiter/Cashier without approval) and \u00a74 only requires a reason, whereas \u00a75 states every cancelled sent item is logged with 'who approved it' at GET /api/approvals.",
+        "severity": "major",
+        "suggestion": "Either move 'cancel sent items' to the 'approval' row for Waiters/Cashiers and add the approver PIN prompt in \u00a74, or clarify in \u00a75 that approved_by is null for cancelled sent items."
+      },
+      {
+        "issue": "Voiding a partially paid bill is undefined. \u00a75 allows partial/split payments before a bill becomes Paid and allows voiding 'unpaid bills' (reopening the order), which would orphan already-recorded payments in the open shift's cash totals, while refunds are only specified 'for paid bills'.",
+        "severity": "major",
+        "suggestion": "Specify that bills with any recorded payment cannot be voided (with an error message), and clarify whether refunds are allowed on partially paid bills or require completing payment first."
+      },
+      {
+        "issue": "Report calculations and date attribution in \u00a77 (/reports) are ambiguous: it is unspecified whether daily sales and tax totals include unpaid (Billed) + Paid bills or only Paid bills, whether a refund is attributed to the bill's business date or the refund's business date, how 'net' is defined (total - refunds vs taxable - refunds), and how top items are grouped (by item vs variant) and valued (pre-tax/post-discount vs post-tax).",
+        "severity": "major",
+        "suggestion": "Add explicit inclusion rules, refund date attribution rules, the net formula, and top-items grouping/amount definitions in \u00a77."
+      },
+      {
+        "issue": "When discounts are applied and how percentage discounts round are unspecified. \u00a75 does not state whether discounts are applied before/at Bill issuance or after a bill is issued (and whether partial payments block it), nor how fractional paise in subtotal * pct / 100 are rounded.",
+        "severity": "major",
+        "suggestion": "Specify that discounts are set at bill issuance (or only on unpaid bills with zero payments) and define the rounding rule (e.g., half-up to the nearest paisa) for percentage discounts."
+      },
+      {
+        "issue": "Browser POS view-only scope when a Windows app is registered (\u00a79) omits shifts, QR decisions, and out-of-stock toggles. Allowing Browser POS to open/close shifts or accept/reject QR orders would conflict with the Windows app's local offline state and KOT/shift ownership.",
+        "severity": "major",
+        "suggestion": "Explicitly include shifts and QR decisions in the 409 view-only set in \u00a79 when a Windows app is registered, and state whether out-of-stock toggles are allowed online."
+      },
+      {
+        "issue": "Local backup restore vs. cloud sync reconciliation in \u00a78 is undefined. Restoring an older local SQLite backup on the Windows app rewinds the local invoice counter, causing subsequent offline bills to reuse invoice numbers already synced to the cloud.",
+        "severity": "major",
+        "suggestion": "Specify how Restore from backup reconciles with already-synced cloud state (e.g., pulling newer synced bills/counters from the server on next sync to advance the local invoice counter)."
+      },
+      {
+        "issue": "Table code derivation and mutability for QR ordering (/order/<table-code> in \u00a710) are unspecified when a table label contains spaces/URL-unsafe characters or when a table is renamed in /tables.",
+        "severity": "minor",
+        "suggestion": "Define <table-code> normalization/allowed characters and make table-code immutable after table creation."
+      },
+      {
+        "issue": "CSV import edge cases in \u00a73 are unspecified: mixed empty and non-empty variant rows for the same (category, item), conflicting gst_rate or addons across variant rows, whether updating an existing item replaces or merges variants/addons, and whether the 1,000-row limit includes the header row.",
+        "severity": "minor",
+        "suggestion": "State each of these CSV import rules explicitly in \u00a73."
+      },
+      {
+        "issue": "HTTP status codes for non-422/401/403/409 business/uniqueness conflicts (duplicate outlet code/GSTIN/table/PIN, open shift already exists, voiding paid bill, out-of-stock item) are left open, and \u00a711's admin 'one-time password' has no corresponding first-login password-change flow in \u00a72.",
+        "severity": "minor",
+        "suggestion": "Define the HTTP status code convention for conflict/business-rule errors and clarify whether the admin's initial password must be changed on first sign-in."
+      },
+      {
+        "issue": "Order/table edge cases in \u00a74 (whether Billed tables block adding/cancelling items and Move/Merge, and what happens if all sent items on an Occupied table are cancelled) and Browser POS behaviour when 'network' printer mode is selected without a Windows app (\u00a76) are unspecified.",
+        "severity": "minor",
+        "suggestion": "Clarify Billed-table locks, empty-order state, and whether network printer mode is disabled or fails immediately in Browser POS without a Windows app."
+      },
+      {
+        "issue": "Admin login error message / 1-step vs 2-step form in \u00a72 and whether a suspended restaurant (\u00a71) blocks adding items to already-open orders or invalidates active browser sessions are unspecified.",
+        "severity": "minor",
+        "suggestion": "Specify the admin wrong-credentials error message and clarify whether adding items to existing orders is blocked or allowed while suspended."
+      }
+    ]
+  },
+  {
+    "round": 2,
+    "critiques": [
+      {
+        "issue": "Duplicate owner email across restaurants is unhandled (Sections 1 & 2): Users says an owner runs one restaurant and /login registers the browser for 'the owner's outlet' with no outlet picker, but Section 1 only specifies 409 conflicts for Outlet code and GSTIN, not Owner email.",
+        "severity": "major",
+        "suggestion": "Specify that Owner email must be unique across restaurants and add a 409 validation error (e.g., 'An account with this email already exists.')."
+      },
+      {
+        "issue": "No way to regenerate an expired or lost owner invite link (Sections 1 & 2): Invite links expire after 7 days and Section 2 tells owners to 'Ask TableOS support for a new one', but Section 1 provides no UI or API action in the control center to issue a new invite link.",
+        "severity": "major",
+        "suggestion": "Add a 'Resend invite' / 'New invite link' action on the restaurant page in the control center that invalidates the old token and generates a new 7-day invite link."
+      },
+      {
+        "issue": "/prints screen is listed in Places but completely unspecified (Common rules & Section 6): /prints appears in the Browser POS / Windows app route list, but Section 6 never describes what it displays, who can access it, whether Retry/Reprint live there, or how it behaves in view-only mode when a Windows app is registered.",
+        "severity": "major",
+        "suggestion": "Define the /prints screen in Section 6, including its job list, filters, actions (80 mm print preview, Retry, Reprint), role permissions, and view-only behaviour when the Windows app is registered."
+      },
+      {
+        "issue": "Online table/menu/staff edits conflict with offline Windows app orders (Sections 3, 8 & 9): Tables, menu items, and staff remain editable online in Browser POS while a Windows app can take orders offline. If an owner deletes a table online while the Windows app has an offline open order on it (or deletes/edits menu items or deactivates staff), sync conflict resolution is unspecified.",
+        "severity": "major",
+        "suggestion": "Specify soft-deletion/snapshotting for menu items, variants, and staff on orders/bills, and define how sync resolves a table deleted online while an offline order is open on it."
+      },
+      {
+        "issue": "No password or TOTP recovery for Admin or Owner (Section 2): Neither /login nor /admin/login has a password-reset flow, and there is no control-center or CLI mechanism to reset a forgotten owner password or lost admin TOTP device.",
+        "severity": "minor",
+        "suggestion": "Document an admin-triggered owner password reset flow and a CLI mechanism to reset an admin's password or TOTP."
+      },
+      {
+        "issue": "No way to unregister a Windows app to fall back to Browser POS (Sections 8 & 9): Once a Windows app is registered, Browser POS is locked to view-only (409). Restore only replaces one Windows PC with another, leaving no fallback to Browser POS if the billing PC fails.",
+        "severity": "minor",
+        "suggestion": "Add a 'Disconnect Windows app' action (gated by confirmation/owner password) to revert an outlet to Browser POS mode."
+      },
+      {
+        "issue": "KOT numbering and partial-quantity cancellation on CANCELLED tickets are ambiguous (Section 4): It is unclear whether a CANCELLED ticket increments the daily KOT #<n> counter and whether cancelling a sent line with qty > 1 supports partial quantities or only the entire line.",
+        "severity": "minor",
+        "suggestion": "State explicitly whether CANCELLED tickets are unnumbered or consume a KOT number, and whether cancellation is per-line or supports partial quantities."
+      },
+      {
+        "issue": "CSV import edge cases are omitted (Section 3): No error message is defined for a missing or invalid CSV header, and it is unstated whether 0 or negative prices are allowed or how >2 decimal places are handled.",
+        "severity": "minor",
+        "suggestion": "Specify the 422 error for invalid CSV headers and explicit bounds/precision rules for price."
+      },
+      {
+        "issue": "Tie-breaker for leftover discount paise is unspecified (Section 5): 'leftover paise going to the largest lines first' is nondeterministic when two lines have equal amounts and different GST rates, which can change CGST/SGST by 1 paisa.",
+        "severity": "minor",
+        "suggestion": "Specify a deterministic tie-breaker (such as line addition order)."
+      },
+      {
+        "issue": "Whether an open shift is required to bill, pay, or refund is slightly ambiguous (Common rules, Sections 5 & 7): Common rules lists 'no shift is open' as a 409 example, while Section 7 says 'Payments and refunds made while a shift is open belong to it', leaving unstated whether billing/payments/refunds are allowed when no shift is open.",
+        "severity": "minor",
+        "suggestion": "State explicitly whether billing, payments, and refunds are allowed without an open shift or return 409."
+      },
+      {
+        "issue": "QR ordering edge cases are unspecified (Section 10): Unclear if Accept fails with 409 when a table became Billed while the QR order was waiting, whether the optional Reject reason is shown to the customer, or what happens if menu items/variants change via CSV import before Accept.",
+        "severity": "minor",
+        "suggestion": "Clarify 409 handling when accepting onto a Billed table, whether the rejection reason is shown to the customer, and how waiting orders handle menu edits."
+      },
+      {
+        "issue": "Negative currency formatting and partially refunded bill status are unspecified (Common rules & Section 5): Negative amounts occur in Round off and shift Difference, but sign placement (-\u20b950.00 vs \u20b9-50.00; -Rs. 50.00) is unstated, as is the status label for a partially refunded bill.",
+        "severity": "minor",
+        "suggestion": "Specify negative money formatting for screens and printouts and the status shown on partially refunded bills."
+      },
+      {
+        "issue": "Active-session behaviour on staff deactivation, waiter phone pairing persistence, and /api/me permission mapping are unspecified (Common rules, Sections 2, 5 & 8): Unclear what happens when an active PIN user is deactivated, whether phone pairing persists across Windows app restarts, and which /api/me permission strings govern Reprint and GET /api/approvals.",
+        "severity": "minor",
+        "suggestion": "Specify session invalidation on staff deactivation, phone pairing persistence across restarts, and exact /api/me permission mappings for Reprint and GET /api/approvals."
+      },
+      {
+        "issue": "Unverifiable '4G' latency benchmark (Quality bar): 'The QR menu of 200 items loads within 3 s on 4G' has no defined bandwidth/latency profile, unlike the exact 60 KB and 150 KB gzipped budgets.",
+        "severity": "minor",
+        "suggestion": "Define the exact 4G throttling profile (e.g., 1.6 Mbps down, 750 Kbps up, 150 ms RTT) or rely on the deterministic payload budgets."
+      }
+    ]
+  }
+]
