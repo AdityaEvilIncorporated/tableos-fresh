@@ -18,7 +18,8 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "admin:create": "tsx src/server/create-admin.ts",
-    "go-live": "tsx tools/go-live/cli.ts"
+    "go-live": "tsx tools/go-live/cli.ts",
+    "desktop:dist": "npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "@fontsource/material-symbols-rounded": "^5.3.13",
@@ -44,6 +45,8 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "jsdom": "^31.2.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
@@ -52,5 +55,42 @@
   },
   "bin": {
     "go-live": "tools/go-live/bin.mjs"
+  },
+  "main": "dist/desktop/main.js",
+  "description": "TableOS restaurant POS: cloud server, browser POS and the outlet Windows app.",
+  "author": "TableOS",
+  "build": {
+    "appId": "in.tableos.hub",
+    "productName": "TableOS",
+    "artifactName": "TableOS-Setup-${version}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "npmRebuild": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "TableOS"
+    }
   }
 }

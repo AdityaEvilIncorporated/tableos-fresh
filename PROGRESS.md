@@ -16,6 +16,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | print-jobs | feat/print-jobs | merged | unit 98, acceptance 82, e2e 20 | Print jobs for KOTs, cancel tickets, bills and test prints; virtual and network settings (network fails at once in the cloud), preview, retry, reprint, raw ESC/POS download, `/prints` and `/settings/printer` screens. |
 | shifts-reports | feat/shifts-reports | merged | unit 101, acceptance 87, e2e 21 | One open cash shift per outlet with expected/counted/difference, daily sales, top items, payment mix and tax totals over a date range, `/shift` and `/reports` screens. |
 | hub | feat/hub | merged | unit 108, acceptance 87, e2e 21, hub 13 | Outlet hub over SQLite (`src/hub`): connect and restore from the cloud, offline order to KOT to bill to payment to shift, phone pairing, network printing over TCP, WAL with full fsync, backups, push/pull sync with change ids, replacement PC; cloud side `/api/hub/*`, `/api/sync/*` and view-only browser POS. |
+| hub-sync | feat/hub-sync | merged | unit 111, acceptance 87, e2e 21, hub 13, Windows job | Electron shell (`src/desktop/main.ts`) with the first-run screen (server address, owner sign-in, Connect this PC / Restore this outlet), backups screen, `TableOS-Setup-0.1.0.exe` built by electron-builder on windows-latest (`.github/workflows/windows.yml`), offline hub tests that also run on Windows. Sync, backups and replacement landed with the hub branch. |
 | billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
 | qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
 | print-jobs | feat/print-jobs | not started | | |
@@ -31,7 +32,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-hub-sync: Electron shell, Windows installer and the windows-latest CI job.
+Step 1 is done. Next: gap check, advanced features, hardening, testing, demo data and docs, release (separate threads).
 
 ## Decisions
 Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
@@ -71,6 +72,9 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - The billing PC's own window shows tables and menu before anyone enters a PIN; every change still needs a PIN.
 - A table can now hold two live orders: after a restore from an older backup, sync brings back a bill taken after that backup next to an order taken since. Table actions use the newest; the older bill stays in Bills to be paid. The unique index was replaced by a plain one.
 - Hub acceptance tests take over the DEMO outlet, so they run last (`npm run test:hub`) after a setup step that closes DEMO's open test orders. Seeding releases any test hub from the seeded outlets.
+- The Windows job has no PostgreSQL: it runs the unit suite (cloud tests skip) including offline hub tests over SQLite, then builds the installer. The cloud-connected hub tests run on Linux CI.
+- No live server exists (nothing is deployed), so the first-run screen's server address is empty unless the repository variable `TABLEOS_DEFAULT_SERVER_URL` is set; the Windows job bakes it into `dist/desktop/config.json`.
+- The installer is unsigned (no code-signing certificate in the repo); Windows SmartScreen will warn on first run.
 
 ## Blocked
 Nothing yet.

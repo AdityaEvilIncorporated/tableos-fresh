@@ -1,0 +1,57 @@
+name: Windows app
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  hub-and-installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      TZ: UTC
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # No PostgreSQL here: cloud tests skip, and the hub runs fully offline over SQLite on Windows.
+      - name: Unit and hub tests (offline)
+        run: npx vitest run
+
+      - name: Build
+        run: npm run build
+
+      - name: Bake in the server address
+        shell: bash
+        run: |
+          echo "{\"serverUrl\": \"${TABLEOS_DEFAULT_SERVER_URL}\"}" > dist/desktop/config.json
+        env:
+          TABLEOS_DEFAULT_SERVER_URL: ${{ vars.TABLEOS_DEFAULT_SERVER_URL }}
+
+      - name: Build the installer
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Check the installer exists
+        shell: bash
+        run: ls -l release/TableOS-Setup-0.1.0.exe
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: TableOS-Setup
+          path: release/TableOS-Setup-*.exe
+          if-no-files-found: error
