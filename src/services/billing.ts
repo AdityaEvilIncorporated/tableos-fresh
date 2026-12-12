@@ -4,6 +4,8 @@ import { AppError, conflict, forbidden, invalid, notFound } from '../core/errors
 import { computeBill, type Discount } from '../core/gst.ts';
 import { formatPaise } from '../core/money.ts';
 import { pinLookup, verifyPin } from '../core/pin.ts';
+import { billToDoc } from '../shared/bill-doc.ts';
+import { printDoc } from './printing.ts';
 import { liveOrder, lockTable, sendPending, type OrderScope } from './orders.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
@@ -175,7 +177,9 @@ export async function issueBill(db: Db, s: OrderScope, tableId: string, body: Re
   if (approvedBy && totals.discount > 0) {
     await logApproval(db, s, { action: 'discount', refId: billId, amount: totals.discount, reason: typeof body.reason === 'string' ? body.reason.trim() || null : null, approvedBy });
   }
-  return { bill: await readBill(db, s.outletId, billId), ticket };
+  const bill = await readBill(db, s.outletId, billId);
+  await printDoc(db, s, 'bill', billId, billToDoc(bill));
+  return { bill, ticket };
 }
 
 export async function readBill(db: Db, outletId: string, id: string) {

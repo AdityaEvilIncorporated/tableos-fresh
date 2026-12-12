@@ -6,7 +6,7 @@ import type { AppEnv } from '../app.ts';
 import { requirePos } from '../middleware/pos.ts';
 import { scope } from './orders.ts';
 
-const body = async (c: Context) => {
+export const body = async (c: Context) => {
   const text = await c.req.text();
   if (!text.trim()) return {};
   let b: unknown;

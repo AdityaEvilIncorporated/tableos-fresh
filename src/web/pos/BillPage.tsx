@@ -63,7 +63,10 @@ export function BillPage() {
             </Link>
             <h1 className="page-title">Bill {bill.invoice}</h1>
           </div>
-          <span className={`chip ${chip}`}>{STATUS_LABEL[bill.status]}</span>
+          <div className="row-left">
+            <span className={`chip ${chip}`}>{STATUS_LABEL[bill.status]}</span>
+            <ReprintButton billId={bill.id} />
+          </div>
         </div>
         <ReceiptPreview lines={documentLines(billToDoc(bill))} title={`Bill ${bill.invoice}`} />
       </section>
@@ -334,5 +337,25 @@ function RefundForm({ bill, onDone, onError }: { bill: Bill; onDone: Done; onErr
         <button className="btn" type="button" onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </form>
+  );
+}
+
+function ReprintButton({ billId }: { billId: string }) {
+  const [note, setNote] = useState('');
+  async function reprint() {
+    try {
+      const r = await post<{ job: { status: string; error: string | null } }>(`/api/bills/${billId}/reprint`);
+      setNote(r.job.status === 'printed' ? 'Reprint sent' : (r.job.error ?? 'Printing failed. See Prints.'));
+    } catch (e) {
+      setNote(e instanceof ApiError ? e.message : 'Could not reprint. Try again.');
+    }
+  }
+  return (
+    <>
+      <button type="button" className="btn" onClick={() => void reprint()}>
+        <Icon name="print" /> Reprint
+      </button>
+      {note ? <span role="status" className="muted small">{note}</span> : null}
+    </>
   );
 }

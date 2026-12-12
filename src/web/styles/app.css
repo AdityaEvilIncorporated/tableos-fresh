@@ -179,3 +179,9 @@ a.btn { text-decoration: none; justify-content: center; }
 .bar p { margin: 0; }
 .btn.wide { width: 100%; }
 .qr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s3); }
+
+/* Prints and printer settings */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--s4); align-items: start; }
+.row-left { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.prints { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--s3); align-items: start; }
+.prints .receipt { max-width: 100%; overflow-x: auto; }

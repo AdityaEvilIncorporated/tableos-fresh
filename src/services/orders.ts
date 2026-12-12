@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { businessDate } from '../core/clock.ts';
 import { AppError, conflict, invalid, notFound } from '../core/errors.ts';
+import { printTicket } from './printing.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
 
@@ -334,7 +335,9 @@ export async function sendPending(db: Db, s: OrderScope, t: { id: string }, orde
   );
   await db.query(`UPDATE order_items SET status = 'sent', ticket_id = $2, updated_at = now() WHERE order_id = $1 AND status = 'pending'`, [orderId, k.rows[0].id]);
   await touch(db, orderId);
-  return readTicket(db, k.rows[0].id);
+  const ticket = await readTicket(db, k.rows[0].id);
+  await printTicket(db, s, ticket);
+  return ticket;
 }
 
 export async function sendToKitchen(db: Db, s: OrderScope, tableId: string) {
@@ -372,7 +375,9 @@ export async function cancelLine(db: Db, s: OrderScope, id: string, body: Record
     [s.restaurantId, s.outletId, id, lineAmount.rows[0].amount, reason, s.staffId, s.staffRole === 'manager' || s.staffRole === 'owner' ? s.staffId : null, s.now],
   );
   await closeIfEmpty(db, line.order_id, s.now);
-  return { ticket: await readTicket(db, k.rows[0].id), order: await readOrder(db, s.outletId, table.id) };
+  const ticket = await readTicket(db, k.rows[0].id);
+  await printTicket(db, s, ticket);
+  return { ticket, order: await readOrder(db, s.outletId, table.id) };
 }
 
 // ---------- move and merge ----------
