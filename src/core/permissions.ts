@@ -39,6 +39,7 @@ const ACTION: Record<Permission, string> = {
 const OWNER_ONLY: Permission[] = ['menu.manage', 'tables.manage', 'staff.manage', 'printer.manage'];
 
 export function refusal(role: StaffRole, p: Permission): string {
+  if (OWNER_ONLY.includes(p)) return `Only the owner can ${ACTION[p]}.`;
   const who = `${role[0].toUpperCase()}${role.slice(1)}s`;
-  return `${who} cannot ${ACTION[p]}. ${OWNER_ONLY.includes(p) ? 'Ask the owner.' : 'Ask a manager or owner.'}`;
+  return `${who} cannot ${ACTION[p]}. Ask a manager or owner.`;
 }

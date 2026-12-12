@@ -69,7 +69,7 @@ describe.skipIf(!hasDb)('auth and roles', () => {
     expect(me.body.permissions).toEqual(['orders.take', 'stock.mark', 'qr.decide']);
     const denied = await api.get('/api/staff');
     expect(denied.status).toBe(403);
-    expect(denied.body.error.message).toBe('Waiters cannot manage staff. Ask the owner.');
+    expect(denied.body.error.message).toBe('Only the owner can manage staff.');
     await api.post('/api/pos/sign-out-user');
     expect((await api.get('/api/me')).status).toBe(200); // still the owner's online session
     expect((await api.get('/api/staff')).status).toBe(401);
@@ -106,8 +106,12 @@ describe.skipIf(!hasDb)('auth and roles', () => {
   });
 
   it('owner invite: validation, accept once, expired', async () => {
+    const token = `unit-invite-v-${Date.now()}`;
+    await getOwnerPool().query(`INSERT INTO invitations(restaurant_id, email, token_hash, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [
+      ids.restaurant('FRSH'), `v-${Date.now()}@example.com`, sha256(token),
+    ]);
     const api = createClient(s.url);
-    const v = await api.post('/api/invites/seed-invite-token-0001/accept', { password: 'short', confirmPassword: 'other', pin: '12' });
+    const v = await api.post(`/api/invites/${token}/accept`, { password: 'short', confirmPassword: 'other', pin: '12' });
     expect(v.status).toBe(422);
     expect(v.body.error.fields).toEqual({ password: 'Use at least 10 characters.', confirmPassword: 'The passwords do not match.', pin: 'PIN must be 4 digits.' });
     const exp = await api.post('/api/invites/seed-invite-token-expired/accept', { password: 'new-owner-pass-1', confirmPassword: 'new-owner-pass-1', pin: '5555' });

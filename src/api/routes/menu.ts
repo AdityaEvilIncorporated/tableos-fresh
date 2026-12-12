@@ -1,0 +1,92 @@
+import { Hono } from 'hono';
+import { withTenant } from '../../db/tenant.ts';
+import { badRequest } from '../../core/errors.ts';
+import {
+  applyImport, createCategory, createItem, deleteCategory, deleteItem, listCategories, setStock, updateCategory, updateItem,
+} from '../../services/catalog.ts';
+import { readMenu } from '../../services/menu.ts';
+import { MAX_BYTES, TOO_LARGE, planImport } from '../../services/menu-import.ts';
+import type { AppEnv } from '../app.ts';
+import { posOf, requirePos } from '../middleware/pos.ts';
+
+const body = async (c: { req: { json: () => Promise<unknown> } }) => {
+  const b = await c.req.json();
+  if (!b || typeof b !== 'object' || Array.isArray(b)) throw badRequest('Send a JSON object.', 'invalid_json');
+  return b as Record<string, unknown>;
+};
+
+/** Menu: everyone with a PIN reads it and marks stock; only the owner changes it. */
+export function menuRoutes() {
+  const r = new Hono<AppEnv>();
+  const read = requirePos('orders.take');
+  const manage = requirePos('menu.manage');
+
+  r.get('/menu', read, async (c) => {
+    const p = posOf(c);
+    return c.json(await withTenant(p, (db) => readMenu(db, p.outletId)));
+  });
+
+  r.get('/categories', read, async (c) => {
+    const p = posOf(c);
+    return c.json({ categories: await withTenant(p, (db) => listCategories(db, p.outletId)) });
+  });
+  r.post('/categories', manage, async (c) => {
+    const p = posOf(c);
+    const b = await body(c);
+    const category = await withTenant(p, (db) => createCategory(db, p, b));
+    return c.json({ category, message: `${category.name} added.` }, 201);
+  });
+  r.patch('/categories/:id', manage, async (c) => {
+    const p = posOf(c);
+    const b = await body(c);
+    const category = await withTenant(p, (db) => updateCategory(db, p.outletId, c.req.param('id'), b));
+    return c.json({ category, message: 'Saved.' });
+  });
+  r.delete('/categories/:id', manage, async (c) => {
+    const p = posOf(c);
+    await withTenant(p, (db) => deleteCategory(db, p.outletId, c.req.param('id')));
+    return c.json({ message: 'Category deleted.' });
+  });
+
+  r.post('/menu/items', manage, async (c) => {
+    const p = posOf(c);
+    const b = await body(c);
+    const item = await withTenant(p, (db) => createItem(db, p, b));
+    return c.json({ item, message: `${item.name} added.` }, 201);
+  });
+  r.patch('/menu/items/:id', manage, async (c) => {
+    const p = posOf(c);
+    const b = await body(c);
+    const item = await withTenant(p, (db) => updateItem(db, p, c.req.param('id'), b));
+    return c.json({ item, message: 'Saved.' });
+  });
+  r.delete('/menu/items/:id', manage, async (c) => {
+    const p = posOf(c);
+    const name = await withTenant(p, (db) => deleteItem(db, p.outletId, c.req.param('id')));
+    return c.json({ message: `${name} deleted.` });
+  });
+  r.patch('/menu/items/:id/stock', requirePos('stock.mark'), async (c) => {
+    const p = posOf(c);
+    const b = await body(c);
+    const item = await withTenant(p, (db) => setStock(db, p.outletId, c.req.param('id'), b));
+    return c.json({ item, message: item.outOfStock ? `${item.name} marked out of stock.` : `${item.name} marked in stock.` });
+  });
+
+  r.post('/menu/import', manage, async (c) => {
+    const p = posOf(c);
+    const len = Number(c.req.header('content-length') ?? 0);
+    if (len > MAX_BYTES) return c.json({ error: { code: 'csv_too_large', message: TOO_LARGE, errors: [TOO_LARGE] } }, 422);
+    const text = await c.req.text();
+    const plan = planImport(text);
+    if (!plan.ok) {
+      const n = plan.errors.length;
+      const message = plan.tooLarge
+        ? TOO_LARGE
+        : `${n} ${n === 1 ? 'problem needs' : 'problems need'} fixing. Fix them in your file and import again. Nothing was imported.`;
+      return c.json({ error: { code: plan.tooLarge ? 'csv_too_large' : 'invalid_csv', message, errors: plan.errors } }, 422);
+    }
+    const message = await withTenant(p, (db) => applyImport(db, p, plan));
+    return c.json({ message, categories: plan.categories.length, items: plan.items.length });
+  });
+  return r;
+}

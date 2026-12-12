@@ -7,6 +7,8 @@ import { Icon } from './components/ui.tsx';
 import { PinDialog } from './pos/PinDialog.tsx';
 import { PosSessionProvider, usePos } from './pos/session.tsx';
 import { StaffPage } from './pos/StaffPage.tsx';
+import { MenuPage } from './pos/MenuPage.tsx';
+import { TablesPage } from './pos/TablesPage.tsx';
 
 const POS_NAV: { to: string; label: string; icon: string; perm?: string }[] = [
   { to: '/tables', label: 'Tables', icon: 'table_restaurant' },
@@ -152,6 +154,8 @@ const POS_PAGES: [string, string, string][] = [
   ['/settings/printer', 'Printer', 'Virtual or network 80 mm ESC/POS printer.'],
 ];
 
+const BUILT = ['/staff', '/menu', '/tables'];
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -169,7 +173,9 @@ export function AppRoutes() {
       </Route>
       <Route element={<PosShell />}>
         <Route path="/staff" element={<StaffPage />} />
-        {POS_PAGES.filter(([path]) => path !== '/staff').map(([path, title, text]) => (
+        <Route path="/menu" element={<MenuPage />} />
+        <Route path="/tables" element={<TablesPage />} />
+        {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (
           <Route key={path} path={path} element={<Placeholder title={title} text={text} />} />
         ))}
       </Route>

@@ -5,19 +5,20 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly fields: Record<string, string> = {},
+    readonly errors: string[] = [],
   ) {
     super(message);
   }
 }
 
-export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T = any>(method: string, path: string, body?: unknown, contentType = 'application/json'): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { 'content-type': contentType },
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'offline', 'Could not reach TableOS. Check the internet connection, then try again.');
@@ -31,7 +32,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   }
   if (!res.ok) {
     const e = data?.error;
-    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? `The server answered ${res.status}. Try again in a moment.`, e?.fields ?? {});
+    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? `The server answered ${res.status}. Try again in a moment.`, e?.fields ?? {}, e?.errors ?? []);
   }
   return data as T;
 }
@@ -39,6 +40,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 export const get = <T = any>(p: string) => api<T>('GET', p);
 export const post = <T = any>(p: string, b: unknown = {}) => api<T>('POST', p, b);
 export const patch = <T = any>(p: string, b: unknown = {}) => api<T>('PATCH', p, b);
+export const del = <T = any>(p: string) => api<T>('DELETE', p);
+export const postCsv = <T = any>(p: string, text: string) => api<T>('POST', p, text, 'text/csv');
 
 export interface Me {
   kind: 'staff' | 'user';

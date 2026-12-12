@@ -59,3 +59,34 @@
 .status .who { margin-left: auto; }
 .status button.linkish { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; min-height: 28px; }
 @media (max-width: 480px) { .tbl .hide-sm { display: none; } }
+
+/* Menu and tables (pos-menu.html, pos-tables.html) */
+.toolbar { gap: var(--s3); flex-wrap: wrap; }
+.toolbar .page-title { margin: 0; }
+.pad { padding: var(--s5); }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
+.small { font-size: var(--fs-xs); }
+.num { text-align: right; }
+.empty { padding: var(--s5); text-align: center; color: var(--muted); }
+.menu-cat { padding: var(--s4); overflow-x: auto; }
+.menu-cat h2 { margin: 0 0 var(--s2); font-size: var(--fs-lg); }
+.tbl tr.oos td:first-child { color: var(--muted); }
+.chip-btn { border: 0; cursor: pointer; min-height: 32px; font-family: inherit; }
+.errs { margin: var(--s2) 0 0; padding-left: var(--s5); font-weight: var(--fw-reg, 400); }
+.prices { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.prices legend { font-weight: var(--fw-bold); padding: 0 var(--s1); }
+.price-row { display: grid; grid-template-columns: 2fr 1fr auto; gap: var(--s3); align-items: end; }
+.field.inline { flex-direction: row; align-items: center; gap: var(--s2); }
+.field.inline input { width: 120px; }
+.table-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s3); }
+.t { padding: var(--s3); border-left: 6px solid var(--border); min-height: 112px; display: flex; flex-direction: column; gap: var(--s1); }
+.t b { font-size: var(--fs-lg); }
+.t.o { border-left-color: var(--busy-fg); } .t.b { border-left-color: var(--billed-fg); } .t.f { border-left-color: var(--free-fg); }
+.t .code { font-family: var(--font-mono, monospace); }
+.btn.small { min-height: 36px; padding: 0 var(--s3); }
+@media (max-width: 600px) {
+  .g2 { grid-template-columns: 1fr; }
+  .table-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .t .row { flex-wrap: wrap; gap: var(--s1); }
+  .price-row { grid-template-columns: 1fr 90px auto; }
+}

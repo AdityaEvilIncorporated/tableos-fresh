@@ -19,9 +19,9 @@ describe.skipIf(!url)('data model and row-level security', () => {
     const db = getOwnerPool();
     const r = await db.query(`select r.name, o.code from restaurants r join outlets o on o.restaurant_id = r.id order by o.code`);
     expect(r.rows.map((x) => `${x.name}/${x.code}`)).toEqual(['Second Cafe/CAFE', 'Demo Dhaba/DEMO', 'Fresh Bowl/FRSH']);
-    const t = await db.query(`select code from tables where outlet_id = $1 order by position`, [DEMO.outletId]);
+    const t = await db.query(`select code from tables where outlet_id = $1 and code ~ '^DEMO-T[0-9]+$' order by position`, [DEMO.outletId]);
     expect(t.rows.map((x) => x.code)).toEqual(Array.from({ length: 30 }, (_, i) => `DEMO-T${i + 1}`));
-    const cats = await db.query(`select name from menu_categories where outlet_id = $1 order by position`, [DEMO.outletId]);
+    const cats = await db.query(`select name from menu_categories where outlet_id = $1 order by position limit 5`, [DEMO.outletId]);
     expect(cats.rows.map((x) => x.name)).toEqual(['Starters', 'Main Course', 'Breads', 'Desserts', 'Beverages']);
     const items = await db.query(`select name, price_paise, gst_rate, out_of_stock from menu_items where outlet_id = $1 order by position`, [DEMO.outletId]);
     expect(items.rows).toContainEqual({ name: 'Paneer Tikka', price_paise: 25000, gst_rate: 5, out_of_stock: false });

@@ -2,6 +2,7 @@ import type { Queryable } from '../db/pg.ts';
 
 export interface MenuItemView {
   id: string;
+  categoryId: string;
   name: string;
   description: string;
   pricePaise: number;
@@ -12,21 +13,22 @@ export interface MenuItemView {
 }
 
 export interface MenuView {
-  categories: { id: string; name: string; items: MenuItemView[] }[];
+  categories: { id: string; name: string; displayOrder: number; items: MenuItemView[] }[];
 }
 
 /** The live menu of an outlet, in display order. Run inside withTenant(). */
 export async function readMenu(db: Queryable, outletId: string): Promise<MenuView> {
-  const [cats, items, variants, addons] = await Promise.all([
-    db.query(`SELECT id, name FROM menu_categories WHERE outlet_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [outletId]),
-    db.query(
+  // One client runs one query at a time, so these run in sequence.
+  const [cats, items, variants, addons] = [
+    await db.query(`SELECT id, name, position FROM menu_categories WHERE outlet_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [outletId]),
+    await db.query(
       `SELECT id, category_id, name, description, price_paise, gst_rate, out_of_stock FROM menu_items
         WHERE outlet_id = $1 AND deleted_at IS NULL ORDER BY position, name`,
       [outletId],
     ),
-    db.query(`SELECT id, item_id, name, price_paise FROM item_variants WHERE outlet_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [outletId]),
-    db.query(`SELECT id, item_id, name, price_paise FROM item_addons WHERE outlet_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [outletId]),
-  ]);
+    await db.query(`SELECT id, item_id, name, price_paise FROM item_variants WHERE outlet_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [outletId]),
+    await db.query(`SELECT id, item_id, name, price_paise FROM item_addons WHERE outlet_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [outletId]),
+  ];
   const byItem = <T extends { item_id: string }>(rows: T[]) => {
     const m = new Map<string, T[]>();
     for (const r of rows) m.set(r.item_id, [...(m.get(r.item_id) ?? []), r]);
@@ -38,10 +40,12 @@ export async function readMenu(db: Queryable, outletId: string): Promise<MenuVie
     categories: cats.rows.map((c) => ({
       id: c.id,
       name: c.name,
+      displayOrder: c.position,
       items: items.rows
         .filter((i) => i.category_id === c.id)
         .map((i) => ({
           id: i.id,
+          categoryId: i.category_id,
           name: i.name,
           description: i.description,
           pricePaise: Number(i.price_paise),
