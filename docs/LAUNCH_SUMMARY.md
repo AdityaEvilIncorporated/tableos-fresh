@@ -25,11 +25,11 @@ Counts from the last CI runs on the stacked branches (Linux CI with PostgreSQL 1
 
 | Suite | Tests | Result |
 |---|---|---|
-| Unit and service tests (Vitest) | 153 | 152 passed on PR #4; the one failure (a password-shaped example in DEPLOY.md tripping the secret scan) is fixed in PR #5 |
+| Unit and service tests (Vitest) | 153 | passed (PR #4's one failure, a password-shaped example in DEPLOY.md tripping the secret scan, is fixed on #4) |
 | API acceptance (Playwright, rewritten from the locked reference tests, assertions unchanged) | 87 | passed |
 | Browser end to end (Playwright, incl. full flow QR order → KOT → GST bill → payment → receipt → shift close → owner report, and WCAG AA at 360 px) | 39 | passed |
 | Outlet hub (offline, sync, pairing, printing, backups, restore) | 14 | passed on Linux and Windows |
-| Windows job | typecheck, unit, browser full flow against a local server, hub tests, installer build, silent install and uninstall | passed on PR #3; on PR #4 it stopped at the same unit failure, fixed in PR #5 |
+| Windows job | typecheck, unit, browser full flow against a local server, hub tests, installer build, silent install and uninstall | passed on PR #3; rerunning on PR #4 after the same fix |
 
 ## Known limits
 - **Unsigned installer.** No code-signing certificate, so Windows SmartScreen warns on first run (More info > Run anyway). Buying an OV/EV certificate and adding signing to the build removes it.

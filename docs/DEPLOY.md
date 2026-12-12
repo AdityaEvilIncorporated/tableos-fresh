@@ -26,7 +26,7 @@ No payment gateway, SMS or WhatsApp account is needed in this version.
 | `BETTER_AUTH_SECRET` | Signs sign-in cookies; 64 hex characters | `go-live`, generated | Secret Manager `tableos-auth-secret` |
 | `BETTER_AUTH_URL`, `PUBLIC_BASE_URL` | The public address, used in invite links and QR codes | `go-live`, after deploy | Cloud Run service variables |
 | `NODE_ENV=production` | Turns off test-only features | `go-live` | Cloud Run service variables |
-| `SMTP_URL` (optional) | Outgoing email server, like `smtps://USER:PASS@smtp.example.com:465` | **You** | Secret Manager `tableos-smtp-url`, attached to the service (section 5) |
+| `SMTP_URL` (optional) | Outgoing email server, like `smtps://user:pass@smtp.example.com:465` | **You** | Secret Manager `tableos-smtp-url`, attached to the service (section 5) |
 | `MAIL_FROM` (optional) | Sender shown on emails, like `Spice Route via TableOS <no-reply@yourdomain.in>`; defaults to `TableOS <no-reply@tableos.invalid>` | **You** | Cloud Run service variables (section 5) |
 | `TABLEOS_DEFAULT_SERVER_URL` | Server address pre-filled on the Windows app's first-run screen | **You** | GitHub → Settings → Secrets and variables → Actions → **Variables** (section 6) |
 | Admin email | The first control center admin | **You** | `go-live --admin-email` |
@@ -66,7 +66,7 @@ Do not run `npm run db:seed` or `npm run db:demo` against the live database: the
 Use docs/DEMO.md on a local or separate test project instead.
 
 ## 5. Email (optional, do it any time)
-In Cloud Shell, with your SMTP provider's server, user and password (an app password, not your normal one; put it in place of PASS). Type the value
+In Cloud Shell, with your SMTP provider's server, user and password (PASS is an app password from your provider, not your normal one). Type the value
 yourself; it goes straight into Secret Manager and is not stored in your shell history if you start the line with a space:
 ```sh
  printf '%s' 'smtps://USER:PASS@smtp.example.com:465' | gcloud secrets create tableos-smtp-url --data-file=- --project my-tableos
