@@ -101,3 +101,17 @@ test('owner adds and renames a table; the code stays and duplicates are refused'
   await expect(page.getByText(`Table ${renamed} deleted.`)).toBeVisible();
   await expect(again).toHaveCount(0);
 });
+
+test('journey 2: a valid CSV imports and the menu shows the new items', async ({ page }) => {
+  await ownerSignIn(page);
+  await page.goto('/menu');
+  const cat = `Imported ${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  await page.getByRole('button', { name: 'Import CSV' }).click();
+  const csv = `category,item,variant,price,gst_rate,addons\n${cat},Masala Chai,,30,5,\n${cat},Lassi,Sweet,60,5,\n${cat},Lassi,Salted,55,5,\n`;
+  await page.locator('input[type=file]').setInputFiles({ name: 'menu.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByText('Menu imported: 1 categories, 2 items.')).toBeVisible();
+  const region = page.getByRole('region', { name: cat });
+  await expect(region).toContainText('Masala Chai');
+  await expect(region).toContainText('Lassi');
+});

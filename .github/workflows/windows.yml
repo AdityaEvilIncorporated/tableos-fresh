@@ -28,12 +28,44 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # No PostgreSQL here: cloud tests skip, and the hub runs fully offline over SQLite on Windows.
+      # Unit tests without a database: cloud tests skip, and the hub runs fully offline over SQLite.
       - name: Unit and hub tests (offline)
         run: npx vitest run
 
       - name: Build
         run: npm run build
+
+      # The runner image ships PostgreSQL (service stopped, superuser postgres/root).
+      # Start it so the hub tests that talk to a cloud server also run on Windows.
+      - name: Start PostgreSQL
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -Name $svc.Name -StartupType Manual
+          Start-Service -Name $svc.Name
+          $env:PGPASSWORD = 'root'
+          & "$env:PGBIN\psql.exe" -U postgres -h 127.0.0.1 -v ON_ERROR_STOP=1 -c "CREATE DATABASE app"; if ($LASTEXITCODE) { exit 1 }
+          & "$env:PGBIN\psql.exe" -U postgres -h 127.0.0.1 -v ON_ERROR_STOP=1 -c "CREATE ROLE tableos_app LOGIN PASSWORD 'tableos_app' NOSUPERUSER NOBYPASSRLS"; if ($LASTEXITCODE) { exit 1 }
+
+      - name: Hub tests against a local cloud server
+        shell: bash
+        env:
+          PORT: '3000'
+          DATABASE_URL: postgres://postgres:root@127.0.0.1:5432/app
+          ADMIN_DATABASE_URL: postgres://postgres:root@127.0.0.1:5432/app
+          APP_DATABASE_URL: postgres://tableos_app:tableos_app@127.0.0.1:5432/app
+          BETTER_AUTH_URL: http://localhost:3000
+        run: |
+          export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          npm run db:migrate
+          npm run db:seed
+          npx playwright install chromium
+          node dist/server/index.js > server.log 2>&1 &
+          SERVER=$!
+          for i in $(seq 90); do curl -sf http://127.0.0.1:3000/health > /dev/null && break; sleep 1; done
+          curl -sf http://localhost:3000/health || { cat server.log; exit 1; }
+          npm run test:hub || { cat server.log; kill $SERVER; exit 1; }
+          kill $SERVER || true
 
       - name: Bake in the server address
         shell: bash

@@ -17,6 +17,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | shifts-reports | feat/shifts-reports | merged | unit 101, acceptance 87, e2e 21 | One open cash shift per outlet with expected/counted/difference, daily sales, top items, payment mix and tax totals over a date range, `/shift` and `/reports` screens. |
 | hub | feat/hub | merged | unit 108, acceptance 87, e2e 21, hub 13 | Outlet hub over SQLite (`src/hub`): connect and restore from the cloud, offline order to KOT to bill to payment to shift, phone pairing, network printing over TCP, WAL with full fsync, backups, push/pull sync with change ids, replacement PC; cloud side `/api/hub/*`, `/api/sync/*` and view-only browser POS. |
 | hub-sync | feat/hub-sync | merged | unit 111, acceptance 87, e2e 21, hub 13, Windows job | Electron shell (`src/desktop/main.ts`) with the first-run screen (server address, owner sign-in, Connect this PC / Restore this outlet), backups screen, `TableOS-Setup-0.1.0.exe` built by electron-builder on windows-latest (`.github/workflows/windows.yml`), offline hub tests that also run on Windows. Sync, backups and replacement landed with the hub branch. |
+| gap-check | feat/gap-check | merged | unit 111, acceptance 87, e2e 26, hub 14, Windows job with hub tests | Brief checked line by line; see Gaps below. |
 | billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
 | qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
 | print-jobs | feat/print-jobs | not started | | |
@@ -32,7 +33,19 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-Step 1 is done. Next: gap check, advanced features, hardening, testing, demo data and docs, release (separate threads).
+Step 1 and the gap check are done. Next: advanced features, hardening, testing, demo data and docs, release (separate threads).
+
+## Gaps
+Found by reading `build-kit/tableos-brief.md` line by line against the code and tests (12 Dec 2026). All fixed on `feat/gap-check`.
+- Fixed: the owner had no way to download table QR codes in the browser POS (API only). Tables > Manage tables now has SVG and PNG links per table (hidden in the Windows app, whose address is local). Test: `tests/e2e/qr.spec.ts`.
+- Fixed: builds run under `NODE_ENV=test` (CI and the Windows installer job) shipped React's development build, so the QR page loaded about 153 KB of gzipped JavaScript (limit 150 KB) and the till ran slower code. `vite build` now always builds for production (about 90 KB on the QR page). Test: QR page JavaScript under 150 KB gzipped (`tests/e2e/qr.spec.ts`).
+- Fixed: journeys 4 (Bill > Cash > Record payment) and 6 (Close shift) had no browser test in the Windows app's own window. Test: `tests/acceptance/hub/ui.spec.ts`.
+- Fixed: journey 2 (Menu import ending in `Menu imported`) was only tested through the API and for errors in the browser. Test: `tests/e2e/menu-tables.spec.ts`.
+- Fixed: the status bar always said `Printer: Virtual`; it now shows the outlet's mode (`Network 192.168.1.50:9100`). Test: `tests/e2e/prints.spec.ts`.
+- Fixed: 360 px check now also covers the waiter order screen and QR orders (`tests/e2e/shell.spec.ts`).
+- Fixed: Windows CI had no PostgreSQL, so the hub tests that talk to the cloud server only ran on Linux. The Windows job now starts the runner's preinstalled PostgreSQL, seeds, starts the server and runs `npm run test:hub`.
+- Partly open (needs a deployment): the installer's first-run server address is empty until something is live. `go-live` now prints, after `TableOS is live at`, the exact step to set `TABLEOS_DEFAULT_SERVER_URL` and rebuild the installer; docs/go-live.md has the steps. Test: `tools/go-live/cli.test.ts`.
+- Left to later threads by plan: full keyboard and contrast audit, every screen at 360 px, design comparison (hardening); end-to-end test across the whole flow to owner report (testing).
 
 ## Decisions
 Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
@@ -75,6 +88,8 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - The Windows job has no PostgreSQL: it runs the unit suite (cloud tests skip) including offline hub tests over SQLite, then builds the installer. The cloud-connected hub tests run on Linux CI.
 - No live server exists (nothing is deployed), so the first-run screen's server address is empty unless the repository variable `TABLEOS_DEFAULT_SERVER_URL` is set; the Windows job bakes it into `dist/desktop/config.json`.
 - A network print counts as delivered when the printer closes its side after the data, or one quiet second after the data left (printers send no acknowledgement); a printer that stops reading still times out. This also makes the timeout test hold on Windows, where loopback buffers are larger.
+- Gap check: QR code downloads sit under Tables > Manage tables (owner only), not on every card, to keep the waiter view uncluttered.
+- Gap check: the go-live tool prints the installer step rather than setting the GitHub variable itself, so it never needs a GitHub token.
 - The installer is unsigned (no code-signing certificate in the repo); Windows SmartScreen will warn on first run.
 
 ## Blocked

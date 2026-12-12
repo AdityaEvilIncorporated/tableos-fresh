@@ -50,3 +50,26 @@ test('the QR page says ordering is unavailable for a bad code', async ({ page })
   await page.goto('/order/NOPE-ZZ99');
   await expect(page.getByRole('alert')).toHaveText('This table code is not valid. Please ask the staff.');
 });
+
+test('the QR page loads under 150 KB of gzipped JavaScript', async ({ page }) => {
+  const { gzipSync } = await import('node:zlib');
+  const scripts: Promise<number>[] = [];
+  page.on('response', (r) => {
+    if (r.request().resourceType() === 'script') scripts.push(r.body().then((b) => gzipSync(b).length));
+  });
+  await page.goto('/order/DEMO-T1');
+  await expect(page.getByRole('heading', { name: /Table T1/ })).toBeVisible();
+  const total = (await Promise.all(scripts)).reduce((a, b) => a + b, 0);
+  expect(total).toBeGreaterThan(0);
+  expect(total, `QR page JavaScript is ${Math.round(total / 1024)} KB gzipped`).toBeLessThan(150 * 1024);
+});
+
+test('the owner downloads a table QR code from the Tables screen', async ({ page }) => {
+  await ownerSignIn(page);
+  await page.getByRole('button', { name: 'Manage tables' }).click();
+  const card = page.getByRole('article', { name: 'Table T1', exact: true });
+  const [svg] = await Promise.all([page.waitForEvent('download'), card.getByRole('link', { name: 'QR code for T1 (SVG)' }).click()]);
+  expect(svg.suggestedFilename()).toBe('table-DEMO-T1.svg');
+  const [png] = await Promise.all([page.waitForEvent('download'), card.getByRole('link', { name: 'QR code for T1 (PNG)' }).click()]);
+  expect(png.suggestedFilename()).toBe('table-DEMO-T1.png');
+});

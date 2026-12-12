@@ -12,9 +12,18 @@ test('printer settings: validation, test print and a reprint from the Prints scr
   await form.getByLabel('IP address').fill('300.1.1.1');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form.getByText('Enter an IPv4 address like 192.168.1.50.').first()).toBeVisible();
+  await form.getByLabel('IP address').fill('192.168.1.50');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByText('Printer settings saved')).toBeVisible();
+  await page.goto('/prints');
+  await expect(page.getByRole('status')).toContainText('Printer: Network 192.168.1.50:9100');
+  await page.goto('/settings/printer');
   await form.getByLabel('Virtual').check();
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form.getByText('Printer settings saved')).toBeVisible();
+  await page.goto('/tables');
+  await expect(page.getByRole('status')).toContainText('Printer: Virtual');
+  await page.goto('/settings/printer');
   await form.getByRole('button', { name: 'Test print' }).click();
   await expect(page.getByRole('figure', { name: '80 mm print preview' })).toContainText('TEST PRINT');
   await expect(form.getByText(/Last successful test print/)).toBeVisible();

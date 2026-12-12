@@ -44,6 +44,7 @@ describe('go-live', () => {
     const token = /ADMIN_SETUP_TOKEN=([\w-]+)/.exec(exec.args.join(' '))![1];
     expect(t.text()).toContain(`Admin setup link: https://tableos-abc-el.a.run.app/admin/setup/${token} (valid 24 hours)`);
     expect(t.text()).toContain('TableOS is live at https://tableos-abc-el.a.run.app');
+    expect(t.text()).toContain('set the GitHub repository variable TABLEOS_DEFAULT_SERVER_URL to https://tableos-abc-el.a.run.app');
     // Secrets go through stdin, never as arguments; the DB password is masked in output.
     const secret = t.calls.find((c) => c.args[0] === 'secrets' && c.args[1] === 'create')!;
     expect(secret.input).toMatch(/^postgres:\/\/tableos:[0-9a-f]{48}@localhost\/app\?host=\/cloudsql\/p1:asia-south1:tableos-db$/);

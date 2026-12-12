@@ -54,6 +54,7 @@ function StatusBar() {
   const hub = useHubStatus(me?.app === 'hub');
   const online = hub ? hub.online : browserOnline;
   const synced = hub ? hub.sync : 'All changes synced';
+  const printer = usePrinterMode(Boolean(me?.staff));
   return (
     <div className="status" role="status" aria-live="polite">
       <span>
@@ -68,7 +69,7 @@ function StatusBar() {
         </span>
       ) : null}
       <span>
-        <Icon name="print" /> Printer: Virtual
+        <Icon name="print" /> Printer: {printer}
       </span>
       {me?.staff ? (
         <span className="who">
@@ -128,6 +129,30 @@ function OnlineOnlyNote() {
       <Icon name="cloud" /> Menu changes are made in the browser POS while online.
     </div>
   );
+}
+
+interface PrinterSettingsBody {
+  mode: 'virtual' | 'network';
+  ip: string | null;
+  port: number;
+}
+/** The outlet's printer mode for the status bar; read again on every screen change so a saved setting shows at once. */
+function usePrinterMode(enabled: boolean) {
+  const { pathname } = useLocation();
+  const [s, setS] = useState<PrinterSettingsBody | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let stop = false;
+    fetch('/api/settings/printer', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => !stop && b && setS(b))
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [enabled, pathname]);
+  if (s?.mode === 'network' && s.ip) return `Network ${s.ip}:${s.port}`;
+  return 'Virtual';
 }
 
 const VIEW_ONLY_MESSAGE = 'This outlet uses the TableOS Windows app. Orders and bills are view-only here.';

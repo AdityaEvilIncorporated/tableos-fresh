@@ -59,6 +59,11 @@ function exists(io: Io, args: string[], match?: string): boolean {
   return r.code === 0 && r.stdout.trim() !== '' && (!match || r.stdout.includes(match));
 }
 
+/** The installer's first-run screen is prefilled from a build-time variable; say how to point it at this deployment. */
+export function installerNote(url: string) {
+  return `Windows app: set the GitHub repository variable TABLEOS_DEFAULT_SERVER_URL to ${url} (Settings > Secrets and variables > Actions > Variables), then run the "Windows app" workflow. Its installer's first-run screen is then prefilled with this address.`;
+}
+
 async function runSmoke(io: Io, url: string): Promise<boolean> {
   io.log(`Smoke checks against ${url}:`);
   const results = await io.smoke(url);
@@ -79,6 +84,7 @@ async function deployAndCheck(io: Io, c: Config, admin?: { email: string; token:
     return 1;
   }
   io.log(`TableOS is live at ${url}`);
+  io.log(installerNote(url));
   return 0;
 }
 

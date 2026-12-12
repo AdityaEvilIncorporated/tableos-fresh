@@ -24,8 +24,11 @@ test('POS shell renders nav, status bar and design tokens', async ({ page }) => 
 test('no sideways scroll at 360 px', async ({ page }) => {
   await ownerSignIn(page);
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const path of ['/', '/tables', '/order/DEMO-T1', '/restaurants']) {
+  const t1 = ((await (await page.request.get('/api/tables')).json()).tables as { id: string; label: string }[]).find((t) => t.label === 'T1')!;
+  // Waiter screens (tables, order, QR orders) and the QR page.
+  for (const path of ['/', '/tables', `/tables/${t1.id}`, '/qr-orders', '/order/DEMO-T1', '/restaurants']) {
     await page.goto(path);
+    await page.waitForLoadState('networkidle');
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

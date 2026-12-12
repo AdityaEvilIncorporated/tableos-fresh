@@ -24,8 +24,10 @@ const STATUS = {
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 export function TablesPage() {
-  const { can } = usePos();
+  const { can, me } = usePos();
   const owner = can('tables.manage');
+  // QR codes carry the public web address, so they are downloaded in the browser POS, not the Windows app.
+  const qrDownloads = owner && me?.app !== 'hub';
   const [tables, setTables] = useState<TableRow[]>([]);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -120,6 +122,16 @@ export function TablesPage() {
                   Edit
                 </button>
                 <DeleteButton table={t} onDone={done} onError={setError} />
+                {qrDownloads ? (
+                  <>
+                    <a className="btn small" href={`/api/tables/${t.id}/qr.svg`} download={`table-${t.code}.svg`} aria-label={`QR code for ${t.label} (SVG)`}>
+                      <Icon name="qr_code_2" /> SVG
+                    </a>
+                    <a className="btn small" href={`/api/tables/${t.id}/qr.png`} download={`table-${t.code}.png`} aria-label={`QR code for ${t.label} (PNG)`}>
+                      <Icon name="qr_code_2" /> PNG
+                    </a>
+                  </>
+                ) : null}
               </div>
             ) : null}
           </article>

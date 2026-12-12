@@ -44,7 +44,14 @@ npx go-live teardown --project my-tableos --apply --confirm my-tableos
 Deletes the service, job, Cloud SQL instance (all restaurant data), secrets and repository. The project is kept.
 
 ## Point the Windows app at the live API
-Set the server URL in the Windows app's first-run screen to the `TableOS is live at` URL.
+The installer's first-run screen is prefilled from the GitHub repository variable `TABLEOS_DEFAULT_SERVER_URL`
+(go-live prints this step after `TableOS is live at`):
+
+1. In GitHub: Settings > Secrets and variables > Actions > Variables > New repository variable.
+   Name `TABLEOS_DEFAULT_SERVER_URL`, value the `TableOS is live at` URL.
+2. Actions > "Windows app" > Run workflow. Download `TableOS-Setup-0.1.0.exe` from the run's artifacts.
+
+An installer built before that step still works: type the live URL into the first-run screen's Server address.
 
 ## Costs
 Estimates are list prices from `tools/go-live/costs.ts` (basis printed next to each line). Check the
