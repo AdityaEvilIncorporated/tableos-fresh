@@ -153,3 +153,29 @@ ul.plain, ol.plain { list-style: none; margin: var(--s2) 0 0; padding: 0; displa
 .totals .grand { font-weight: var(--fw-bold); font-size: var(--fs-lg); border-top: 1px solid var(--border); padding-top: var(--s2); }
 a.btn { text-decoration: none; justify-content: center; }
 @media (max-width: 1023px) { .bill-screen { grid-template-columns: 1fr; } }
+.nav a { position: relative; }
+.badge { position: absolute; top: 4px; right: 10px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--danger); color: #fff; font-size: 12px; font-weight: var(--fw-bold); display: inline-grid; place-items: center; }
+
+/* QR ordering page (qr-menu.html, qr-unavailable.html) */
+.qr-page { max-width: 414px; margin: 0 auto; padding-bottom: 160px; }
+.qr-center { text-align: center; padding: var(--s7, 48px) var(--s4); }
+.qr-center h1 { font-size: var(--fs-lg); }
+.big-icon { font-size: 56px; color: var(--muted); }
+.big-icon.warn { color: var(--warn, var(--busy-fg)); }
+.qr-head { padding: var(--s4); background: var(--primary); color: var(--on-primary); }
+.qr-head h1 { margin: 0; font-size: var(--fs-lg); }
+.qr-status { padding: var(--s3) var(--s4) 0; display: flex; flex-direction: column; gap: var(--s2); }
+.qr-note { padding: var(--s3) var(--s4); display: flex; align-items: center; gap: var(--s2); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s3) var(--s4); position: sticky; top: 0; background: var(--bg); z-index: var(--z-sticky, 10); }
+.chips .btn[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.qr-item { display: flex; gap: var(--s3); justify-content: space-between; align-items: center; margin: 0 var(--s4) var(--s3); padding: var(--s3); }
+.qr-item b { display: block; }
+.qr-item.oos { opacity: .7; }
+.add { min-width: 80px; justify-content: center; border-color: var(--primary); color: var(--primary); }
+.qr-cart { margin: var(--s4); }
+.qr-cart h2 { font-size: var(--fs-md); margin: 0 0 var(--s2); }
+.qr-line { padding: var(--s2) 0; border-bottom: 1px solid var(--border); gap: var(--s2); }
+.bar { position: fixed; bottom: 0; left: 0; right: 0; max-width: 414px; margin: 0 auto; padding: var(--s3) var(--s4); background: var(--surface); border-top: 1px solid var(--border); box-shadow: var(--shadow-2); display: flex; flex-direction: column; gap: var(--s2); }
+.bar p { margin: 0; }
+.btn.wide { width: 100%; }
+.qr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s3); }

@@ -1,18 +1,32 @@
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, Route, Routes } from 'react-router';
-import { AdminLogin } from './auth/AdminLogin.tsx';
-import { AdminSetup } from './auth/AdminSetup.tsx';
-import { Invite } from './auth/Invite.tsx';
-import { OwnerLogin } from './auth/OwnerLogin.tsx';
 import { Icon } from './components/ui.tsx';
 import { PinDialog } from './pos/PinDialog.tsx';
 import { PosSessionProvider, usePos } from './pos/session.tsx';
-import { StaffPage } from './pos/StaffPage.tsx';
-import { MenuPage } from './pos/MenuPage.tsx';
-import { AdminGate, RestaurantPage, RestaurantsPage } from './admin/Restaurants.tsx';
-import { TablesPage } from './pos/TablesPage.tsx';
-import { OrderPage } from './pos/OrderPage.tsx';
-import { BillPage } from './pos/BillPage.tsx';
 import { OFFLINE_MESSAGE, useOnline } from './pos/online.ts';
+
+// Pages load on demand, so the QR ordering page stays small on customers' phones.
+const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
+  lazy(async () => ({ default: (await load())[name] }));
+const AdminLogin = page(() => import('./auth/AdminLogin.tsx'), 'AdminLogin');
+const AdminSetup = page(() => import('./auth/AdminSetup.tsx'), 'AdminSetup');
+const Invite = page(() => import('./auth/Invite.tsx'), 'Invite');
+const OwnerLogin = page(() => import('./auth/OwnerLogin.tsx'), 'OwnerLogin');
+const StaffPage = page(() => import('./pos/StaffPage.tsx'), 'StaffPage');
+const MenuPage = page(() => import('./pos/MenuPage.tsx'), 'MenuPage');
+const TablesPage = page(() => import('./pos/TablesPage.tsx'), 'TablesPage');
+const OrderPage = page(() => import('./pos/OrderPage.tsx'), 'OrderPage');
+const BillPage = page(() => import('./pos/BillPage.tsx'), 'BillPage');
+const QrOrdersPage = page(() => import('./pos/QrOrdersPage.tsx'), 'QrOrdersPage');
+const CustomerOrder = page(() => import('./qr/CustomerOrder.tsx'), 'CustomerOrder');
+const RestaurantsPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantsPage');
+const RestaurantPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantPage');
+const AdminGateLazy = lazy(async () => {
+  const m = await import('./admin/Restaurants.tsx');
+  return { default: m.AdminGate as ComponentType<{ children: ReactNode }> };
+});
+const AdminGate = ({ children }: { children: ReactNode }) => <AdminGateLazy>{children}</AdminGateLazy>;
+const Loading = () => <p className="muted">Loading…</p>;
 
 const POS_NAV: { to: string; label: string; icon: string; perm?: string }[] = [
   { to: '/tables', label: 'Tables', icon: 'table_restaurant' },
@@ -69,7 +83,7 @@ function PosShell() {
             ) : null}
             {/* A disabled fieldset disables every button and field inside: nothing can be saved offline. */}
             <fieldset className="bare" disabled={!online}>
-              {session.me?.staff ? <Outlet /> : null}
+              <Suspense fallback={<Loading />}>{session.me?.staff ? <Outlet /> : null}</Suspense>
             </fieldset>
           </main>
           <StatusBar />
@@ -80,17 +94,46 @@ function PosShell() {
   );
 }
 
+/** Tell the server this till is open (keeps QR ordering available) and learn how many QR orders wait. */
+function useHeartbeat(enabled: boolean) {
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let stop = false;
+    const beat = () =>
+      fetch('/api/pos/heartbeat', { method: 'POST', credentials: 'same-origin' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((b) => !stop && b && setWaiting(b.qrWaiting ?? 0))
+        .catch(() => {});
+    void beat();
+    const t = window.setInterval(beat, 30_000);
+    window.addEventListener('tableos:qr-changed', beat);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+      window.removeEventListener('tableos:qr-changed', beat);
+    };
+  }, [enabled]);
+  return waiting;
+}
+
 function PosNav() {
   const { me, can } = usePos();
+  const waiting = useHeartbeat(Boolean(me));
   return (
-      <nav className="nav" aria-label="Main">
-        {POS_NAV.filter((n) => !me || !n.perm || can(n.perm)).map((n) => (
-          <NavLink key={n.to} to={n.to}>
-            <Icon name={n.icon} />
-            {n.label}
-          </NavLink>
-        ))}
-      </nav>
+    <nav className="nav" aria-label="Main">
+      {POS_NAV.filter((n) => !me || !n.perm || can(n.perm)).map((n) => (
+        <NavLink key={n.to} to={n.to}>
+          <Icon name={n.icon} />
+          {n.label}
+          {waiting > 0 && (n.to === '/tables' || n.to === '/qr-orders') ? (
+            <span className="badge" aria-label={`${waiting} QR ${waiting === 1 ? 'order' : 'orders'} waiting`}>
+              {waiting}
+            </span>
+          ) : null}
+        </NavLink>
+      ))}
+    </nav>
   );
 }
 
@@ -105,7 +148,9 @@ function PlainShell({ title }: { title: string }) {
         <span className="muted">{title}</span>
       </header>
       <main className="page" id="main">
-        <Outlet />
+        <Suspense fallback={<Loading />}>
+          <Outlet />
+        </Suspense>
       </main>
     </>
   );
@@ -168,16 +213,23 @@ const POS_PAGES: [string, string, string][] = [
   ['/settings/printer', 'Printer', 'Virtual or network 80 mm ESC/POS printer.'],
 ];
 
-const BUILT = ['/staff', '/menu', '/tables'];
+const BUILT = ['/staff', '/menu', '/tables', '/qr-orders'];
 
 export function AppRoutes() {
   return (
     <Routes>
+      <Route
+        path="/order/:tableCode"
+        element={
+          <Suspense fallback={<Loading />}>
+            <CustomerOrder />
+          </Suspense>
+        }
+      />
       <Route element={<PlainShell title="" />}>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<OwnerLogin />} />
         <Route path="/invite/:token" element={<Invite />} />
-        <Route path="/order/:tableCode" element={<Placeholder title="Order" text="Browse the menu and place your order." />} />
         <Route path="*" element={<NotFound />} />
       </Route>
       <Route element={<PlainShell title="Control center" />}>
@@ -191,6 +243,7 @@ export function AppRoutes() {
         <Route path="/menu" element={<MenuPage />} />
         <Route path="/tables" element={<TablesPage />} />
         <Route path="/tables/:id" element={<OrderPage />} />
+        <Route path="/qr-orders" element={<QrOrdersPage />} />
         <Route path="/bills/:id" element={<BillPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (
           <Route key={path} path={path} element={<Placeholder title={title} text={text} />} />

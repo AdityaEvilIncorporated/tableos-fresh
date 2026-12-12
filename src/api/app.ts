@@ -7,6 +7,7 @@ import { authRoutes } from './routes/auth.ts';
 import { billRoutes } from './routes/bills.ts';
 import { menuRoutes } from './routes/menu.ts';
 import { orderRoutes } from './routes/orders.ts';
+import { qrRoutes } from './routes/qr.ts';
 import { onboardingRoutes } from './routes/onboarding.ts';
 import { posRoutes } from './routes/pos.ts';
 import { publicRoutes } from './routes/public.ts';
@@ -63,6 +64,7 @@ export function createApp(opts: AppOptions = {}) {
   app.route('/api', tableRoutes());
   app.route('/api', orderRoutes());
   app.route('/api', billRoutes());
+  app.route('/api', qrRoutes());
   app.route('/api/public', publicRoutes());
 
   if (testClock) {

@@ -139,11 +139,9 @@ export async function readOrder(db: Db, outletId: string, tableId: string) {
 
 // ---------- adding and changing lines ----------
 
-export async function addItem(db: Db, s: OrderScope, tableId: string, body: Record<string, unknown>) {
-  const t = await lockTable(db, s.outletId, tableId);
-  let order = await liveOrder(db, t.id);
-  assertChangeable(t, order);
-
+/** Check one requested line against the live menu: stock, variant, add-ons, quantity and note. */
+export async function resolveLine(db: Db, outletId: string, body: Record<string, unknown>) {
+  const s = { outletId };
   const qty = body.qty === undefined ? 1 : body.qty;
   if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > 99) throw invalid({ qty: 'Quantity must be a whole number from 1 to 99.' });
   const note = typeof body.note === 'string' ? body.note.trim() : '';
@@ -182,6 +180,17 @@ export async function addItem(db: Db, s: OrderScope, tableId: string, body: Reco
   const addons: Addon[] = addonRows.map((a) => ({ id: a.id, name: a.name, pricePaise: Number(a.price_paise) }));
   const addonsPaise = addons.reduce((n, a) => n + a.pricePaise, 0);
   const unit = variant ? Number(variant.price_paise) : Number(item.price_paise);
+
+  return { item, variant, addons, addonsPaise, unit, qty: qty as number, note };
+}
+
+
+export async function addItem(db: Db, s: OrderScope, tableId: string, body: Record<string, unknown>) {
+  const t = await lockTable(db, s.outletId, tableId);
+  let order = await liveOrder(db, t.id);
+  assertChangeable(t, order);
+
+  const { item, variant, addons, addonsPaise, unit, qty, note } = await resolveLine(db, s.outletId, body);
 
   if (!order) {
     if (s.restaurantStatus === 'suspended') throw conflict(SUSPENDED_NEW_ORDER, 'restaurant_suspended');

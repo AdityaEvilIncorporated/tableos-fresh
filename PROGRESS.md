@@ -14,6 +14,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | orders-kot | feat/orders-kot | merged | unit 79, acceptance 63, e2e 15 | Order screen (menu, variants/add-ons dialog, notes, qty), KOTs numbered per IST business date, cancel tickets with reason, move/merge, billed-table lock, suspended-restaurant block on new orders, offline banner. |
 | qr-ordering | feat/qr-ordering | not started | | |
 | billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
+| qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
 | print-jobs | feat/print-jobs | not started | | |
 | shifts-reports | feat/shifts-reports | not started | | |
 | hub | feat/hub | not started | | |
@@ -27,7 +28,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-qr-ordering.
+print-jobs, then shifts-reports.
 
 ## Decisions
 Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
@@ -47,6 +48,11 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - The reference refund test billed with a cashier on a table the cashier created; tables are owner-only in the spec, so the rewritten test has the owner add the table. Assertions are unchanged.
 - The acceptance fixture's `uniq()` used mostly the timestamp, so ten labels made at once could collide; it now uses random characters. Two tills adding the same label at once get the normal 409.
 - A voided bill prints `*** VOID ***` under `TAX INVOICE` and keeps its number.
+- QR ordering counts as available when any till of the outlet sent a heartbeat in the last 120 seconds. Tills send one every 30 seconds; hub-connected outlets will use the hub's heartbeat instead.
+- The public menu leaves out GST rates; customers see names, prices and stock only.
+- Web pages are lazy-loaded per route, so the QR page loads about 90 KB gzipped (limit 150 KB).
+- Only the owner can download table QR codes, matching who can manage tables.
+- The customer page remembers its own orders in local storage so their status survives a reload; nothing personal is stored.
 
 ## Blocked
 Nothing yet.
