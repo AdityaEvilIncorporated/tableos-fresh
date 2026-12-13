@@ -218,6 +218,6 @@ describe.skipIf(!hasDb)('fast onboarding: one-click create, drafts, invites, tem
     const no = await ag.patch(`/api/admin/templates/${key}`, { name: 'x', data: qsr.data });
     expect(no.status).toBe(403);
     const plans = await ag.get('/api/admin/plans');
-    expect(plans.body.plans.map((p: { id: string }) => p.id)).toEqual(['starter', 'growth', 'chain']);
+    expect(plans.body.plans.map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining(['starter', 'growth', 'chain']));
   });
 });

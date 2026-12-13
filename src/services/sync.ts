@@ -1,3 +1,4 @@
+import { planState } from './plans.ts';
 import type pg from 'pg';
 import { AppError, conflict } from '../core/errors.ts';
 import {
@@ -53,14 +54,16 @@ export async function registerHub(db: Db, p: { restaurantId: string; outletId: s
 }
 
 /** The hub's SQLite schema predates optional GSTIN/FSSAI (a restaurant not registered for GST has none): send empty text. */
-function hubRestaurant(r: Record<string, unknown>) {
-  return { ...r, gstin: r.gstin ?? '', fssai: r.fssai ?? '' };
+async function hubRestaurant(db: Db, r: Record<string, unknown>, now: Date) {
+  // The plan state is worked out now, so a plan that just ran out reaches the hub at this sync.
+  const plan = await planState(db, r.id as string, now);
+  return { ...r, gstin: r.gstin ?? '', fssai: r.fssai ?? '', plan_state: plan ?? 'active' };
 }
 
 /** Everything the outlet's hub holds: catalog, history, open work and counters. */
-export async function buildSnapshot(db: Db, outletId: string, terminalId: string): Promise<Snapshot> {
+export async function buildSnapshot(db: Db, outletId: string, terminalId: string, now = new Date()): Promise<Snapshot> {
   const outlet = (await db.query(`SELECT * FROM outlets WHERE id = $1`, [outletId])).rows[0];
-  const restaurant = hubRestaurant((await db.query(`SELECT * FROM restaurants WHERE id = $1`, [outlet.restaurant_id])).rows[0]);
+  const restaurant = await hubRestaurant(db, (await db.query(`SELECT * FROM restaurants WHERE id = $1`, [outlet.restaurant_id])).rows[0], now);
   const terminal = (await db.query(`SELECT id, restaurant_id, outlet_id, kind, name, token_hash, created_at FROM terminals WHERE id = $1`, [terminalId])).rows[0];
   const rows: Snapshot['rows'] = {};
   for (const t of CATALOG_TABLES) rows[t] = await catalogRows(db, t, outletId, outlet.restaurant_id);
@@ -119,9 +122,9 @@ export async function catalogRows(db: Db, table: string, outletId: string, resta
   });
 }
 
-export async function pullChanges(db: Db, outletId: string, since: string | undefined) {
+export async function pullChanges(db: Db, outletId: string, since: string | undefined, now = new Date()) {
   const outlet = (await db.query(`SELECT * FROM outlets WHERE id = $1`, [outletId])).rows[0];
-  const restaurant = hubRestaurant((await db.query(`SELECT * FROM restaurants WHERE id = $1`, [outlet.restaurant_id])).rows[0]);
+  const restaurant = await hubRestaurant(db, (await db.query(`SELECT * FROM restaurants WHERE id = $1`, [outlet.restaurant_id])).rows[0], now);
   const version = await catalogVersion(db, outletId, outlet.restaurant_id);
   const catalog: Record<string, unknown[]> | null = version === since ? null : {};
   if (catalog) for (const t of CATALOG_TABLES) catalog[t] = await catalogRows(db, t, outletId, outlet.restaurant_id);

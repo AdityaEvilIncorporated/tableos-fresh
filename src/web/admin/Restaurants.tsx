@@ -4,6 +4,7 @@ import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-ro
 import { formatPaise } from '../../shared/money.ts';
 import { ApiError, get, post, type Me, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
+import { PlanCard, PlansPage } from './Plans.tsx';
 import { InviteShare, OnboardingCard, QuickCreateForm, TemplatesPage, type InviteShareBody } from './Onboarding.tsx';
 
 interface ChecklistRow {
@@ -102,6 +103,10 @@ export function AdminNav() {
         <NavLink className="btn small" to="/restaurants" end>
           <Icon name="storefront" />
           Restaurants
+        </NavLink>
+        <NavLink className="btn small" to="/admin/plans">
+          <Icon name="workspace_premium" />
+          Plans
         </NavLink>
         <NavLink className="btn small" to="/admin/backups">
           <Icon name="backup" />
@@ -592,6 +597,7 @@ export function RestaurantPage() {
         </dl>
       </section>
       <OnboardingCard id={r.id} canAct={canOnboard(me)} onChanged={load} />
+      <PlanCard id={r.id} role={me?.role} />
       <section className="card pad stack" aria-label="Setup checklist">
         <div className="row">
           <h2 className="section-title">Setup checklist</h2>
@@ -888,6 +894,12 @@ function Notes({ id, notes, onAdded }: { id: string; notes: Overview['notes']; o
 export function TemplatesRoute() {
   const me = useAdmin();
   return <TemplatesPage canEdit={isSuper(me)} nav={<AdminNav />} />;
+}
+
+/** /admin/plans inside the control center layout. */
+export function PlansRoute() {
+  const me = useAdmin();
+  return <PlansPage canEdit={isSuper(me)} nav={<AdminNav />} />;
 }
 
 /** Super admin: add an outlet to the restaurant (name and a code of 1 to 4 capitals or digits). */
