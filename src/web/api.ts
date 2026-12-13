@@ -69,6 +69,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 export const get = <T = any>(p: string) => api<T>('GET', p);
 export const post = <T = any>(p: string, b: unknown = {}) => api<T>('POST', p, b);
 export const patch = <T = any>(p: string, b: unknown = {}) => api<T>('PATCH', p, b);
+export const put = <T = any>(p: string, b: unknown = {}) => api<T>('PUT', p, b);
 export const del = <T = any>(p: string) => api<T>('DELETE', p);
 export const postCsv = <T = any>(p: string, text: string) => api<T>('POST', p, text, 'text/csv');
 
@@ -79,6 +80,8 @@ export interface Me {
   staff?: { id: string; name: string; role: 'owner' | 'manager' | 'cashier' | 'waiter' } | null;
   restaurant: { id: string; name: string; status: string } | null;
   outlet: { id: string; code: string; name: string; windowsApp?: boolean } | null;
+  /** Outlets of this restaurant (more than one turns on the chain menu and the owner dashboard). */
+  outletCount?: number;
   permissions: string[];
   /** 'hub' when served by the outlet's Windows app. */
   app?: 'cloud' | 'hub';

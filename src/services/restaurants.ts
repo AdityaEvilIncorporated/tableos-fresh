@@ -23,6 +23,8 @@ export interface NewRestaurant {
   fssai: string;
   ownerEmail: string;
   outletCode: string;
+  /** The owner already runs another restaurant on TableOS: they accept the invite with their current password. */
+  existingOwner?: boolean;
 }
 
 /** Outlet code suggestion: first letters of the name's words, else its first letters. */
@@ -41,6 +43,7 @@ export function checkRestaurant(body: Record<string, unknown>): NewRestaurant {
     fssai: s('fssai'),
     ownerEmail: s('ownerEmail').toLowerCase(),
     outletCode: s('outletCode').toUpperCase(),
+    existingOwner: body.existingOwner === true,
   };
   const fields: Record<string, string> = {};
   if (!out.name || out.name.length > 80) fields.name = 'Enter the restaurant name (up to 80 characters).';
@@ -141,6 +144,18 @@ export async function createRestaurant(db: Db, input: NewRestaurant, baseUrl: st
   const token = randomBytes(24).toString('base64url');
   const expires = new Date(now.getTime() + INVITE_DAYS * 86400_000);
   const before = await db.query(`SELECT restaurant_id FROM provisioning_requests WHERE request_id = $1`, [requestId]);
+  // An owner may run several restaurants, but only when the admin says so: they accept the invite
+  // with their current password. Any other existing account (an admin) is refused.
+  const existing = await db.query(`SELECT role FROM "user" WHERE lower(email) = lower($1)`, [input.ownerEmail]);
+  const existingOwner = Boolean(existing.rowCount && input.existingOwner && existing.rows[0].role === 'owner');
+  if (!before.rowCount && existing.rowCount && !existingOwner) {
+    throw conflict(
+      existing.rows[0].role === 'owner'
+        ? 'This owner already has a TableOS account. Tick "Owner already uses TableOS" to add this restaurant to their account.'
+        : 'An account with this email already exists. Use another email for the owner.',
+      'email_taken',
+    );
+  }
   const payload = {
     name: input.name,
     address: input.address,
@@ -149,6 +164,7 @@ export async function createRestaurant(db: Db, input: NewRestaurant, baseUrl: st
     outletCode: input.outletCode,
     outletName: input.name,
     ownerEmail: input.ownerEmail,
+    existingOwner,
     inviteTokenHash: sha256(token),
     inviteExpiresAt: expires.toISOString(),
   };
@@ -183,8 +199,9 @@ export async function setStatus(db: Db, id: string, status: 'active' | 'suspende
 /** Whether the owner account's restaurant is suspended, archived or deleted (for sign-in and till setup). */
 export async function ownerRestaurantSuspended(db: Db, userId: string): Promise<boolean> {
   const r = await db.query(
-    `SELECT 1 FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id WHERE m.user_id = $1 AND r.status IN ('suspended', 'archived', 'deleted')`,
+    // An owner of several restaurants is stopped only when none of them is open (active or draft).
+    `SELECT bool_and(r.status NOT IN ('active', 'draft')) AS all_suspended FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id WHERE m.user_id = $1`,
     [userId],
   );
-  return Boolean(r.rowCount);
+  return r.rows[0]?.all_suspended === true;
 }

@@ -68,6 +68,8 @@ jobs:
           npx playwright test tests/e2e/full-flow.spec.ts --trace off || { cat server.log; kill $SERVER; exit 1; }
           npm run test:hub || { cat server.log; kill $SERVER; exit 1; }
           kill $SERVER || true
+          # Multi-outlet: the Windows app at a chain's second outlet (chain menu with outlet prices, offline bill, stock sync).
+          npx vitest run src/hub/multi-outlet-hub.test.ts
 
       - name: Bake in the server address
         shell: bash

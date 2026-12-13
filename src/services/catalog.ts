@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { conflict, invalid, notFound } from '../core/errors.ts';
+import { EFFECTIVE_CATEGORIES, effectiveItemsSql, itemView } from './menu.ts';
 import { GST_RATES, type ImportPlan, type PlannedItem, type PlannedPrice } from './menu-import.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
@@ -17,19 +18,21 @@ export interface CategoryView {
   id: string;
   name: string;
   displayOrder: number;
+  /** True for a chain-wide category (every outlet shows it). */
+  chain: boolean;
 }
 
+const VISIBLE = `(outlet_id = $2 OR outlet_id IS NULL)`;
+const truthy = (v: unknown) => v === true || v === 1 || v === '1';
+
 export async function listCategories(db: Db, outletId: string): Promise<CategoryView[]> {
-  const r = await db.query(
-    `SELECT id, name, position FROM menu_categories WHERE outlet_id = $1 AND deleted_at IS NULL ORDER BY position, lower(name)`,
-    [outletId],
-  );
-  return r.rows.map((c) => ({ id: c.id, name: c.name, displayOrder: c.position }));
+  const r = await db.query(`${EFFECTIVE_CATEGORIES} ORDER BY position, lower(name)`, [outletId]);
+  return r.rows.map((c) => ({ id: c.id, name: c.name, displayOrder: c.position, chain: truthy(c.is_chain) }));
 }
 
 function categoryInput(body: Record<string, unknown>, partial: boolean) {
   const fields: Record<string, string> = {};
-  const out: { name?: string; displayOrder?: number } = {};
+  const out: { name?: string; displayOrder?: number; chain?: boolean } = {};
   if (!partial || body.name !== undefined) {
     const name = str(body.name);
     if (!name || name.length > 40) fields.name = 'Enter a category name of up to 40 characters.';
@@ -40,48 +43,64 @@ function categoryInput(body: Record<string, unknown>, partial: boolean) {
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 9999) fields.displayOrder = 'Display order must be a whole number from 0 to 9999.';
     else out.displayOrder = n;
   }
+  if (!partial && body.scope !== undefined) {
+    if (body.scope !== 'chain' && body.scope !== 'outlet') fields.scope = 'Choose this outlet only or all outlets.';
+    else out.chain = body.scope === 'chain';
+  }
   if (Object.keys(fields).length) throw invalid(fields);
   return out;
 }
 
-async function assertCategoryNameFree(db: Db, outletId: string, name: string, exceptId?: string) {
+/**
+ * A chain category's name may not match any category an outlet shows, and an outlet category's
+ * name may not match the chain's, so no outlet ever sees two categories with the same name.
+ */
+async function assertCategoryNameFree(db: Db, s: Scope, name: string, chain: boolean, exceptId?: string) {
   const r = await db.query(
-    `SELECT name FROM menu_categories WHERE outlet_id = $1 AND deleted_at IS NULL AND lower(name) = lower($2) AND id <> coalesce($3::uuid, '00000000-0000-0000-0000-000000000000')`,
-    [outletId, name, exceptId ?? null],
+    `SELECT name FROM menu_categories WHERE deleted_at IS NULL AND lower(name) = lower($2)
+        AND id <> coalesce($3::uuid, '00000000-0000-0000-0000-000000000000')
+        AND (${chain ? 'restaurant_id = $1' : '(outlet_id = $4 OR (outlet_id IS NULL AND restaurant_id = $1))'})`,
+    chain ? [s.restaurantId, name, exceptId ?? null] : [s.restaurantId, name, exceptId ?? null, s.outletId],
   );
-  if (r.rowCount) throw conflict(`A category named ${r.rows[0].name} already exists.`, 'category_exists');
+  if (r.rowCount) throw conflict(`A category named ${r.rows[0].name} already exists${chain ? ' in this restaurant' : ''}.`, 'category_exists');
 }
 
 export async function createCategory(db: Db, s: Scope, body: Record<string, unknown>): Promise<CategoryView> {
   const input = categoryInput(body, false);
-  await assertCategoryNameFree(db, s.outletId, input.name!);
+  const chain = input.chain ?? false;
+  await assertCategoryNameFree(db, s, input.name!, chain);
   const pos =
     input.displayOrder ??
-    (await db.query(`SELECT coalesce(max(position), 0) + 1 AS p FROM menu_categories WHERE outlet_id = $1 AND deleted_at IS NULL`, [s.outletId])).rows[0].p;
+    (await db.query(`SELECT coalesce(max(position), 0) + 1 AS p FROM menu_categories WHERE ${VISIBLE.replace('$2', '$1')} AND deleted_at IS NULL`, [s.outletId])).rows[0].p;
   const r = await db.query(
     `INSERT INTO menu_categories(restaurant_id, outlet_id, name, position) VALUES ($1, $2, $3, $4) RETURNING id, name, position`,
-    [s.restaurantId, s.outletId, input.name, pos],
+    [s.restaurantId, chain ? null : s.outletId, input.name, pos],
   );
-  return { id: r.rows[0].id, name: r.rows[0].name, displayOrder: r.rows[0].position };
+  return { id: r.rows[0].id, name: r.rows[0].name, displayOrder: r.rows[0].position, chain };
 }
 
-export async function updateCategory(db: Db, outletId: string, id: string, body: Record<string, unknown>): Promise<CategoryView> {
+async function visibleCategory(db: Db, outletId: string, id: string) {
+  const c = await db.query(`SELECT id, name, outlet_id FROM menu_categories WHERE id = $1 AND ${VISIBLE} AND deleted_at IS NULL`, [id, outletId]);
+  if (!c.rowCount) throw notFound('This category no longer exists. Reload the menu and try again.');
+  return { id: c.rows[0].id as string, name: c.rows[0].name as string, chain: c.rows[0].outlet_id == null };
+}
+
+export async function updateCategory(db: Db, s: Scope, id: string, body: Record<string, unknown>): Promise<CategoryView> {
   const input = categoryInput(body, true);
-  if (input.name) await assertCategoryNameFree(db, outletId, input.name, id);
+  const cur = await visibleCategory(db, s.outletId, id);
+  if (input.name) await assertCategoryNameFree(db, s, input.name, cur.chain, id);
   const r = await db.query(
     `UPDATE menu_categories SET name = coalesce($3, name), position = coalesce($4, position), updated_at = now()
-      WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL RETURNING id, name, position`,
-    [id, outletId, input.name ?? null, input.displayOrder ?? null],
+      WHERE id = $1 AND ${VISIBLE} AND deleted_at IS NULL RETURNING id, name, position`,
+    [id, s.outletId, input.name ?? null, input.displayOrder ?? null],
   );
-  if (!r.rowCount) throw notFound('This category no longer exists. Reload the menu and try again.');
-  return { id: r.rows[0].id, name: r.rows[0].name, displayOrder: r.rows[0].position };
+  return { id: r.rows[0].id, name: r.rows[0].name, displayOrder: r.rows[0].position, chain: cur.chain };
 }
 
 export async function deleteCategory(db: Db, outletId: string, id: string) {
-  const c = await db.query(`SELECT name FROM menu_categories WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`, [id, outletId]);
-  if (!c.rowCount) throw notFound('This category no longer exists. Reload the menu and try again.');
+  const c = await visibleCategory(db, outletId, id);
   const n = await db.query(`SELECT 1 FROM menu_items WHERE category_id = $1 AND deleted_at IS NULL LIMIT 1`, [id]);
-  if (n.rowCount) throw conflict(`${c.rows[0].name} still has items. Move or delete them first.`, 'category_not_empty');
+  if (n.rowCount) throw conflict(`${c.name} still has items${c.chain ? ' at one or more outlets' : ''}. Move or delete them first.`, 'category_not_empty');
   await db.query(`UPDATE menu_categories SET deleted_at = now(), updated_at = now() WHERE id = $1`, [id]);
 }
 
@@ -153,9 +172,9 @@ function itemInput(body: Record<string, unknown>, partial: boolean): ItemInput {
 }
 
 async function assertCategory(db: Db, outletId: string, categoryId: string) {
-  const r = await db.query(`SELECT name FROM menu_categories WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`, [categoryId, outletId]);
+  const r = await db.query(`SELECT name, outlet_id FROM menu_categories WHERE id = $1 AND ${VISIBLE} AND deleted_at IS NULL`, [categoryId, outletId]);
   if (!r.rowCount) throw invalid({ categoryId: 'Choose a category.' });
-  return r.rows[0].name as string;
+  return { name: r.rows[0].name as string, outletId: (r.rows[0].outlet_id ?? null) as string | null };
 }
 
 async function assertItemNameFree(db: Db, categoryId: string, name: string, exceptId?: string) {
@@ -169,7 +188,7 @@ async function assertItemNameFree(db: Db, categoryId: string, name: string, exce
 }
 
 /** Make an item's variants or add-ons match the list: keep ids by name, soft-delete the rest. */
-async function syncPrices(db: Db, table: 'item_variants' | 'item_addons', s: Scope, itemId: string, list: PlannedPrice[]) {
+async function syncPrices(db: Db, table: 'item_variants' | 'item_addons', restaurantId: string, itemOutletId: string | null, itemId: string, list: PlannedPrice[]) {
   const cur = await db.query(`SELECT id, name FROM ${table} WHERE item_id = $1 AND deleted_at IS NULL`, [itemId]);
   const byName = new Map(cur.rows.map((r) => [String(r.name).toLowerCase(), r.id as string]));
   const keep = new Set<string>();
@@ -181,7 +200,7 @@ async function syncPrices(db: Db, table: 'item_variants' | 'item_addons', s: Sco
     } else {
       await db.query(
         `INSERT INTO ${table}(restaurant_id, outlet_id, item_id, name, price_paise, position) VALUES ($1, $2, $3, $4, $5, $6)`,
-        [s.restaurantId, s.outletId, itemId, p.name, p.pricePaise, i],
+        [restaurantId, itemOutletId, itemId, p.name, p.pricePaise, i],
       );
     }
   }
@@ -189,95 +208,152 @@ async function syncPrices(db: Db, table: 'item_variants' | 'item_addons', s: Sco
   if (gone.length) await db.query(`UPDATE ${table} SET deleted_at = now(), updated_at = now() WHERE id = ANY($1::uuid[])`, [gone]);
 }
 
+/** An item the outlet can see (its own or the chain's), with where it belongs. */
+async function visibleItem(db: Db, outletId: string, id: string) {
+  const cur = await db.query(`SELECT name, category_id, outlet_id FROM menu_items WHERE id = $1 AND ${VISIBLE} AND deleted_at IS NULL`, [id, outletId]);
+  if (!cur.rowCount) throw notFound('This item no longer exists. Reload the menu and try again.');
+  return { name: cur.rows[0].name as string, categoryId: cur.rows[0].category_id as string, outletId: (cur.rows[0].outlet_id ?? null) as string | null };
+}
+
+/** A new item belongs where its category does: a chain category makes a chain item. */
 export async function createItem(db: Db, s: Scope, body: Record<string, unknown>) {
   const input = itemInput(body, false);
-  await assertCategory(db, s.outletId, input.categoryId!);
+  const cat = await assertCategory(db, s.outletId, input.categoryId!);
   await assertItemNameFree(db, input.categoryId!, input.name!);
   const r = await db.query(
     `INSERT INTO menu_items(restaurant_id, outlet_id, category_id, name, description, price_paise, gst_rate, position)
      VALUES ($1, $2, $3, $4, $5, $6, $7,
        (SELECT coalesce(max(position), 0) + 1 FROM menu_items WHERE category_id = $3 AND deleted_at IS NULL))
      RETURNING id`,
-    [s.restaurantId, s.outletId, input.categoryId, input.name, input.description ?? '', input.pricePaise, input.gstRate],
+    [s.restaurantId, cat.outletId, input.categoryId, input.name, input.description ?? '', input.pricePaise, input.gstRate],
   );
   const id = r.rows[0].id as string;
-  await syncPrices(db, 'item_variants', s, id, input.variants ?? []);
-  await syncPrices(db, 'item_addons', s, id, input.addons ?? []);
+  await syncPrices(db, 'item_variants', s.restaurantId, cat.outletId, id, input.variants ?? []);
+  await syncPrices(db, 'item_addons', s.restaurantId, cat.outletId, id, input.addons ?? []);
   return getItem(db, s.outletId, id);
 }
 
+/** Changes a chain item for every outlet (an outlet's own price goes in an override instead). */
 export async function updateItem(db: Db, s: Scope, id: string, body: Record<string, unknown>) {
-  const cur = await db.query(`SELECT name, category_id FROM menu_items WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`, [id, s.outletId]);
-  if (!cur.rowCount) throw notFound('This item no longer exists. Reload the menu and try again.');
+  const cur = await visibleItem(db, s.outletId, id);
   const input = itemInput(body, true);
-  const categoryId = input.categoryId ?? cur.rows[0].category_id;
-  if (input.categoryId) await assertCategory(db, s.outletId, input.categoryId);
-  if (input.name || input.categoryId) await assertItemNameFree(db, categoryId, input.name ?? cur.rows[0].name, id);
+  const categoryId = input.categoryId ?? cur.categoryId;
+  if (input.categoryId) {
+    const cat = await assertCategory(db, s.outletId, input.categoryId);
+    if (cat.outletId !== cur.outletId) {
+      throw invalid({ categoryId: cur.outletId ? 'Choose one of this outlet\'s own categories.' : 'Choose a category shared by all outlets.' });
+    }
+  }
+  if (input.name || input.categoryId) await assertItemNameFree(db, categoryId, input.name ?? cur.name, id);
   await db.query(
     `UPDATE menu_items SET name = coalesce($3, name), category_id = $4, description = coalesce($5, description),
             price_paise = coalesce($6, price_paise), gst_rate = coalesce($7, gst_rate), updated_at = now()
-      WHERE id = $1 AND outlet_id = $2`,
+      WHERE id = $1 AND ${VISIBLE}`,
     [id, s.outletId, input.name ?? null, categoryId, input.description ?? null, input.pricePaise ?? null, input.gstRate ?? null],
   );
-  if (input.variants) await syncPrices(db, 'item_variants', s, id, input.variants);
-  if (input.addons) await syncPrices(db, 'item_addons', s, id, input.addons);
+  if (input.variants) await syncPrices(db, 'item_variants', s.restaurantId, cur.outletId, id, input.variants);
+  if (input.addons) await syncPrices(db, 'item_addons', s.restaurantId, cur.outletId, id, input.addons);
   return getItem(db, s.outletId, id);
 }
 
 export async function deleteItem(db: Db, outletId: string, id: string) {
   const r = await db.query(
-    `UPDATE menu_items SET deleted_at = now(), updated_at = now() WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL RETURNING name`,
+    `UPDATE menu_items SET deleted_at = now(), updated_at = now() WHERE id = $1 AND ${VISIBLE} AND deleted_at IS NULL RETURNING name`,
     [id, outletId],
   );
   if (!r.rowCount) throw notFound('This item no longer exists. Reload the menu and try again.');
   return r.rows[0].name as string;
 }
 
-export async function setStock(db: Db, outletId: string, id: string, body: Record<string, unknown>) {
+/** Stock is per outlet: a chain item's flag lives in the outlet's override. */
+export async function setStock(db: Db, s: Scope, id: string, body: Record<string, unknown>) {
   if (typeof body.outOfStock !== 'boolean') throw invalid({ outOfStock: 'Say whether the item is out of stock.' });
-  const r = await db.query(
-    `UPDATE menu_items SET out_of_stock = $3, updated_at = now() WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL RETURNING name`,
-    [id, outletId, body.outOfStock],
-  );
-  if (!r.rowCount) throw notFound('This item no longer exists. Reload the menu and try again.');
-  return getItem(db, outletId, id);
+  const cur = await visibleItem(db, s.outletId, id);
+  if (cur.outletId == null) {
+    await db.query(
+      `INSERT INTO menu_item_overrides(restaurant_id, outlet_id, item_id, out_of_stock) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (outlet_id, item_id) DO UPDATE SET out_of_stock = EXCLUDED.out_of_stock, updated_at = now()`,
+      [s.restaurantId, s.outletId, id, body.outOfStock],
+    );
+  } else {
+    await db.query(`UPDATE menu_items SET out_of_stock = $3, updated_at = now() WHERE id = $1 AND outlet_id = $2`, [id, s.outletId, body.outOfStock]);
+  }
+  return getItem(db, s.outletId, id);
 }
 
+/** The item as this outlet sells it (overrides applied), including chain items it has switched off. */
 export async function getItem(db: Db, outletId: string, id: string) {
-  const r = await db.query(
-    `SELECT id, category_id, name, description, price_paise, gst_rate, out_of_stock FROM menu_items WHERE id = $1 AND outlet_id = $2`,
-    [id, outletId],
-  );
+  const r = await db.query(effectiveItemsSql('AND i.id = $2', true), [outletId, id]);
   if (!r.rowCount) throw notFound('This item no longer exists. Reload the menu and try again.');
-  const i = r.rows[0];
   const v = await db.query(`SELECT id, name, price_paise FROM item_variants WHERE item_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [id]);
   const a = await db.query(`SELECT id, name, price_paise FROM item_addons WHERE item_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [id]);
-  return {
-    id: i.id as string,
-    categoryId: i.category_id as string,
-    name: i.name as string,
-    description: i.description as string,
-    pricePaise: Number(i.price_paise),
-    gstRate: i.gst_rate as number,
-    outOfStock: i.out_of_stock as boolean,
-    variants: v.rows.map((x) => ({ id: x.id as string, name: x.name as string, pricePaise: Number(x.price_paise) })),
-    addons: a.rows.map((x) => ({ id: x.id as string, name: x.name as string, pricePaise: Number(x.price_paise) })),
-  };
+  return itemView(r.rows[0], v.rows, a.rows);
+}
+
+// ---------- outlet overrides of chain items ----------
+
+/**
+ * This outlet's price, GST rate and availability for a chain item. A null price or rate keeps the
+ * chain's. Saving the chain's own values with the item available removes the override.
+ */
+export async function setOverride(db: Db, s: Scope, id: string, body: Record<string, unknown>) {
+  const cur = await visibleItem(db, s.outletId, id);
+  if (cur.outletId != null) throw conflict(`${cur.name} belongs to this outlet only. Change its price on the item itself.`, 'not_chain_item');
+  const fields: Record<string, string> = {};
+  const price = body.pricePaise ?? null;
+  const gst = body.gstRate ?? null;
+  if (price !== null && !isPaise(price)) fields.pricePaise = 'Enter a price like 250 or 250.50, or leave it empty to use the chain price.';
+  if (gst !== null && (typeof gst !== 'number' || !GST_RATES.includes(gst))) fields.gstRate = 'GST rate must be 0, 5, 12 or 18.';
+  if (body.available !== undefined && typeof body.available !== 'boolean') fields.available = 'Say whether this outlet sells the item.';
+  if (price !== null && !fields.pricePaise) {
+    const v = await db.query(`SELECT 1 FROM item_variants WHERE item_id = $1 AND deleted_at IS NULL LIMIT 1`, [id]);
+    if (v.rowCount) fields.pricePaise = `${cur.name} has variants, and variant prices are the same at every outlet. Leave the price empty.`;
+  }
+  if (Object.keys(fields).length) throw invalid(fields);
+  const available = body.available ?? true;
+  await db.query(
+    `INSERT INTO menu_item_overrides(restaurant_id, outlet_id, item_id, price_paise, gst_rate, available) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (outlet_id, item_id) DO UPDATE SET price_paise = EXCLUDED.price_paise, gst_rate = EXCLUDED.gst_rate,
+       available = EXCLUDED.available, updated_at = now()`,
+    [s.restaurantId, s.outletId, id, price, gst, available],
+  );
+  return getItem(db, s.outletId, id);
+}
+
+/** Sell the chain item at chain values again (stock flag kept). */
+export async function clearOverride(db: Db, s: Scope, id: string) {
+  const cur = await visibleItem(db, s.outletId, id);
+  if (cur.outletId != null) throw conflict(`${cur.name} belongs to this outlet only. It has no chain price to go back to.`, 'not_chain_item');
+  await db.query(
+    `UPDATE menu_item_overrides SET price_paise = NULL, gst_rate = NULL, available = true, updated_at = now() WHERE outlet_id = $1 AND item_id = $2`,
+    [s.outletId, id],
+  );
+  return getItem(db, s.outletId, id);
 }
 
 // ---------- CSV import ----------
 
-/** Apply a checked import plan. Existing items (same category and name, any case) keep their stock flag. */
-export async function applyImport(db: Db, s: Scope, plan: Extract<ImportPlan, { ok: true }>) {
-  const cats = new Map((await listCategories(db, s.outletId)).map((c) => [c.name.toLowerCase(), c.id]));
+/**
+ * Apply a checked import plan. Existing items (same category and name, any case) keep their stock flag.
+ * Items join a category the outlet already shows (chain or its own); new categories are the outlet's,
+ * or the chain's when `chain` is set.
+ */
+export async function applyImport(db: Db, s: Scope, plan: Extract<ImportPlan, { ok: true }>, chain = false) {
+  const cats = new Map((await listCategories(db, s.outletId)).map((c) => [c.name.toLowerCase(), { id: c.id, outletId: c.chain ? null : s.outletId }]));
   for (const name of plan.categories) {
-    if (!cats.has(name.toLowerCase())) cats.set(name.toLowerCase(), (await createCategory(db, s, { name })).id);
+    if (!cats.has(name.toLowerCase())) {
+      const c = await createCategory(db, s, { name, scope: chain ? 'chain' : 'outlet' });
+      cats.set(name.toLowerCase(), { id: c.id, outletId: chain ? null : s.outletId });
+    }
   }
-  for (const it of plan.items) await upsertItem(db, s, cats.get(it.category.toLowerCase())!, it);
+  for (const it of plan.items) {
+    const c = cats.get(it.category.toLowerCase())!;
+    await upsertItem(db, s, c.id, c.outletId, it);
+  }
   return `Menu imported: ${plan.categories.length} categories, ${plan.items.length} items.`;
 }
 
-async function upsertItem(db: Db, s: Scope, categoryId: string, it: PlannedItem) {
+async function upsertItem(db: Db, s: Scope, categoryId: string, catOutlet: string | null, it: PlannedItem) {
   const cur = await db.query(
     `SELECT id FROM menu_items WHERE category_id = $1 AND deleted_at IS NULL AND lower(name) = lower($2)`,
     [categoryId, it.name],
@@ -292,11 +368,10 @@ async function upsertItem(db: Db, s: Scope, categoryId: string, it: PlannedItem)
         `INSERT INTO menu_items(restaurant_id, outlet_id, category_id, name, price_paise, gst_rate, position)
          VALUES ($1, $2, $3, $4, $5, $6, (SELECT coalesce(max(position), 0) + 1 FROM menu_items WHERE category_id = $3 AND deleted_at IS NULL))
          RETURNING id`,
-        [s.restaurantId, s.outletId, categoryId, it.name, it.pricePaise, it.gstRate],
+        [s.restaurantId, catOutlet, categoryId, it.name, it.pricePaise, it.gstRate],
       )
     ).rows[0].id;
   }
-  await syncPrices(db, 'item_variants', s, id, it.variants);
-  await syncPrices(db, 'item_addons', s, id, it.addons);
+  await syncPrices(db, 'item_variants', s.restaurantId, catOutlet, id, it.variants);
+  await syncPrices(db, 'item_addons', s.restaurantId, catOutlet, id, it.addons);
 }
-

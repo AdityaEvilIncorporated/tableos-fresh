@@ -234,6 +234,7 @@ function suggestCode(name: string) {
 
 function AddRestaurant({ onCancel, onCreated }: { onCancel: () => void; onCreated: (i: Invite) => Promise<void> }) {
   const [f, setF] = useState({ name: '', address: '', gstin: '', fssai: '', ownerEmail: '', outletCode: '' });
+  const [existingOwner, setExistingOwner] = useState(false);
   const [codeTouched, setCodeTouched] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
@@ -248,7 +249,7 @@ function AddRestaurant({ onCancel, onCreated }: { onCancel: () => void; onCreate
     setBusy(true);
     setError('');
     try {
-      await onCreated(await post<Invite>('/api/admin/restaurants', f));
+      await onCreated(await post<Invite>('/api/admin/restaurants', { ...f, existingOwner }));
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
       else if (err instanceof ApiError && err.code === 'outlet_code_taken') setFields({ outletCode: err.message });
@@ -282,6 +283,9 @@ function AddRestaurant({ onCancel, onCreated }: { onCancel: () => void; onCreate
           hint="1 to 4 capital letters or digits. Table codes start with it, like DEMO-T1."
         />
       </div>
+      <label className="radio">
+        <input type="checkbox" checked={existingOwner} onChange={(e) => setExistingOwner(e.target.checked)} /> Owner already uses TableOS (add this restaurant to their account)
+      </label>
       <div className="actions">
         <button className="btn primary" type="submit" disabled={busy}>Create</button>
         <button className="btn" type="button" onClick={onCancel}>Cancel</button>
@@ -583,6 +587,7 @@ export function RestaurantPage() {
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState('');
   const [invite, setInvite] = useState<Invite | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -702,7 +707,27 @@ export function RestaurantPage() {
       </section>
       <ViewAsOwner id={r.id} onStarted={() => nav(`/restaurants/${r.id}/view`)} />
       <section className="card pad stack" aria-label="Outlets">
-        <h2 className="section-title">Outlets</h2>
+        <div className="row toolbar">
+          <h2 className="section-title">Outlets</h2>
+          {isSuper(me) && !adding ? (
+            <button className="btn" onClick={() => setAdding(true)}>
+              <Icon name="add_business" />
+              Add outlet
+            </button>
+          ) : null}
+        </div>
+        {adding ? (
+          <AddOutletForm
+            restaurantId={r.id}
+            onCancel={() => setAdding(false)}
+            onDone={async (msg) => {
+              setAdding(false);
+              setNote(msg);
+              setError('');
+              await load();
+            }}
+          />
+        ) : null}
         <div className="scroll-x" tabIndex={0} aria-label="Outlets table">
           <table className="tbl">
             <thead>
@@ -930,5 +955,60 @@ function Notes({ id, notes, onAdded }: { id: string; notes: Overview['notes']; o
         <p className="muted">No notes yet.</p>
       )}
     </section>
+  );
+}
+
+/** Super admin: add an outlet to the restaurant (name and a code of 1 to 4 capitals or digits). */
+function AddOutletForm({ restaurantId, onDone, onCancel }: { restaurantId: string; onDone: (msg: string) => Promise<void>; onCancel: () => void }) {
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function suggest(n: string) {
+    if (code || !n.trim()) return;
+    try {
+      const suggested = (await get<{ code: string }>(`/api/admin/outlet-code?name=${encodeURIComponent(n)}`)).code;
+      // Keep whatever the admin typed meanwhile.
+      setCode((c) => c || suggested);
+    } catch {
+      /* the admin types a code */
+    }
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setFields({});
+    setError('');
+    try {
+      const r = await post<{ message: string }>(`/api/admin/restaurants/${restaurantId}/outlets`, { name, code });
+      await onDone(r.message);
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
+      else setError(message(err, 'Could not add the outlet.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="card pad stack" onSubmit={submit} aria-label="Add outlet" noValidate>
+      <b>Add outlet</b>
+      <p className="muted small" style={{ margin: 0 }}>
+        The owner can open a till there with their usual PIN. The outlet sells the chain menu; tables and staff are added at the outlet.
+      </p>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      <div className="g2">
+        <Field label="Outlet name" value={name} onChange={(e) => setName(e.target.value)} onBlur={(e) => void suggest(e.target.value)} error={fields.name} autoFocus />
+        <Field label="Outlet code" value={code} maxLength={4} onChange={(e) => setCode(e.target.value.toUpperCase())} error={fields.code} hint="1 to 4 capital letters or digits, printed on bills." />
+      </div>
+      <div className="actions">
+        <button className="btn primary" type="submit" disabled={busy}>
+          Add outlet
+        </button>
+        <button className="btn" type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }

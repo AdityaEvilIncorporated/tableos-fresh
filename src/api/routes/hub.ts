@@ -12,7 +12,7 @@ import type { SyncChange } from '../../db/sync-tables.ts';
 import type { AppEnv } from '../app.ts';
 import { newToken, tokenHash } from '../middleware/pos.ts';
 import { WRONG_LOGIN, assertSignInAllowed, noteSignInFailure } from './auth.ts';
-import { ownerHome } from './pos.ts';
+import { ownerHome, ownerOutlets } from './pos.ts';
 
 const MAX_BATCH = 500;
 
@@ -44,7 +44,17 @@ async function ownerFromLogin(body: Record<string, unknown>) {
   }
   if (res?.token) await getOwnerPool().query(`DELETE FROM session WHERE token = $1`, [res.token]);
   if (!res?.user || res.user.role !== 'owner') throw new AppError(403, 'not_owner', 'Sign in with the restaurant owner account to connect this PC.');
-  const home = await ownerHome(res.user.id);
+  const code = typeof body.outletCode === 'string' ? body.outletCode.trim().toUpperCase() : '';
+  const outlets = await ownerOutlets(res.user.id);
+  if (!outlets.length) throw new AppError(403, 'no_restaurant', 'Your account is not linked to a restaurant yet. Ask TableOS support.');
+  let outletId: string | undefined;
+  if (code) {
+    outletId = outlets.find((o) => o.code === code)?.id;
+    if (!outletId) throw new AppError(422, 'unknown_outlet', `Outlet ${code} is not one of yours. Your outlets: ${outlets.map((o) => o.code).join(', ')}.`);
+  } else if (outlets.length > 1) {
+    throw new AppError(409, 'choose_outlet', `This account runs several outlets (${outlets.map((o) => `${o.code} ${o.name}`).join(', ')}). Enter the outlet code for this PC.`);
+  }
+  const home = await ownerHome(res.user.id, outletId);
   if (!home) throw new AppError(403, 'no_restaurant', 'Your account is not linked to a restaurant yet. Ask TableOS support.');
   if (home.status !== 'active' && home.status !== 'draft') throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
   return home;

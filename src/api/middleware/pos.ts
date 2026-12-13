@@ -23,6 +23,8 @@ export interface PosContext {
   outletName: string;
   /** Set when the outlet runs the Windows app; the browser POS is then view-only for operations. */
   hubTerminalId: string | null;
+  /** How many outlets the restaurant has. */
+  outletCount: number;
   staff: { id: string; name: string; role: StaffRole } | null;
 }
 
@@ -40,7 +42,8 @@ export const clearPosCookie = (c: Context, name: string) => deleteCookie(c, name
 export async function resolvePos(c: Context<AppEnv>): Promise<PosContext | null> {
   const hub = hubContext();
   const db = getOwnerPool();
-  const head = `SELECT t.id, t.restaurant_id, t.outlet_id, o.code, o.name AS outlet_name, o.hub_terminal_id, r.name AS restaurant_name, r.status
+  const head = `SELECT t.id, t.restaurant_id, t.outlet_id, o.code, o.name AS outlet_name, o.hub_terminal_id, r.name AS restaurant_name, r.status,
+            (SELECT count(*) FROM outlets x WHERE x.restaurant_id = t.restaurant_id) AS outlet_count
        FROM terminals t JOIN outlets o ON o.id = t.outlet_id JOIN restaurants r ON r.id = t.restaurant_id`;
   let term;
   if (hub && c.req.header('x-tableos-local-key') === hub.localKey) {
@@ -73,6 +76,7 @@ export async function resolvePos(c: Context<AppEnv>): Promise<PosContext | null>
     outletCode: row.code,
     outletName: row.outlet_name,
     hubTerminalId: row.hub_terminal_id ?? null,
+    outletCount: Number(row.outlet_count ?? 1),
     staff,
   };
 }

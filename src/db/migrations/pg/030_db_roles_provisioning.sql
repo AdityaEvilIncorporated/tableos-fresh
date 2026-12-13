@@ -94,7 +94,7 @@ SELECT tableos_ensure_role_access();
 /*
  * Create a restaurant with everything it needs to start, in the caller's transaction.
  * Idempotent on p_request_id: a retry returns the first restaurant's id and creates nothing.
- * Payload (camelCase): name, address, gstin, fssai, outletCode, outletName?, ownerEmail?, inviteTokenHash?,
+ * Payload (camelCase): name, address, gstin, fssai, outletCode, outletName?, ownerEmail?, existingOwner?, inviteTokenHash?,
  * inviteExpiresAt?, tables?: [{label, seats?}], categories?: [{name, items: [{name, pricePaise, gstRate, description?}]}].
  * Raises SQLSTATE 23505 with a hint naming the clash (outlet_code_taken, gstin_taken, email_taken).
  */
@@ -125,7 +125,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM restaurants WHERE gstin = upper(p->>'gstin')) THEN
     RAISE EXCEPTION 'A restaurant with this GSTIN already exists.' USING ERRCODE = '23505', HINT = 'gstin_taken';
   END IF;
-  IF p ? 'ownerEmail' AND EXISTS (SELECT 1 FROM "user" WHERE lower(email) = lower(p->>'ownerEmail')) THEN
+  -- An existing owner may take on another restaurant when the admin says so (existingOwner).
+  IF p ? 'ownerEmail' AND EXISTS (SELECT 1 FROM "user" WHERE lower(email) = lower(p->>'ownerEmail')
+       AND NOT (coalesce((p->>'existingOwner')::boolean, false) AND "user".role = 'owner')) THEN
     RAISE EXCEPTION 'An account with this email already exists. Use another email for the owner.' USING ERRCODE = '23505', HINT = 'email_taken';
   END IF;
 
