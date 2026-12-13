@@ -471,25 +471,3 @@ export async function addOutlet(db: Db, restaurantId: string, body: Record<strin
   }
   return { outlet: { id: r.rows[0].id as string, code, name }, restaurant: { id: restaurantId, name: rest.rows[0].name as string } };
 }
-
-/** The outlets of a restaurant with their staff and table counts (control center). Owner connection. */
-export async function listOutlets(db: Db, restaurantId: string) {
-  if (!isUuid(restaurantId)) throw notFound('This restaurant does not exist. Go back to the restaurant list and open it again.');
-  const r = await db.query(
-    `SELECT o.id, o.code, o.name, o.created_at, o.last_seen_at, o.hub_terminal_id,
-            (SELECT count(*)::int FROM staff s WHERE s.outlet_id = o.id AND s.active AND s.deleted_at IS NULL) AS staff,
-            (SELECT count(*)::int FROM tables t WHERE t.outlet_id = o.id AND t.deleted_at IS NULL) AS tables
-       FROM outlets o WHERE o.restaurant_id = $1 ORDER BY o.created_at, o.code`,
-    [restaurantId],
-  );
-  return r.rows.map((o) => ({
-    id: o.id as string,
-    code: o.code as string,
-    name: o.name as string,
-    createdAt: new Date(o.created_at).toISOString(),
-    lastHeartbeat: o.last_seen_at ? new Date(o.last_seen_at).toISOString() : null,
-    windowsApp: Boolean(o.hub_terminal_id),
-    staff: o.staff as number,
-    tables: o.tables as number,
-  }));
-}

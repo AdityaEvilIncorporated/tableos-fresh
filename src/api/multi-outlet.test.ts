@@ -98,14 +98,25 @@ describe.skipIf(!hasDb)('multi-outlet: chain menu, overrides, switching, reports
     expect(add.status, add.text).toBe(201);
     expect(add.body.message).toBe(`Outlet Chain Koregaon Park (${code}) added to ${add.body.restaurant.name}.`);
     outletB = add.body.outlet;
-    const list = await admin.get(`/api/admin/restaurants/${restaurantId}/outlets`);
+    const list = await admin.get(`/api/admin/restaurants/${restaurantId}/overview`);
     expect(list.body.outlets.map((o: { code: string }) => o.code)).toEqual([outletA.code, code]);
+    expect(list.body.outlets[1].staff.owner).toBe(1);
+    const audit = await admin.get(`/api/admin/audit?restaurant=${restaurantId}`);
+    expect(JSON.stringify(audit.body)).toContain(`Outlet Chain Koregaon Park (${code}) added.`);
     expect((await admin.post(`/api/admin/restaurants/${restaurantId}/outlets`, { name: 'Again', code })).body.error.message).toBe(
       `Outlet code ${code} is already in use. Choose another.`,
     );
+    expect((await admin.post(`/api/admin/restaurants/00000000-0000-4000-8000-000000000000/outlets`, { name: 'X', code: rnd(4) })).status).toBe(404);
     const bad = await admin.post(`/api/admin/restaurants/${restaurantId}/outlets`, { name: '', code: 'toolong' });
     expect(bad.status).toBe(422);
     expect(bad.body.error.fields).toEqual({ name: 'Enter the outlet name (up to 80 characters).', code: 'Outlet code must be 1 to 4 capital letters or digits.' });
+    resetSignInLimits();
+    const support = createClient(s.url);
+    expect((await support.post('/api/auth/sign-in/email', { email: 'support@tableos.test', password: 'demo-support-pass' })).status).toBe(200);
+    expect((await support.post('/api/auth/two-factor/verify-totp', { code: totp(base32Decode(ADMIN_TOTP_BASE32), Date.now()) })).status).toBe(200);
+    const sup = await support.post(`/api/admin/restaurants/${restaurantId}/outlets`, { name: 'Support', code: rnd(4) });
+    expect(sup.status).toBe(403);
+    expect(sup.body.error.message).toBe('Only super admins can do this. Ask a super admin.');
     const refused = await owner.post(`/api/admin/restaurants/${restaurantId}/outlets`, { name: 'Mine', code: rnd(4) });
     expect(refused.status).toBe(403);
     expect(refused.body.error.message).toBe('Only TableOS admins can do this.');
@@ -319,9 +330,13 @@ describe.skipIf(!hasDb)('multi-outlet: chain menu, overrides, switching, reports
 
   it('keeps two restaurants of the same owner apart (row-level security)', async () => {
     const code = rnd(4);
-    const created = await admin.post('/api/admin/restaurants', {
-      name: `Second ${code} Cafe`, address: '2 Other Road, Mumbai 400001', gstin: gstin(), fssai: rnd(14, '0123456789'), ownerEmail: email, outletCode: code,
-    });
+    const second = { name: `Second ${code} Cafe`, address: '2 Other Road, Mumbai 400001', gstin: gstin(), fssai: rnd(14, '0123456789'), ownerEmail: email, outletCode: code };
+    const unticked = await admin.post('/api/admin/restaurants', second);
+    expect(unticked.status).toBe(409);
+    expect(unticked.body.error.message).toBe('This owner already has a TableOS account. Tick "Owner already uses TableOS" to add this restaurant to their account.');
+    const adminMail = await admin.post('/api/admin/restaurants', { ...second, ownerEmail: 'admin@tableos.test', existingOwner: true });
+    expect(adminMail.body.error.message).toBe('An account with this email already exists. Use another email for the owner.');
+    const created = await admin.post('/api/admin/restaurants', { ...second, existingOwner: true });
     expect(created.status, created.text).toBe(201);
     const r2 = created.body.restaurant.id as string;
     const token = String(created.body.inviteLink).split('/invite/')[1];

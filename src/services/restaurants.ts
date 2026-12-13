@@ -23,6 +23,8 @@ export interface NewRestaurant {
   fssai: string;
   ownerEmail: string;
   outletCode: string;
+  /** The owner already runs another restaurant on TableOS: they accept the invite with their current password. */
+  existingOwner?: boolean;
 }
 
 /** Outlet code suggestion: first letters of the name's words, else its first letters. */
@@ -41,6 +43,7 @@ export function checkRestaurant(body: Record<string, unknown>): NewRestaurant {
     fssai: s('fssai'),
     ownerEmail: s('ownerEmail').toLowerCase(),
     outletCode: s('outletCode').toUpperCase(),
+    existingOwner: body.existingOwner === true,
   };
   const fields: Record<string, string> = {};
   if (!out.name || out.name.length > 80) fields.name = 'Enter the restaurant name (up to 80 characters).';
@@ -60,7 +63,7 @@ export interface ChecklistRow {
   status: 'Done' | 'Pending';
 }
 
-const CHECKS: [ChecklistRow['key'], string, string][] = [
+export const CHECKS: [ChecklistRow['key'], string, string][] = [
   ['menu', 'Menu', `EXISTS (SELECT 1 FROM menu_items WHERE restaurant_id = r.id AND deleted_at IS NULL)`],
   ['tables', 'Tables', `EXISTS (SELECT 1 FROM tables WHERE restaurant_id = r.id AND deleted_at IS NULL)`],
   ['staff', 'Staff', `EXISTS (SELECT 1 FROM staff WHERE restaurant_id = r.id AND role <> 'owner' AND active AND deleted_at IS NULL)`],
@@ -133,10 +136,16 @@ export async function createRestaurant(db: Db, input: NewRestaurant, baseUrl: st
   if ((await db.query(`SELECT 1 FROM restaurants WHERE gstin = $1`, [input.gstin])).rowCount) {
     throw conflict('A restaurant with this GSTIN already exists.', 'gstin_taken');
   }
-  // An existing owner may run several restaurants: they accept the invite with their current password.
+  // An owner may run several restaurants, but only when the admin says so: they accept the invite
+  // with their current password. Any other existing account (an admin) is refused.
   const existing = await db.query(`SELECT role FROM "user" WHERE lower(email) = $1`, [input.ownerEmail]);
-  if (existing.rowCount && existing.rows[0].role !== 'owner') {
-    throw conflict('An account with this email already exists. Use another email for the owner.', 'email_taken');
+  if (existing.rowCount && !(input.existingOwner && existing.rows[0].role === 'owner')) {
+    throw conflict(
+      existing.rows[0].role === 'owner'
+        ? 'This owner already has a TableOS account. Tick "Owner already uses TableOS" to add this restaurant to their account.'
+        : 'An account with this email already exists. Use another email for the owner.',
+      'email_taken',
+    );
   }
   const r = await db.query(`INSERT INTO restaurants(name, address, gstin, fssai) VALUES ($1, $2, $3, $4) RETURNING id`, [
     input.name, input.address, input.gstin, input.fssai,

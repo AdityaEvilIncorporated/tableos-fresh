@@ -33,6 +33,9 @@ const BackupsPage = page(() => import('./hub/BackupsPage.tsx'), 'BackupsPage');
 const CustomerOrder = page(() => import('./qr/CustomerOrder.tsx'), 'CustomerOrder');
 const RestaurantsPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantsPage');
 const RestaurantPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantPage');
+const OwnerViewPage = page(() => import('./admin/AdminPages.tsx'), 'OwnerViewPage');
+const AdminsPage = page(() => import('./admin/AdminPages.tsx'), 'AdminsPage');
+const AuditPage = page(() => import('./admin/AdminPages.tsx'), 'AuditPage');
 const AdminGateLazy = lazy(async () => {
   const m = await import('./admin/Restaurants.tsx');
   return { default: m.AdminGate as ComponentType<{ children: ReactNode }> };
@@ -351,6 +354,9 @@ export function AppRoutes() {
         <Route path="/admin/setup/:token" element={<AdminSetup />} />
         <Route path="/restaurants" element={<AdminGate><RestaurantsPage /></AdminGate>} />
         <Route path="/restaurants/:id" element={<AdminGate><RestaurantPage /></AdminGate>} />
+        <Route path="/restaurants/:id/view" element={<AdminGate><OwnerViewPage /></AdminGate>} />
+        <Route path="/admin/admins" element={<AdminGate><AdminsPage /></AdminGate>} />
+        <Route path="/admin/audit" element={<AdminGate><AuditPage /></AdminGate>} />
       </Route>
       <Route element={<PosShell />}>
         <Route path="/staff" element={<StaffPage />} />

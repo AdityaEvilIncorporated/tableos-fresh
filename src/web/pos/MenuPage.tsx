@@ -57,13 +57,13 @@ export function MenuPage() {
 
   const load = useCallback(async () => {
     try {
-      // The owner also sees chain items this outlet does not sell, to switch them back on.
-      setCats((await get<{ categories: Category[] }>(owner ? '/api/menu?all=1' : '/api/menu')).categories);
+      // With several outlets the owner also sees chain items this outlet does not sell, to switch them back on.
+      setCats((await get<{ categories: Category[] }>(owner && multi ? '/api/menu?all=1' : '/api/menu')).categories);
       setLoaded(true);
     } catch (e) {
       setError(message(e, 'Could not load the menu.'));
     }
-  }, [owner]);
+  }, [owner, multi]);
   useEffect(() => {
     void load();
   }, [load]);

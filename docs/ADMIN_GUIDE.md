@@ -18,7 +18,8 @@ accounts and looking after the server. Setting up the server for the first time 
   echo "https://<your TableOS address>/admin/setup/$TOKEN"
   ```
   The link is valid 24 hours. For an existing admin it sets a new password and authenticator. The email must not belong to an owner.
-- Locally (a test database) the same is `npm run admin:create -- --email you@example.com`.
+- Locally (a test database) the same is `npm run admin:create -- --email you@example.com` (add `--role support` for a support admin).
+- Easier for every admin after the first: **Admins** → `Add admin` (super admins only), see section 8.
 
 ## 2. Onboarding a restaurant
 1. **Restaurants** → `Add restaurant`. Fill in Name, Address, GSTIN (15 characters), FSSAI number (14 digits), Owner email and
@@ -79,3 +80,39 @@ Roles are fixed; they cannot be edited.
 - **Database by hand** (rarely needed): Cloud SQL → `tableos-db` → Cloud SQL Studio, database `app`, user `tableos`
   (password in Secret Manager → `tableos-database-url`). Change data only with care; the activity log will not record it.
 - **Costs**: `go-live` prints a monthly estimate; check Billing in the Google Cloud console.
+
+## 8. Control center: dashboard, roles and audit
+**Roles.** A *super admin* can do everything. A *support* admin can see the dashboard and restaurant pages, add notes,
+create invite links and use View as owner, but cannot add, suspend or reactivate restaurants, read the audit log or manage admins
+(those buttons are hidden and the server refuses them with `Only super admins can do this. Ask a super admin.`).
+
+**Dashboard** (**Restaurants**). Totals for today across all restaurants (restaurants, live now, orders, sales, need attention),
+then one row per restaurant with:
+| Column | Meaning |
+|---|---|
+| Health | `Healthy`; `Attention` (a failed print not yet followed by a good one, or errors in 24 h); `Offline` (no till or Windows app heard from in 15 minutes); `Not live` (never); `Suspended` |
+| Last heartbeat | Last time a till (browser or Windows app) checked in |
+| Orders / Sales today | Orders and non-void bills with today's IST business date |
+| Printer | `OK`, `Failed` (latest print failed) or `Not tested` |
+| Errors (24 h) | Failed prints plus PIN lockouts in the last 24 hours |
+Search by name, outlet code, GSTIN or owner email; filter by status and health; sort by any figure. The address bar keeps the
+search, so you can share the link. It refreshes every 30 seconds.
+
+**Bulk suspend / reactivate** (super admin). Tick restaurants, type a reason, then `Suspend selected` or `Reactivate selected`.
+Restaurants already in that state are skipped and counted (`1 suspended, 1 already suspended.`).
+
+**Restaurant page.** Health, setup checklist, details, outlets (tills, heartbeat, printer, Windows app), staff counts by role,
+every invite with its state, internal **Notes** (only admins see them) and **Activity** (the restaurant's own log plus admin actions).
+
+**View as owner.** `View as owner` → reason → `Open read-only view` shows the owner's tables, menu, staff (no PINs), today's sales
+and recent activity. Nothing can be changed there; there is no owner session. The visit is written to the audit log and to the
+owner's own activity log (`TableOS support viewed your data (read only)…`). The view stays open for 30 minutes, then start again.
+
+**Admins** (super admin). Add an admin with email and role; copy the one-time setup link (24 hours) and send it to them. Change a
+role, `Turn off` (signs them out at once and blocks sign-in) or `Turn on`, or make a `New setup link` (lost authenticator). You cannot
+change your own account, and the last active super admin cannot be turned off or made support.
+
+**Audit log** (super admin). Every control-center change: restaurant created, suspended, reactivated (with reason), invite link,
+note, view as owner, admin added, role changed, turned off/on, setup link. Filter by admin email, action and dates (IST). Entries
+cannot be changed or removed. Admin changes are limited to 60 a minute per admin.
+

@@ -34,7 +34,7 @@ Branch `feat/v2-control-center`. Screens extend the existing `/restaurants` and 
 ### 1.1 Dashboard (`/restaurants`)
 - Header: title "Restaurants", signed-in admin email with role chip, links **Admins** and **Audit log** (super admin only), **Sign out**, **Add restaurant** (super admin only).
 - Summary row (cards): Restaurants, Live now (heartbeat in last 15 min), Orders today, Sales today (₹, Indian grouping), Need attention.
-- Table, one row per restaurant: select box, Restaurant (link) with outlet codes, Status chip (Active / Suspended), Health chip, Last heartbeat ("3 min ago", "Never"), Orders today, Sales today, Printer (OK / Failed / Not tested), Errors (24 h), Onboarding (`3 of 5 done`). At 360 px only Restaurant, Health and Sales show; the rest are under the name.
+- Table, one row per restaurant: select box, Restaurant (link) with outlet codes, Status chip (Active / Suspended), Health chip, Last heartbeat ("3 min ago", "Never"), Orders today, Sales today, Printer (OK / Failed / Not tested), Errors (24 h), Onboarding (`3 of 5 done`). At 360 px only the select box, Restaurant and Health columns show; outlet codes, last heartbeat and sales today are under the name.
 - **Health** (computed per restaurant):
   - `Suspended` (status suspended)
   - `Not live` (no till has ever sent a heartbeat)
@@ -51,7 +51,7 @@ Branch `feat/v2-control-center`. Screens extend the existing `/restaurants` and 
 
 ### 1.2 Restaurant detail (`/restaurants/:id`)
 Sections (cards, single column at 360 px):
-- Header: name, address, status chip, health chip; actions Suspend/Reactivate (super admin, reason required), **View as owner**.
+- Header: name, address, status chip, health chip; actions Suspend/Reactivate (super admin; reason optional here so the v1 one-click flow keeps working, required for bulk), **View as owner**.
 - Health: last heartbeat, orders and sales today, printer, errors (24 h).
 - Setup checklist (v1, unchanged).
 - Outlets: code, name, tills (active terminals), last heartbeat, printer mode and state, Windows hub connected yes/no.
@@ -88,7 +88,7 @@ Sections (cards, single column at 360 px):
 | `GET /restaurants/:id/overview` | any | outlets, staff counts, invites, notes, activity |
 | `POST /restaurants/:id/notes` | any | `{ body }` |
 | `POST /restaurants/:id/invites` | any | v1 |
-| `POST /restaurants/:id/suspend` / `reactivate` | super | `{ reason }` |
+| `POST /restaurants/:id/suspend` / `reactivate` | super | `{ reason? }` (3–200 chars when given) |
 | `POST /restaurants/bulk` | super | `{ ids[], action: suspend/reactivate, reason }`, at most 100 ids |
 | `POST /restaurants/:id/view-as` | any | `{ reason }`, logs, starts 30 min window |
 | `GET /restaurants/:id/view/*` | any, within window | tables, menu, staff, report |

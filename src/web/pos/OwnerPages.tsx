@@ -93,7 +93,7 @@ export function OwnerDashboard() {
         {!data && !error ? <Loading label="Loading outlets…" /> : null}
         {data ? (
           <>
-            <div className="grid-2 owner-totals" aria-label="All outlets today">
+            <div className="grid-2 owner-totals" role="region" aria-label="All outlets today">
               <div className="card pad">
                 <h2 className="section-title">Sales today · all outlets</h2>
                 <div className="big-money">{signed(data.totals.sales)}</div>

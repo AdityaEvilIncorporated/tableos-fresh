@@ -246,3 +246,33 @@ label.radio input { width: 20px; height: 20px; }
 @media (max-width: 480px) {
   .outlet-cards { grid-template-columns: 1fr; }
 }
+/* Control center v2 */
+.admin-nav { flex-wrap: wrap; gap: var(--s3); }
+.admin-nav .btn.active { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.admin-who { align-items: center; }
+.chip.neutral { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--s3); }
+.kpi { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+@media (max-width: 480px) { .kpi.wide { grid-column: 1 / -1; } .kpi.pad { padding: var(--s3) var(--s4); } }
+.kpi b { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.filters { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-end; }
+.filters .field { min-width: 140px; }
+.filters .grow { flex: 1 1 240px; }
+.cc-table .sel { width: 44px; }
+.cc-table input[type='checkbox'], .tbl select { min-width: 24px; min-height: 24px; }
+.tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.text-danger { color: var(--danger); }
+.show-sm { display: none; }
+@media (max-width: 480px) { .show-sm { display: inline; } }
+.scroll-x { overflow-x: auto; }
+.feed { list-style: none; margin: 0; padding: 0; }
+.feed li { padding: var(--s2) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.feed li:last-child { border-bottom: 0; }
+.note-body { margin: 0 0 var(--s1); white-space: pre-wrap; }
+.field textarea { border: 1.5px solid var(--border); border-radius: var(--r-md); padding: var(--s2) var(--s3); font: var(--fs-md) var(--font); background: var(--surface); color: var(--text); }
+.field.has-error textarea { border-color: var(--danger); }
+.viewas-banner { position: sticky; top: 0; z-index: var(--z-sticky, 10); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--billed-bg); color: var(--billed-fg); font-weight: var(--fw-bold); }
+.viewas-banner span:not(.ms) { flex: 1 1 200px; }
+.ov-tables { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s3); }
+.ov-tables li { display: flex; flex-direction: column; gap: var(--s2); align-items: flex-start; }
+.ov-caption { text-align: left; font-weight: var(--fw-bold); padding: var(--s2) 0; }

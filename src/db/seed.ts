@@ -5,7 +5,7 @@ import pg from 'pg';
 import { hashPin, pinLookup } from '../core/pin.ts';
 import { authSecret } from '../server/auth.ts';
 import { migrate } from './migrate.ts';
-import { ADMIN_TOTP_RAW, SEED, SEED_ADMIN, ids, seedPinKey, sha256, type SeedOutlet } from './seed-data.ts';
+import { ADMIN_TOTP_RAW, SEED, SEED_ADMIN, SEED_SUPPORT_ADMIN, ids, seedPinKey, sha256, type SeedOutlet } from './seed-data.ts';
 
 type Db = Pick<pg.ClientBase, 'query'>;
 
@@ -27,16 +27,23 @@ async function upsertUser(db: Db, u: { email: string; password: string; name: st
 }
 
 async function seedAdmin(db: Db) {
-  const userId = await upsertUser(db, { ...SEED_ADMIN, role: 'admin', twoFactor: true });
-  // The TOTP secret is encrypted with BETTER_AUTH_SECRET, which is new for every run: refresh it each time.
-  const key = authSecret();
-  const secret = await symmetricEncrypt({ key, data: ADMIN_TOTP_RAW });
-  const backupCodes = await symmetricEncrypt({ key, data: '[]' });
-  await db.query(
-    `INSERT INTO "twoFactor"(id, secret, "backupCodes", "userId", verified, "failedVerificationCount") VALUES ($1,$2,$3,$4,true,0)
-     ON CONFLICT (id) DO UPDATE SET secret = EXCLUDED.secret, "backupCodes" = EXCLUDED."backupCodes"`,
-    [ids.user(`${SEED_ADMIN.email}:totp`), secret, backupCodes, userId],
-  );
+  for (const [admin, role] of [[SEED_ADMIN, 'super_admin'], [SEED_SUPPORT_ADMIN, 'support']] as const) {
+    const userId = await upsertUser(db, { ...admin, role: 'admin', twoFactor: true });
+    // The TOTP secret is encrypted with BETTER_AUTH_SECRET, which is new for every run: refresh it each time.
+    const key = authSecret();
+    const secret = await symmetricEncrypt({ key, data: ADMIN_TOTP_RAW });
+    const backupCodes = await symmetricEncrypt({ key, data: '[]' });
+    await db.query(
+      `INSERT INTO "twoFactor"(id, secret, "backupCodes", "userId", verified, "failedVerificationCount") VALUES ($1,$2,$3,$4,true,0)
+       ON CONFLICT (id) DO UPDATE SET secret = EXCLUDED.secret, "backupCodes" = EXCLUDED."backupCodes"`,
+      [ids.user(`${admin.email}:totp`), secret, backupCodes, userId],
+    );
+    // Seeding again puts the role back and turns the account on.
+    await db.query(
+      `INSERT INTO admin_accounts(user_id, role) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET role = $2, disabled_at = NULL, updated_at = now()`,
+      [userId, role],
+    );
+  }
 }
 
 export async function seedOutlet(db: Db, s: SeedOutlet) {
