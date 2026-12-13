@@ -1,0 +1,173 @@
+name: Release
+
+# One step to publish a release from main: Actions > Release > Run workflow (tag v1.0.0).
+# It builds the Windows installer and a zip of the source at that commit, then creates the
+# GitHub release with the notes in docs/releases/<tag>.md. Pushing a v* tag does the same.
+# On pull requests that touch this file it builds both files as artifacts and publishes nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (created on main if it does not exist)
+        required: true
+        default: v1.0.0
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - docs/releases/**
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'v1.0.0' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      version: ${{ steps.sha.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Work out the commit and version
+        id: sha
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must look like v1.0.0, got $TAG"; exit 1; }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            SHA=$(git rev-list -n1 "$TAG")
+          else
+            [ "${{ github.ref_name }}" = main ] || { echo "Run this workflow from main to create $TAG"; exit 1; }
+            SHA=$(git rev-parse origin/main)
+          fi
+          # Releases come only from commits on main.
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "$TAG ($SHA) is not on main"; exit 1; }
+          [ -f "docs/releases/$TAG.md" ] || { echo "Missing release notes docs/releases/$TAG.md"; exit 1; }
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "Release $TAG already exists"; exit 1; fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  installer:
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and build
+        run: npm run typecheck && npm run build
+
+      - name: Bake in the server address
+        shell: bash
+        run: |
+          echo "{\"serverUrl\": \"${TABLEOS_DEFAULT_SERVER_URL}\"}" > dist/desktop/config.json
+        env:
+          TABLEOS_DEFAULT_SERVER_URL: ${{ vars.TABLEOS_DEFAULT_SERVER_URL }}
+
+      # The installer and the Windows app carry the release version; the server's /api/version is
+      # pinned by a locked acceptance test and is not changed here.
+      - name: Build the installer
+        shell: bash
+        run: npx electron-builder --win nsis --publish never -c.extraMetadata.version="$VERSION"
+
+      - name: Install and uninstall silently
+        shell: pwsh
+        run: |
+          $exe = "release\TableOS-Setup-$env:VERSION.exe"
+          if (-not (Test-Path $exe)) { Get-ChildItem release; throw "$exe was not built" }
+          $dir = Join-Path $env:RUNNER_TEMP 'TableOS'
+          $p = Start-Process -FilePath $exe -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+          if (-not (Test-Path (Join-Path $dir 'TableOS.exe'))) { throw 'TableOS.exe was not installed' }
+          $un = Get-ChildItem $dir -Filter 'Uninstall*.exe' | Select-Object -First 1
+          $u = Start-Process -FilePath $un.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "Uninstaller exited with $($u.ExitCode)" }
+
+      - name: Checksum
+        shell: bash
+        run: cd release && sha256sum "TableOS-Setup-$VERSION.exe" > "TableOS-Setup-$VERSION.exe.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            release/TableOS-Setup-*.exe
+            release/TableOS-Setup-*.exe.sha256
+          if-no-files-found: error
+
+  source:
+    needs: check
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - name: Zip the source
+        run: |
+          mkdir -p out
+          git archive --format=zip --prefix="tableos-$VERSION/" -o "out/tableos-$VERSION-source.zip" HEAD
+          cd out && sha256sum "tableos-$VERSION-source.zip" > "tableos-$VERSION-source.zip.sha256"
+          unzip -l "tableos-$VERSION-source.zip" | tail -1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    needs: [check, installer, source]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          ls -l assets
+          gh release create "$TAG" assets/* \
+            --target "$SHA" \
+            --title "TableOS $TAG" \
+            --notes-file "docs/releases/$TAG.md"

@@ -22,6 +22,8 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
 | hardening | feat/hardening | merged | unit 134, acceptance 87, e2e 38, hub 14, Windows job | Security headers and CSP, request size limits, limits on wrong admin codes, approval PINs, Windows-app connect, hub pairing and QR orders; RLS, app-role and secret-scan tests; axe WCAG AA checks on every screen and dialog at 360 px and desktop; loading, empty and error states; design fixes (waiter send bar, phone labels, F1/F3/F5/F6, Tables subtitle). See Hardening below. |
 | testing | feat/testing | done, waiting on PR | unit 151, acceptance 87, e2e 39, hub 14, Windows job with full flow and installer install/uninstall | Full flow QR order → KOT → GST bill → payment → receipt → shift close → owner report as unit, API and browser tests. See Testing below. |
+| demo-docs | feat/demo-docs | done, waiting on PR #4 | unit 153, acceptance 87, e2e 39, hub 14 | `npm run db:demo` (Spice Route Kitchen with a week of trade), docs/DEMO.md, USER_GUIDE.md, ADMIN_GUIDE.md, DEPLOY.md. go-live update now keeps SMTP_URL and MAIL_FROM. See Demo data and docs below. |
+| release | claude/project-thread-lgj9tk | done, waiting on PR #5; tag after merge | unit 153, acceptance 87, e2e 39, hub 14, Windows job and Release dry run green on PR #5 | docs/LAUNCH_SUMMARY.md, release notes `docs/releases/v1.0.0.md`, `.github/workflows/release.yml` (Actions > Release > Run workflow on main publishes v1.0.0 with the installer and source zip). Not tagged: main does not contain PRs #2 to #5 yet. See Release below. |
 
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
@@ -31,7 +33,21 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-Step 1, the gap check, advanced features, hardening and testing are done. Next: demo data and docs, release (separate threads).
+All build steps are done. Next (owner): merge PRs #2, #3, #4, #5 in order, then Actions > Release > Run workflow on `main` with tag `v1.0.0`. Deploy and use steps: docs/LAUNCH_SUMMARY.md.
+
+## Release
+Prepared on `claude/project-thread-lgj9tk` (13 Dec 2026), branched from `feat/demo-docs` (PR #4).
+- `docs/LAUNCH_SUMMARY.md`: what is built, test results, known limits, and the owner's exact steps to merge, release, deploy and use.
+- `docs/releases/v1.0.0.md`: release notes.
+- `.github/workflows/release.yml`: run from Actions on `main` (or push a `v*` tag). Checks the commit is on `main` and the notes exist, builds `TableOS-Setup-<version>.exe` on windows-latest with a silent install and uninstall check, zips the source with `git archive`, adds `.sha256` files and creates the release. On pull requests that change it, it builds both files as artifacts and publishes nothing.
+- Docs no longer say "0.1.0" where they mean this release; docs/go-live.md names the installer `TableOS-Setup-<version>.exe`.
+
+## Demo data and docs
+Done on `feat/demo-docs` (13 Dec 2026), branched from `feat/testing`.
+- `npm run db:demo` (`src/db/demo.ts`, data in `src/db/demo-data.ts`): Spice Route Kitchen, Pune (outlet `SRK`), owner `owner@spiceroute.test`, 4 staff with PINs, 14 tables, 8 categories and 27 items with variants, add-ons, 5 % and 18 % GST and one item out of stock. The first run adds the 7 business days before today through the real services: a shift per day, 10–20 visits a day sent to the kitchen, GST bills paid by cash, card and UPI, discounts, one cancelled item, one void and re-bill, one refund, one day ₹50 short, activity log entries and a test print; today has T3 occupied and F1 billed. Running it again changes nothing.
+- Tests (`src/db/demo.test.ts`): second run changes no counts; 7 closed shifts with bills each day and the void, refund, cancel, discount and short count; owner sign-in sees the live tables, reports, day summary and activity log; every setup checklist row is Done; every staff PIN works.
+- Docs: `docs/DEMO.md` (what is loaded and a 10-minute walkthrough), `docs/USER_GUIDE.md` (owner setup, PINs, shifts, orders, QR orders, bills, prints, reports, CSV format, Windows app, common messages), `docs/ADMIN_GUIDE.md` (admin account, onboarding, suspend, helping owners, roles, data, server care), `docs/DEPLOY.md` (accounts, every setting and who sets it, where to enter SMTP and the installer server address, deploy steps, known limits). README links them.
+- Fix found while writing DEPLOY.md: `go-live update` redeployed the service with `--set-secrets`/`--set-env-vars`, which would have removed a hand-added `SMTP_URL` and `MAIL_FROM` on every update. It now uses `--update-secrets`/`--update-env-vars`. Test in `tools/go-live/cli.test.ts`.
 
 ## Testing
 Done on `feat/testing` (12–13 Dec 2026), branched from `feat/hardening`.
@@ -151,6 +167,20 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Testing: on Windows the full flow runs before the hub tests, because the hub tests take over the DEMO outlet and make its browser POS view-only.
 - Testing: the installer check installs per user into the runner's temp folder and uninstalls again; it does not start the app, because the first-run screen needs a live server address.
 - Testing: split payments put the leftover paise on the last part (as built in `splitAmount`); the test checks that rather than an even spread.
+
+- Demo data: the sample restaurant is a separate command (`npm run db:demo`), not part of `npm run db:seed`, so the seed contract the tests rely on (docs/seed.md) stays unchanged and production never gets demo history by accident.
+- Demo data: history is made through the same services the API uses (orders, billing, shifts, printing), not raw inserts, so totals, GST, invoice numbers and KOT numbers are exactly what the app would produce. A fixed random seed makes it the same every time, shifted to the day it is loaded.
+- Demo data: history is written only when the outlet has no orders yet, so re-running is a no-op; to start over, recreate the database.
+- Demo data: activity log entries for the history are written by the seed with the same sentences as the API middleware, since the middleware only runs on HTTP requests.
+- Docs: Markdown files in `docs/` (as asked), written for the owner, admins and staff in plain words, with UI labels copied from the code.
+- Docs: no owner/admin password reset exists in 0.1.0; it is listed as a known limit in ADMIN_GUIDE and DEPLOY rather than built here (it is not in the spec).
+- Docs: custom domains are documented as a manual step and a known limit, because `go-live update` resets the public address to the run.app URL.
+
+- Release: v1.0.0 is not tagged yet, because main does not contain PRs #2 to #5 and pushes to main are blocked; the release is one workflow run once they merge.
+- Release: the installer and Windows app get version 1.0.0 at build time (`electron-builder -c.extraMetadata.version`); `package.json` and the server's `/api/version` stay `0.1.0`, because the locked skeleton acceptance test pins `/api/version` to `0.1.0`.
+- Release: the release workflow only publishes from commits on `main`, and refuses to overwrite an existing release.
+- Release: our own `tableos-<version>-source.zip` (from `git archive`, tracked files only) is attached in addition to GitHub's automatic source archives, with SHA-256 checksums for it and the installer.
+- Release: the release installer uses `TABLEOS_DEFAULT_SERVER_URL` if it is set when the workflow runs; nothing is deployed, so it is empty now and owners type the address once.
 
 ## Blocked
 Nothing yet.

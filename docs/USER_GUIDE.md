@@ -1,0 +1,118 @@
+# TableOS user guide
+
+For restaurant owners, managers, cashiers and waiters. TableOS runs in a web browser (the **browser POS**) or, at
+outlets that need to keep billing when the internet drops, in the **TableOS Windows app** on the billing PC.
+The screens are the same in both. Money is shown in rupees; dates and times follow India time.
+
+To try everything without real data, load the sample restaurant in docs/DEMO.md.
+
+## 1. Getting started (owner)
+1. TableOS support creates your restaurant and sends you an invite link (by email, or they give it to you). It is valid 7 days.
+2. Open the link. Under **Set your password** enter a password (at least 10 characters), confirm it and choose your 4-digit **PIN**
+   → `Create account`.
+3. Sign in at `/login` (**Owner sign in**) with your email and password. This browser becomes a till for your outlet and you are
+   the current user.
+4. Set up, in this order (each is owner only):
+   - **Staff** (`/staff`): `Add staff` with name, role (Manager, Cashier, Waiter) and a 4-digit PIN that nobody else at the outlet uses.
+     The table **What each role can do** explains the roles.
+   - **Menu** (`/menu`): categories, then items with price (before GST), GST rate (0, 5, 12 or 18 %), and optional variants
+     (for example Half/Full, where the variant's price replaces the item price) and add-ons (added to the price).
+     To load a whole menu at once use `Import CSV` (format in section 9).
+   - **Tables** (Tables → `Manage tables`): label (like `T1`) and seats. Each table gets a fixed code such as `SRK-T1`; download its
+     QR code as SVG or PNG from the same screen and print it for the table.
+   - **Printer** (`/settings/printer`): `Virtual` (on-screen preview only, the default) or `Network` (the printer's IP address and
+     port 9100). Network printing works only from the Windows app on the restaurant's network. Press `Test print` to check.
+5. The control center's setup checklist turns **Done** for Menu, Tables, Staff, Printer and First bill as you go.
+
+## 2. Switching user
+Several people share a till. Press `Ctrl+K` (or `Switch user`) and enter your PIN. Everything you do is recorded under your name.
+After 5 wrong PINs the till refuses all PINs for 5 minutes.
+
+Keyboard shortcuts on a desktop till: `F1` Tables, `F3` or `/` search the menu, `F4` Bill, `F5` Record payment, `F6` discount,
+`Ctrl+K` switch user.
+
+## 3. Shifts (cashier, manager, owner)
+- **Open shift**: **Shift** → enter the opening cash in the drawer → `Open shift`. Only one shift can be open per outlet.
+  Payments and refunds taken while it is open belong to it.
+- **Close shift**: **Shift** → `Close shift` → count the cash and enter it → `Confirm`. TableOS shows Expected (opening + cash
+  payments − cash refunds), Counted and the Difference (negative means short). If email is set up, the owner gets the day summary.
+
+## 4. Taking orders (everyone)
+1. **Tables** shows each table as `Free`, `Occupied` (order open) or `Billed` (bill issued, not fully paid).
+2. Choose a table, tap items. Items with variants or add-ons ask you to choose. Use `+`/`−` for quantity and `Add note` for
+   requests like "Less spicy".
+3. `Send to kitchen`. A kitchen ticket (KOT) prints with a number that restarts each day. On a phone, the send button sits at the
+   bottom and says how many new items there are.
+4. Add more later and send again; only new items go on the next ticket.
+- **Remove** an item that was not sent yet. **Cancel item** on a sent item needs a reason and prints a CANCELLED ticket.
+- **Move table** moves the order to a free table; **Merge tables** joins two tables' orders.
+- **Out of stock**: on **Menu**, anyone can switch an item to `Out of stock` and back. It is greyed out and cannot be ordered, and Tables
+  shows `Out of stock: …` until it is back.
+
+## 5. QR orders from guests
+Guests scan the table's QR code, choose items and press `Place order`; they do not sign in or give any details.
+Their order waits under **QR orders** (the badge shows how many). `Accept` adds it to the table and prints a KOT; `Reject` takes an
+optional reason. The guest's page shows the result.
+Guests can order only while a till of the outlet is open (or the Windows app is online) and the restaurant is active.
+
+## 6. Bills and payments (cashier, manager, owner)
+1. On the table press `Bill` (`F4`). Unsent items go to the kitchen first.
+2. Optional `Discount`: a percentage or a flat amount. A cashier needs a manager's or owner's PIN to approve it.
+3. `Issue bill`. The GST tax invoice prints with an invoice number like `SRK/2627/000123` (outlet / financial year / number), CGST
+   and SGST per rate, round off and total. The table shows `Billed`.
+4. Choose `Cash`, `Card` or `UPI`. For cash, enter the amount received to see the change. For card or UPI you can add a reference.
+   `Record payment` (`F5`). Use `Split into` to split a bill into equal parts paid separately. When the bill is fully paid the table is Free.
+- **Void bill** (unpaid bills only): needs a reason, and a cashier needs a manager or owner PIN. The table opens again for changes
+  and the invoice number is not reused.
+- **Refund** (paid bills): amount, method and reason; a cashier needs a manager or owner PIN.
+- **Reprint** a bill or KOT from the bill or from **Prints**; reprints start with `*** REPRINT ***`.
+
+## 7. Prints
+**Prints** lists every KOT, cancel ticket and bill with its 80 mm preview. A failed job shows why (for example the printer is off)
+and a `Retry` button. Retrying or reprinting never changes the order or the bill.
+
+## 8. Reports and the activity log (manager, owner)
+- **Reports**: choose a date range → `Show`. You get **Daily sales** (bills, subtotal, discount, taxable, CGST, SGST, round off,
+  total, refunds, net), **Top items**, **Payment mix** (cash, card, UPI) and **Tax totals** per GST rate. For a single day there is also
+  the **Day summary**: sales against the same weekday last week, average bill, top seller, discounts, voids, refunds, cancelled items,
+  unpaid bills, cash short or over, rejected QR orders and items out of stock.
+- **Activity** (`/activity`): who did what and when: bills, payments, voids, refunds, cancellations, stock changes, menu, table,
+  staff and printer changes, shifts and refused actions. Filter by date and kind. Entries cannot be edited or deleted.
+
+## 9. Menu CSV format
+```csv
+category,item,variant,price,gst_rate,addons
+Main Course,Dal Makhani,Half,180,5,
+Main Course,Dal Makhani,Full,300,5,
+Breads,Butter Naan,,60,5,Garlic:15; Cheese:40
+Beverages,Fresh Lime Soda,,90,18,
+```
+Price is in rupees before GST. One item is several rows only when each row is a variant. If any row is wrong nothing is
+imported and every error is listed with its row number. Existing items with the same category and name are updated.
+
+## 10. The Windows app (billing PC)
+Use it when billing must continue without internet.
+- **First run**: enter the server address (TableOS support gives it to you; it may be filled in already), your owner email and
+  password, then `Connect this PC` (first time) or `Restore this outlet on this PC` (replacing a PC). Close open orders, unpaid bills
+  and the open shift in the browser POS before connecting.
+- **Offline**: orders, KOTs, bills, payments and shifts keep working. The status area shows `Offline. N changes will sync when the
+  internet is back.`, then `Syncing N changes…` and `All changes synced`. Nothing is counted twice.
+- **Waiter phones**: on the restaurant Wi-Fi, open the address the billing PC shows (like `http://192.168.1.20:8787`), enter the
+  6-digit pairing code once, then switch user by PIN. This works with the internet down as long as the router is on.
+- **While the Windows app is connected**, the browser POS shows orders, bills and shifts as view-only. Menu, tables, staff and
+  printer settings are still changed in the browser POS while online.
+- **Backups** are made on start, every 30 minutes and on close (the last 14 are kept). `Restore from backup` replaces the PC's data
+  with the chosen backup; connect to the internet once afterwards so invoice numbers continue correctly.
+
+## 11. When something goes wrong
+Every message says what to do next. Common ones:
+| You see | Do this |
+|---|---|
+| `No internet connection. Saving is paused until you are back online.` | Wait for the connection, or use the Windows app at outlets that need offline billing. |
+| `Wrong PIN. 4 attempts left.` | Check the PIN; after 5 wrong tries wait 5 minutes. |
+| `A manager or owner must approve this discount. Enter their PIN.` | Ask a manager or the owner to type their PIN. |
+| `Table T1 has a bill issued. Void the bill to change the order.` | Void the bill (with approval), change the order, bill again. |
+| `No shift is open. Open a shift first.` | Open a shift on **Shift**. |
+| `Network printing works only from the TableOS Windows app …` | Switch **Printer** to Virtual, or install the Windows app. |
+| `Ordering is unavailable right now. Please ask the staff.` (guest page) | Open a till for the outlet, or check the Windows app is online. |
+| `This restaurant is suspended …` | Contact TableOS support. Open bills can still be finished. |
