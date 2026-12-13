@@ -43,11 +43,19 @@ async function checkPlan(db: Db, planId: string) {
  * One-click create (docs/onboarding-plan.md 7.1): restaurant, outlet, plan (trial starts at go-live), onboarding row,
  * template menu and tables, and the owner invite with QR and WhatsApp link. A draft gets everything but the invite.
  */
-export async function quickCreate(db: Db, input: NewRestaurant, actor: AdminActor & { role: string }, baseUrl: string, now: Date) {
+export async function quickCreate(
+  db: Db, input: NewRestaurant, actor: AdminActor & { role: string }, baseUrl: string, now: Date, requestId?: string,
+) {
   await checkPlan(db, input.planId);
   const template = input.templateKey ? await getTemplate(db, input.templateKey) : null;
   if (template && !template.active) throw invalid({ templateKey: 'This template is turned off. Choose another.' });
-  const created = await insertRestaurant(db, input);
+  const created = await insertRestaurant(db, input, requestId);
+  if (created.repeated) {
+    // A retried create: the first call made everything; only a new invite link is issued (the first one is kept only as a hash).
+    const rest = await getRestaurant(db, created.id);
+    const invite = rest.status === 'draft' ? null : await issueInvite(db, { id: created.id, name: rest.name, ownerPhone: input.ownerPhone }, input.ownerEmail, baseUrl, now);
+    return { restaurant: rest, invite, applied: { items: 0, tables: 0 }, template: null, repeated: true };
+  }
   await db.query(`INSERT INTO subscriptions(restaurant_id, plan_id, status) VALUES ($1, $2, 'trial')`, [created.id, input.planId]);
   const stage: Stage = input.draft ? 'draft' : 'created';
   await db.query(
@@ -61,7 +69,7 @@ export async function quickCreate(db: Db, input: NewRestaurant, actor: AdminActo
   );
   const applied = template ? await applyTemplate(db, { restaurantId: created.id, outletId: created.outletId, outletCode: created.outletCode }, template) : { items: 0, tables: 0 };
   const invite = input.draft ? null : await issueInvite(db, { id: created.id, name: input.name, ownerPhone: input.ownerPhone }, input.ownerEmail, baseUrl, now);
-  return { restaurant: await getRestaurant(db, created.id), invite, applied, template: template ? { key: template.key, name: template.name, version: template.version } : null };
+  return { restaurant: await getRestaurant(db, created.id), invite, applied, template: template ? { key: template.key, name: template.name, version: template.version } : null, repeated: false };
 }
 
 /** `Create restaurant` on a draft: it becomes active and the owner is invited. */
