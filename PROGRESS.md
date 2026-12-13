@@ -21,9 +21,9 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | billing-payments | feat/billing-payments | merged | unit 89, acceptance 70, e2e 17 | GST bills (`src/core/gst.ts`), invoice numbers per outlet and FY under concurrency, discounts with approver PIN, cash/card/UPI payments with change and split, voids, refunds, approvals log, bill screen with 80 mm preview. |
 | qr-ordering | feat/qr-ordering | merged | unit 94, acceptance 76, e2e 19 | Public menu and order API by table code, till heartbeat, staff accept/reject queue with nav badge, owner QR downloads (SVG/PNG), customer page at `/order/:code` built for 360 px. |
 | hardening | feat/hardening | merged | unit 134, acceptance 87, e2e 38, hub 14, Windows job | Security headers and CSP, request size limits, limits on wrong admin codes, approval PINs, Windows-app connect, hub pairing and QR orders; RLS, app-role and secret-scan tests; axe WCAG AA checks on every screen and dialog at 360 px and desktop; loading, empty and error states; design fixes (waiter send bar, phone labels, F1/F3/F5/F6, Tables subtitle). See Hardening below. |
-| testing | feat/testing | done, waiting on PR | unit 151, acceptance 87, e2e 39, hub 14, Windows job with full flow and installer install/uninstall | Full flow QR order → KOT → GST bill → payment → receipt → shift close → owner report as unit, API and browser tests. See Testing below. |
-| demo-docs | feat/demo-docs | done, waiting on PR #4 | unit 153, acceptance 87, e2e 39, hub 14 | `npm run db:demo` (Spice Route Kitchen with a week of trade), docs/DEMO.md, USER_GUIDE.md, ADMIN_GUIDE.md, DEPLOY.md. go-live update now keeps SMTP_URL and MAIL_FROM. See Demo data and docs below. |
-| release | claude/project-thread-lgj9tk | released v1.0.0 (13 Dec 2026) | unit 153, acceptance 87, e2e 39, hub 14, Windows job and Release dry run green on PR #5 | docs/LAUNCH_SUMMARY.md, release notes `docs/releases/v1.0.0.md`, `.github/workflows/release.yml` (Actions > Release > Run workflow on main publishes v1.0.0 with the installer and source zip). Not tagged: main does not contain PRs #2 to #5 yet. See Release below. |
+| testing | feat/testing | merged (PR #3) | unit 151, acceptance 87, e2e 39, hub 14, Windows job with full flow and installer install/uninstall | Full flow QR order → KOT → GST bill → payment → receipt → shift close → owner report as unit, API and browser tests. See Testing below. |
+| demo-docs | feat/demo-docs | merged (PR #4) | unit 153, acceptance 87, e2e 39, hub 14 | `npm run db:demo` (Spice Route Kitchen with a week of trade), docs/DEMO.md, USER_GUIDE.md, ADMIN_GUIDE.md, DEPLOY.md. go-live update now keeps SMTP_URL and MAIL_FROM. See Demo data and docs below. |
+| release | claude/project-thread-lgj9tk | merged (PRs #5, #8), released v1.0.0 (13 Dec 2026) | unit 153, acceptance 87, e2e 39, hub 14, Windows job and Release dry run green on PR #5 | docs/LAUNCH_SUMMARY.md, release notes `docs/releases/v1.0.0.md`, `.github/workflows/release.yml` (Actions > Release > Run workflow on main publishes v1.0.0 with the installer and source zip). Tagged v1.0.0. See Release below. |
 | plan-onboarding-db | feat/onboarding-db-plan | merged | docs only (CI green) | docs/onboarding-plan.md (fast onboarding, also covers phase 2 items 3 and 4 where they touch onboarding) and docs/database-plan.md (tenancy, provisioning, migrations, backups, restore, tenant data tools, sync health, DR). Build order for Part B and Part C is in section 15 of each. |
 
 ## Phase 2 (v2)
@@ -32,13 +32,13 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 | # | Item | Branch | Status | Tests | Notes / blockers |
 |---|---|---|---|---|---|
 | 0 | v2 spec | feat/v2-spec | merged (PR #6) | docs only | `docs/v2-spec.md` |
-| 1 | Control center v2 | feat/v2-control-center | in review | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
+| 1 | Control center v2 | feat/v2-control-center | merged (PR #9) | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
 | 2 | Multi-outlet | feat/v2-multi-outlet | merged (PR #12) | unit 179, acceptance 92, e2e 47, hub 14, Windows job + multi-outlet hub test | Chain menu with outlet prices, outlet switcher, owner dashboard, reports and compare across outlets, copy and share menus, Add outlet, owners with several restaurants. See Multi-outlet below. |
-| 3 | Onboarding v2 | (onboarding track Part B) | in progress | | Built with Part B items 1, 2, 5, 6, 8; see Fast onboarding below |
+| 3 | Onboarding v2 | (onboarding track Part B) | merged (PRs #13, #18 to #21) | unit 295, acceptance 98, e2e 69, hub 14 | Built with Part B items 1, 2, 5, 6, 8; see Fast onboarding below |
 | 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 267, acceptance 98, e2e 59, hub 14 | See Plans and subscriptions below |
-| 5 | KDS | feat/v2-kds | done, PR #15 | unit 220, acceptance 96, e2e 53, hub 14, Windows job + KDS hub test | Stations per outlet, one KOT per station, board New/Preparing/Ready/Served with timers, Late, sound, live updates (SSE), kitchen staff role, waiters see Ready, works on the Windows app offline. See KDS below. |
-| 6 | Support and usage health | feat/v2-support | not started | | |
-| 7 | Extra POS features | feat/v2-pos-extras | not started | | |
+| 5 | KDS | feat/v2-kds | merged (PR #15) | unit 220, acceptance 96, e2e 53, hub 14, Windows job + KDS hub test | Stations per outlet, one KOT per station, board New/Preparing/Ready/Served with timers, Late, sound, live updates (SSE), kitchen staff role, waiters see Ready, works on the Windows app offline. See KDS below. |
+| 6 | Support and usage health | feat/v2-support | superseded by docs/features/roadmap-waves.md | | Now Wave 1 task 1.6 |
+| 7 | Extra POS features | feat/v2-pos-extras | superseded by docs/features/roadmap-waves.md | | Spread over Waves 1 to 4 |
 
 ## Fast onboarding (Part B)
 Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 items 3 and 4.
@@ -147,7 +147,9 @@ Built on `feat/v2-kds` (13 Dec 2026). Spec: docs/v2-spec.md section 5.
 - Styles import `build-kit/design/design-tokens.css` and `tableos-base.css` directly; app additions are in `src/web/styles/app.css`.
 
 ## Next
-All build steps are done and v1.0.0 is released from main (https://github.com/AdityaEvilIncorporated/tableos-fresh/releases/tag/v1.0.0). Next (owner): deploy with docs/LAUNCH_SUMMARY.md, set `TABLEOS_DEFAULT_SERVER_URL`, rebuild the installer.
+v1.0.0 is released from main (https://github.com/AdityaEvilIncorporated/tableos-fresh/releases/tag/v1.0.0) and phase 2 items 1 to 5 are merged. Items 6 and 7 are superseded by `docs/features/roadmap-waves.md`; the next build step is Wave 0 task 0.1 (feature registry and entitlements), prompts in `docs/features/prompts.md`. Owner: deploy with docs/LAUNCH_SUMMARY.md, set `TABLEOS_DEFAULT_SERVER_URL`, rebuild the installer.
+
+Tidy (13 Dec 2026): PR #10 (PROGRESS bookkeeping for control center v2) closed unmerged because it conflicted with main; its one change is included here. No other open PRs.
 
 ## Release
 - Released 13 Dec 2026 from main `c832702`: `TableOS-Setup-1.0.0.exe`, `tableos-1.0.0-source.zip` and SHA-256 files. Final check on main against a fresh PostgreSQL 16 database before tagging: migrate, seed, unit 153, acceptance 87, browser 39, hub 14 all passed; `db:demo` loaded 93 bills and a second run changed nothing; main CI green on Linux and Windows.
@@ -347,6 +349,19 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Onboarding board: "first real bill" is read from the bills table (first non-test bill) instead of being written by the billing code, so bills synced from the Windows app count too.
 - Welcome kit: emails cannot carry attachments yet (the outbox is plain text), so the welcome email carries the kit's text and the printable PDF is downloaded from the board. It is emailed at go-live (the invite email already covers create).
 - First-week care: an agent may also tick a check the data has not met (for example a printer fixed but not yet tested); the board shows whether each tick came from the data or an agent.
+
+## Questions
+Found while checking `docs/features/` (product-roadmap.md, feature-switches-spec.md, feature-registry.json, roadmap-waves.md) against main on 13 Dec 2026. Each says what will be built until the owner decides otherwise.
+
+1. **Registry fields missing from the JSON.** The spec (section 1) gives each entry `offline`, `whenOff`, `neverBlockClose` and `uiOnly`/`notYetBuilt`, and the sync plan prompt reads "the offline field" from `feature-registry.json`, but the JSON has none of them. Safest reading: task 0.1 adds `offline`, `when_off` and `never_block_close` to the JSON and the TypeScript registry together, so the JSON stays the seed and the agreement test covers them; `notYetBuilt` is `built: false`.
+2. **`business_type_adds` names keys that do not exist.** It lists `cafe_pack` (cafe) and `bar_pack` (bar); no feature has those keys and the packs are keyed `cafe` and `bar`. Safest reading: these mean "add the pack `cafe` / `bar`"; 0.1 fixes the JSON to name packs, and the registry test fails on any unknown key there.
+3. **QR ordering without tables.** `qr_menu_and_ordering` comes with the Cafe pack from level 2, but tables (`tables_move_and_merge`) start at level 3 and today every QR order is placed by table code. The registry gives it no dependency. Safest reading: QR ordering depends on tables until a counter QR path exists; an outlet below level 3 with the Cafe pack gets tables switched on with it.
+4. **Staff roles at levels 1 and 2.** `staff_roles` starts at level 3, but cashier and manager roles, PINs and the role table are used everywhere today (`src/core/permissions.ts`), and `staff_sign_in_and_pins` is always on. Safest reading: owner, manager and cashier always exist; the switch only gates the waiter and kitchen roles (and the kitchen role also needs `kitchen_screen_and_stations`).
+5. **58 mm paper.** Onboarding templates already let an admin choose a 58 mm printer (`src/services/templates.ts`), but ESC/POS output is 80 mm / 48 columns only and the registry marks `58_mm_paper` not built. Safest reading: keep the stored choice, print the 80 mm layout until Wave 1.3; the template screen should say 58 mm is not supported yet.
+6. **Migration numbers.** The spec says to use the next free number after `050_kds.sql`, but 050 to 059 is the KDS range. Safest reading: the feature switches track uses 060 to 069 (PG) and the next free SQLite numbers, each with the `-- rollback:` first line.
+7. **Tenant table list.** New tenant tables must go in `src/db/tables.ts`, which feeds the RLS test and also tenant export, integrity checks and restore; the spec only mentions the RLS test. Safest reading: add every new tenant table there so export and restore carry feature settings; `feature_kill_switches` stays outside (platform data).
+8. **Restaurants without a plan.** Restaurants with no `subscriptions` row (v1 and seeded ones) are unlimited and active today. Safest reading: the Grandfathered entitlement keeps them unlimited, besides the three legacy plans keeping their limits.
+9. **Owner decisions still open** (roadmap-waves.md): the monthly price of each level and pack, and which level the first five customers need. Building with price 0 and everything editable in admin until then.
 
 ## Blocked
 Nothing yet.
