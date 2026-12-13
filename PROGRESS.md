@@ -49,7 +49,7 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 | 0.2 | Features screens | feat/features-screens | not started | | Uses the admin feature API from 0.1 |
 | 0.3 | Hub entitlement snapshot | feat/hub-entitlements | not started | | Hub allows every feature until then |
 | 0.4 | Basic level without tables | feat/basic-level | not started | | Also: skip automatic bill/KOT printing when printed_bill / printed_kitchen_ticket are off |
-| 0.5 | Tax-class model | feat/tax-classes | not started | | |
+| 0.5 | Tax-class model | feat/tax-classes | in review | unit 354 | See below; docs/features/tax-classes.md |
 | 0.6 | Signed hub auto-updater | feat/hub-updater | not started | | |
 
 ### 0.1 (feat/features-core)
@@ -60,6 +60,14 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 - API: `GET /api/features` (till's outlet; the hub answers every built feature on, `source: hub`). Admin: `GET /api/admin/features`, `PUT /api/admin/features/:key/kill` (super), `GET /api/admin/restaurants/:id/features[?outletId=]`, `PUT .../features/switch`, `PATCH .../level`, `POST|DELETE .../features/overrides` (super, reason required; `limit_*` keys take `limitValue`), `POST .../addons`, `DELETE .../addons/:key` (super). `GET /api/admin/plans` lists the legacy plans as before plus `levels`.
 - Guards (`requireFeature` / `assertFeature`, `src/api/middleware/features.ts`): move/merge, cancel ticket, order notes, discounts, card payments, refunds, out-of-stock (marking back in stock always works), photo import, KDS board/stream/stations, QR sheet/codes and the public QR menu and order routes, bill and KOT reprint, network printer, opening a shift (closing always works), daily and full reports, waiter/kitchen staff, outlet switching and menu copy/share/compare, connecting a new Windows PC, the emailed day summary. Pending QR orders, KDS ticket moves, voids, payments and hub sync are never refused. `src/api/features.test.ts` checks every guard off and on.
 - Limits: `assertWithinLimit` reads through `limitOf` (override, then plan_features, then the plan's column; no plan = unlimited). Same limits and messages for Starter, Growth and Chain; saving a plan keeps its plan_features rows in step.
+
+### 0.5 (feat/tax-classes)
+- Engine `src/core/tax.ts`: classes `gst_0/5/12/18`, `exempt`, and (possible, not offered yet) `gst_<rate>_incl`, `vat_<bp>`, `vat_<bp>_incl`; GST regime `regular` / `composition` / `unregistered`. `computeBill` (src/core/gst.ts) runs through it unchanged. Design: docs/features/tax-classes.md.
+- Golden tests recorded from the GST-only code before the change: `src/core/tax-golden.test.ts`, `src/api/tax-golden.test.ts` (bills, invoice numbers, receipts byte for byte, reports).
+- Migrations: PG and SQLite `070_tax_classes.sql` (restaurants.tax_regime, tax_class on menu_items / order_items / bill_lines, bills.tax_regime, vat_paise). NULL class = GST at gst_rate; existing restaurants stay regular.
+- Setting: setup wizard (Not registered / Composition scheme) and `GET|PUT /api/admin/restaurants/:id/tax` (super admin, reason, audited). No control-center screen yet.
+- Tested on a level 5 bar with every pack, two outlets and four tills billing at once, then level 1; hub offline (also on Windows) and hub-to-cloud sync.
+- Ops: invoice counter checks in backups and integrity now skip setup-wizard TEST- bills (they made nightly backups red for a restaurant that printed its training bill before go-live).
 
 ## Fast onboarding (Part B)
 Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 items 3 and 4.
