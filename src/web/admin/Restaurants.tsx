@@ -1,3 +1,4 @@
+import { RestaurantChecks, RestaurantData } from './DataPages.tsx';
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router';
 import { formatPaise } from '../../shared/money.ts';
@@ -106,6 +107,14 @@ export function AdminNav() {
         <NavLink className="btn small" to="/admin/plans">
           <Icon name="workspace_premium" />
           Plans
+        </NavLink>
+        <NavLink className="btn small" to="/admin/backups">
+          <Icon name="backup" />
+          Backups
+        </NavLink>
+        <NavLink className="btn small" to="/admin/health">
+          <Icon name="monitor_heart" />
+          DB health
         </NavLink>
         <NavLink className="btn small" to="/admin/templates">
           <Icon name="dashboard_customize" />
@@ -751,7 +760,9 @@ export function RestaurantPage() {
           <p className="muted">Nothing yet.</p>
         )}
       </section>
-      {isSuper(me) ? (
+      {isSuper(me) ? <RestaurantData id={r.id} onChanged={() => void load()} /> : null}
+      {isSuper(me) ? <RestaurantChecks id={r.id} /> : null}
+      {isSuper(me) && (r.status as string) !== 'archived' && (r.status as string) !== 'deleted' ? (
         <section className="card pad stack" aria-label="Status">
           {r.status === 'active' ? (
             confirming ? (

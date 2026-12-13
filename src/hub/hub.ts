@@ -5,7 +5,7 @@ import path from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
 import { setCookie } from 'hono/cookie';
-import type { AppEnv } from '../api/app.ts';
+import { APP_VERSION, type AppEnv } from '../api/app.ts';
 import { TERMINAL_COOKIE, newToken, tokenHash } from '../api/middleware/pos.ts';
 import { AppError, badRequest } from '../core/errors.ts';
 import { Limiter } from '../core/limiter.ts';
@@ -120,7 +120,7 @@ export async function createHub(o: HubOptions): Promise<Hub> {
   if (o.mode === 'existing' && o.serverUrl) setMeta(store.db, 'server_url', o.serverUrl);
 
   const localKey = o.localKey ?? randomBytes(24).toString('base64url');
-  const sync = new SyncClient(store);
+  const sync = new SyncClient(store, { appVersion: APP_VERSION, dataDir: o.dataDir });
   const ctx: HubContext = {
     store,
     localKey,

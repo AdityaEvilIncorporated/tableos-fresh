@@ -1,3 +1,4 @@
+import { databaseRoutes } from './database.ts';
 import { asAdmin } from '../../db/tenant.ts';
 import { kickOutbox } from '../../server/mailer.ts';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
@@ -463,5 +464,6 @@ export function adminRoutes() {
     return c.json({ setupLink: out.setup.link, expiresAt: out.setup.expiresAt, message: `New setup link for ${out.admin.email}. It works once, for 24 hours, and replaces older links.` }, 201);
   });
 
+  databaseRoutes(r, { superOnly, actor, now, tx, json, baseUrl: publicBaseUrl });
   return r;
 }

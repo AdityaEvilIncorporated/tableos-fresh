@@ -6,7 +6,7 @@ import {
 /** Settings the hub keeps in its own database, so a backup carries them too. */
 export type MetaKey =
   | 'server_url' | 'token' | 'terminal_id' | 'restaurant_id' | 'outlet_id' | 'pairing_code'
-  | 'catalog_version' | 'needs_resync' | 'replaced' | 'applying' | 'last_sync_at';
+  | 'catalog_version' | 'needs_resync' | 'replaced' | 'applying' | 'last_sync_at' | 'sync_epoch' | 'orphans_sent';
 
 export function getMeta(db: SqliteDb, key: MetaKey): string | null {
   const r = db.prepare('SELECT value FROM hub_meta WHERE key = ?').get(key) as { value: string | null } | undefined;
@@ -67,6 +67,15 @@ function sqlValue(v: unknown): unknown {
 
 type Mode = 'replace' | 'ignore';
 /** Upsert one row that came from the cloud. Counters only move forward. */
+/**
+ * The hub knows two states: active, or blocked (suspended). Draft counts as active; archived and deleted restaurants
+ * are blocked like a suspended one (the SQLite CHECK keeps the original two values).
+ */
+export function hubRestaurant(row: Record<string, unknown>) {
+  const status = row.status === 'suspended' || row.status === 'archived' || row.status === 'deleted' ? 'suspended' : 'active';
+  return { ...row, status };
+}
+
 export function upsertRow(db: SqliteDb, table: string, row: Record<string, unknown>, mode: Mode = 'replace') {
   const known = sqliteColumns(db, table);
   const cols = Object.keys(row).filter((c) => known.includes(c));
@@ -96,7 +105,7 @@ export function applying(db: SqliteDb, fn: () => void) {
 /** Load a full snapshot from the cloud (connect, replacement PC, or the first sync after a restore). */
 export function applySnapshot(db: SqliteDb, snap: Snapshot) {
   applying(db, () => {
-    upsertRow(db, 'restaurants', snap.restaurant);
+    upsertRow(db, 'restaurants', hubRestaurant(snap.restaurant));
     upsertRow(db, 'outlets', snap.outlet);
     upsertRow(db, 'terminals', snap.terminal);
     for (const t of [...CATALOG_TABLES, ...OPERATIONAL_TABLES, ...COUNTER_TABLES]) {
@@ -117,7 +126,7 @@ export interface Pull {
 /** Apply what the cloud owns: restaurant status, printer settings when newer, catalog, new QR orders and counters. */
 export function applyPull(db: SqliteDb, p: Pull) {
   applying(db, () => {
-    upsertRow(db, 'restaurants', p.restaurant);
+    upsertRow(db, 'restaurants', hubRestaurant(p.restaurant));
     const local = db.prepare('SELECT updated_at FROM outlets WHERE id = ?').get(p.outlet.id) as { updated_at: string } | undefined;
     const cloudAt = new Date(String(p.outlet.updated_at)).getTime();
     const { hub_terminal_id: _h, last_seen_at: _l, ...outlet } = p.outlet;

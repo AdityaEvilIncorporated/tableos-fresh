@@ -13,6 +13,21 @@ let appPool: pg.Pool | undefined;
  */
 export const POOL_DEFAULTS = { app: 6, owner: 3, idleTimeoutMillis: 10_000 };
 
+/**
+ * Query timeouts (C5). A till request never needs more than a few seconds; a stuck query is cancelled instead of
+ * holding a connection. The owner pool runs admin work and exports, so it gets longer. A transaction left open is
+ * closed by the server after a minute.
+ */
+export const TIMEOUT_DEFAULTS = { appStatementMs: 15_000, ownerStatementMs: 120_000, idleInTransactionMs: 60_000 };
+
+export function timeouts(env: NodeJS.ProcessEnv = process.env) {
+  return {
+    app: envInt('DB_STATEMENT_TIMEOUT_MS', TIMEOUT_DEFAULTS.appStatementMs, env),
+    owner: envInt('DB_OWNER_STATEMENT_TIMEOUT_MS', TIMEOUT_DEFAULTS.ownerStatementMs, env),
+    idleInTransaction: envInt('DB_IDLE_IN_TRANSACTION_MS', TIMEOUT_DEFAULTS.idleInTransactionMs, env),
+  };
+}
+
 function envInt(name: string, fallback: number, env: NodeJS.ProcessEnv = process.env) {
   const v = Number(env[name]);
   return Number.isInteger(v) && v > 0 ? v : fallback;
@@ -34,6 +49,8 @@ export function getOwnerPool(): pg.Pool {
     connectionString: process.env.DATABASE_URL ?? process.env.ADMIN_DATABASE_URL,
     max: poolSizes().owner,
     idleTimeoutMillis: POOL_DEFAULTS.idleTimeoutMillis,
+    statement_timeout: timeouts().owner,
+    idle_in_transaction_session_timeout: timeouts().idleInTransaction,
   });
   return ownerPool;
 }
@@ -44,6 +61,8 @@ export function getAppPool(): pg.Pool {
     connectionString: process.env.APP_DATABASE_URL ?? process.env.DATABASE_URL,
     max: poolSizes().app,
     idleTimeoutMillis: POOL_DEFAULTS.idleTimeoutMillis,
+    statement_timeout: timeouts().app,
+    idle_in_transaction_session_timeout: timeouts().idleInTransaction,
   });
   return appPool;
 }

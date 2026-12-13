@@ -100,8 +100,18 @@ Cloud Run → `tableos` → Logs.
 - **New version**: pull the latest code in Cloud Shell, then `npx go-live update --project my-tableos --apply`
   (build, migrate, deploy, smoke check). Rebuild the installer (section 6, step 2) when the Windows app changed.
 - **Costs**: Google Cloud console → Billing. Set a budget alert there (Billing → Budgets & alerts).
-- **Backups**: Cloud SQL makes automatic daily backups. For a copy you keep: Cloud SQL → `tableos-db` → Export.
+- **Backups** (made by `go-live`): 30 daily Cloud SQL backups, 7 days of point-in-time recovery, and a nightly job
+  (`tableos-backup`, 04:00 IST) that exports to `gs://my-tableos-tableos-backups` in a second Indian region, checks the copy,
+  runs data checks and retention, and emails alerts. Status: control center → Backups and DB health. Runbooks:
+  docs/DB_RUNBOOK.md and docs/runbook-restore.md. Deployments made before this version get it all with `go-live update --apply`.
+- **Alerts**: `go-live` creates an email channel to the admin email (or `--alert-email`) and alert policies for database CPU,
+  connections and storage, server errors and a failed backup job.
+- **Database passwords**: rotate every 90 days with `npx go-live rotate-db-password --project my-tableos --apply` (quiet hour).
+- **Staging**: a second project made the same way (`npx go-live --project my-tableos-staging …`) has its own database, backups
+  and alerts. Load it with `npm run db:seed-load` against the staging database (docs/load-test.md); never copy production data.
 - **Remove everything** (deletes all restaurant data): `npx go-live teardown --project my-tableos --apply --confirm my-tableos`.
+  It first exports the database to the backup bucket (kept), and the instance's final backup is kept 365 days. If that export
+  fails, nothing is deleted.
 
 ## 8. Known limits that affect deployment
 - The public address is the Cloud Run `…run.app` address. A custom domain is not handled by `go-live` in this version: if you map

@@ -35,7 +35,7 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 | 1 | Control center v2 | feat/v2-control-center | in review | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
 | 2 | Multi-outlet | feat/v2-multi-outlet | merged (PR #12) | unit 179, acceptance 92, e2e 47, hub 14, Windows job + multi-outlet hub test | Chain menu with outlet prices, outlet switcher, owner dashboard, reports and compare across outlets, copy and share menus, Add outlet, owners with several restaurants. See Multi-outlet below. |
 | 3 | Onboarding v2 | (onboarding track Part B) | in progress | | Built with Part B items 1, 2, 5, 6, 8; see Fast onboarding below |
-| 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 227, acceptance 96, e2e 55, hub 14 | See Plans and subscriptions below |
+| 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 267, acceptance 98, e2e 59, hub 14 | See Plans and subscriptions below |
 | 5 | KDS | feat/v2-kds | done, PR #15 | unit 220, acceptance 96, e2e 53, hub 14, Windows job + KDS hub test | Stations per outlet, one KOT per station, board New/Preparing/Ready/Served with timers, Late, sound, live updates (SSE), kitchen staff role, waiters see Ready, works on the Windows app offline. See KDS below. |
 | 6 | Support and usage health | feat/v2-support | not started | | |
 | 7 | Extra POS features | feat/v2-pos-extras | not started | | |
@@ -46,8 +46,8 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 | # | Piece | Branch | Status | Tests | Notes |
 |---|---|---|---|---|---|
 | B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | merged (PR #13) | unit 208, acceptance 96, e2e 50, hub 14 | See below |
-| 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 227, acceptance 96, e2e 55, hub 14 | See below |
-| B3 | Fast menu import | feat/v2-menu-import | not started | | |
+| 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 267, acceptance 98, e2e 59, hub 14 | See below |
+| B3 | Fast menu import | feat/v2-menu-import | merged (PR #18) | unit 278, acceptance 98, e2e 62, hub 14 | See below |
 | B4 | Bulk setup | feat/v2-bulk-setup | in review | see PR | See below |
 | B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
 | B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | not started | | |
@@ -67,6 +67,12 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 - Limits: tills, staff and outlets checked when adding one (403 plan_limit with a plain message).
 - No payment gateway: invoices (TOS/<year>/<number>) and Mark paid record a manual payment through the same function a gateway will call later (payment_records.source).
 - Usage snapshot every hour for the usage history.
+
+### B4 Bulk setup (feat/v2-bulk-setup)
+- Tables: "Add many tables" takes ranges like `T1-T20, R1-R5` with seats each; all or nothing when a name already exists. "Print all QR codes (PDF)" gives A4 sheets, 12 a page.
+- Staff: one line per person ("Ravi - cashier"), up to 50; random PINs shown once with a PIN slip PDF. Staff limit of the plan is checked for the whole batch.
+- Copy setup (admin, restaurant page): copy menu, table layout, kitchen stations and printer settings from another restaurant's outlet code. Audited as restaurant.setup_copied.
+- PDFs come from a small built-in writer (src/core/pdf.ts); the rupee sign prints as "Rs".
 
 ## Control center v2
 Built on `feat/v2-control-center` (13 Dec 2026). Spec: docs/v2-spec.md section 1.
@@ -89,18 +95,18 @@ Built on `feat/v2-multi-outlet` (13 Dec 2026). Spec: docs/v2-spec.md section 2 (
 - Local run on a fresh PostgreSQL 16 database: typecheck clean, unit 179, acceptance 92, e2e 47, hub 14.
 
 ## Part C: database management
-Plan: `docs/database-plan.md` (build order in section 15). Runbooks: `docs/runbook-migrations.md`.
+Plan: `docs/database-plan.md` (build order in section 15). Runbooks: `docs/DB_RUNBOOK.md`, `docs/runbook-migrations.md`, `docs/runbook-restore.md`; `docs/load-test.md`, `docs/data-protection.md`.
 
 | # | Item | Branch | Status | Tests | Notes / blockers |
 |---|---|---|---|---|---|
-| C1 | Provisioning and migrations | feat/db-c1-migrations | in review | unit 185, acceptance 92, e2e 44, hub 14 | Pools app 6 / owner 3 with 10 s idle and a start-up budget warning; roles `tableos_admin` (asAdmin, no DDL, insert-only audit) and `tableos_readonly`; runner checksums, `--dry-run`, `--status`, lock/statement timeouts, `-- tableos:no-transaction`, rollback notes; `provision_restaurant()` idempotent on request id (admin create uses it); CI job `migrate-copy` from the last `v*` tag. Migration 030. |
-| C2 | Backups | feat/db-c2-backups | not started | | |
-| C3 | Restore tools | feat/db-c3-restore | not started | | |
-| C4 | Tenant data tools | feat/db-c4-tenant-data | not started | | |
-| C5 | Health and performance | feat/db-c5-health | not started | | |
-| C6 | Hub sync management | feat/db-c6-hub-sync | not started | | |
-| C7 | Audit and compliance | feat/db-c7-audit | not started | | |
-| C8 | Environments and load test | feat/db-c8-staging-load | not started | | |
+| C1 | Provisioning and migrations | feat/db-c1-migrations | merged (#11) | unit 199, acceptance 92, e2e 47, hub 14 | Pools app 6 / owner 3 with 10 s idle and a start-up budget warning; roles `tableos_admin` (asAdmin, no DDL, insert-only audit) and `tableos_readonly`; runner checksums, `--dry-run`, `--status`, lock/statement timeouts, `-- tableos:no-transaction`, rollback notes; `provision_restaurant()` idempotent on request id (admin create uses it); CI job `migrate-copy` from the last `v*` tag. Migration 030. |
+| C2 | Backups | feat/db-c2-backups | merged (#14) | unit 235, acceptance 98, e2e 53, hub 14 | go-live: 30 Cloud SQL backups, PITR 7 days, off-site bucket (daily 35 d, monthly 400 d, final), nightly `tableos-backup` job (export, verify into scratch DB, alerts), final export before teardown. `backup_runs` table, `npm run db:backup`, admin Backups page with alerts. Migration 031. |
+| C3 | Restore tools | feat/db-c2-backups | merged (#14) | (same run) | `npm run db:restore` (plan, then `--apply`): whole DB from backup, point in time, one restaurant (merge or replace), switch-over; sync epoch makes hubs resend; `npm run db:restore-drill`. docs/runbook-restore.md. Migration 032, SQLite 006. |
+| C4 | Tenant data tools | feat/db-c2-backups | merged (#14) | (same run) | Export zip (CSV + JSON + manifest checksums, GST summary), owner exports too, 5 per hour; import as move or clone; archive, delete (30-day window), restore, permanent removal needs a fresh export and the typed name; audit on each. Migration 033. |
+| C5 | Health and performance | feat/db-c5-health | in review | unit 260, acceptance 98, e2e 57, hub 14 | Migration 034 indexes (EXPLAIN tests under the app role); query timeouts (app 15 s, admin 2 min, idle transaction 1 min); data checks per restaurant and nightly (tenant links, orphans, invoice gaps and counters, bill totals, payments); retention job; DB health page; go-live alert policies and `rotate-db-password`. |
+| C6 | Hub sync management | feat/db-c5-health | in review | (same run) | `hub_status` reported on each pull (version, queue, oldest unsent, size, last backup); hub list with green/amber/red; Resend 24 h (sync epoch per outlet); `sync_conflicts` (overwrote newer, replaced PC); a replaced PC hands its unsent changes to support, never into the outlet; restore tells the owner when the old PC had unsent changes. |
+| C7 | Audit and compliance | feat/db-c5-health | in review | (same run) | Admin audit on every admin data action (exports, downloads, archive, delete, purge, import, resync, conflict resolved, break glass); owner exports in the activity log; owner Data page; retention rules; docs/data-protection.md. |
+| C8 | Environments and load test | feat/db-c5-health | in review | (same run) | Staging = second go-live project (docs/DEPLOY.md); `npm run db:seed-load` (50 restaurants, 1,000 tills, 40,000 past orders in 26 s); `npm run load:run`; results in docs/load-test.md (1,807 bills a minute at realistic pace, p99 under 0.6 s, 0 errors). |
 
 ## KDS
 Built on `feat/v2-kds` (13 Dec 2026). Spec: docs/v2-spec.md section 5.
@@ -294,6 +300,18 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Multi-outlet: a manager can move a till only with an owner or manager PIN of the target outlet (staff records are not linked across outlets).
 - Multi-outlet: the owner menu screen asks for hidden chain items (`/api/menu?all=1`) only when the restaurant has more than one outlet.
 - Plans: a restaurant with no subscription row (created before plans) has no limits and never goes read only; changing its plan creates one. Limits count tills seen in the last 30 days, not revoked ones. Agents may change plan or extend trial only before go-live; invoices are for super admin and support; Mark paid is super admin only.
+- Database: one PR for C2–C4 (they share the run log, restore code and admin screens).
+- Database: `migrate-copy` runs acceptance on a second database without demo data because a locked print test depends on order of data.
+- Database: a clone import brings menu and tables only; a move brings everything, staff come inactive without PINs and the owner gets a new invite.
+- Database: permanent removal keeps admin audit rows (restaurant id set to null, kept in details) and needs an export made in the last 7 days.
+- Database: archived and deleted restaurants are closed to tills, QR and sign-in; the Windows app sees them as suspended.
+- Database: C5 to C8 ship in one PR (they share the health page, the hub status table and the docs).
+- Database: indexes in 034 are plain CREATE INDEX (tables are small before launch); later ones on big tables use CONCURRENTLY.
+- Database: hub health uses business hours 9 am to 11 pm IST for the no-sync alarms, so PCs switched off at night are not red.
+- Database: a replaced PC's unsent changes are kept as conflict reports and never applied, because the new PC owns the invoice numbers.
+- Database: no archive schema yet; retention only purges operational rows. Bills and orders stay (GST, 8 years); archiving is due when data reaches 2 years (2028).
+- Database: `daily_outlet_stats` from the plan is not built yet: the dashboard reads indexed per-restaurant, per-date queries (010). Build it if the dashboard gets slow with many restaurants.
+- Database: local backups restore through SQL (pg_restore to a file, then psql) so a newer pg_dump client works with an older server.
 
 - KDS: stations are kept by code (kitchen, bar, ...) and a category stores the code, so a chain category maps to the same station at every outlet; an outlet without saved stations uses Kitchen and Bar (15 minutes).
 - KDS: the live board uses Server-Sent Events that re-check the board every second (works the same on the cloud and the hub, and picks up changes synced from a hub); the screen falls back to a 5-second refresh while the stream is down.
