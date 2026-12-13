@@ -24,6 +24,7 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | testing | feat/testing | done, waiting on PR | unit 151, acceptance 87, e2e 39, hub 14, Windows job with full flow and installer install/uninstall | Full flow QR order → KOT → GST bill → payment → receipt → shift close → owner report as unit, API and browser tests. See Testing below. |
 | demo-docs | feat/demo-docs | done, waiting on PR #4 | unit 153, acceptance 87, e2e 39, hub 14 | `npm run db:demo` (Spice Route Kitchen with a week of trade), docs/DEMO.md, USER_GUIDE.md, ADMIN_GUIDE.md, DEPLOY.md. go-live update now keeps SMTP_URL and MAIL_FROM. See Demo data and docs below. |
 | release | claude/project-thread-lgj9tk | released v1.0.0 (13 Dec 2026) | unit 153, acceptance 87, e2e 39, hub 14, Windows job and Release dry run green on PR #5 | docs/LAUNCH_SUMMARY.md, release notes `docs/releases/v1.0.0.md`, `.github/workflows/release.yml` (Actions > Release > Run workflow on main publishes v1.0.0 with the installer and source zip). Not tagged: main does not contain PRs #2 to #5 yet. See Release below. |
+| plan-onboarding-db | feat/onboarding-db-plan | merged | docs only (CI green) | docs/onboarding-plan.md (fast onboarding, also covers phase 2 items 3 and 4 where they touch onboarding) and docs/database-plan.md (tenancy, provisioning, migrations, backups, restore, tenant data tools, sync health, DR). Build order for Part B and Part C is in section 15 of each. |
 
 ## Phase 2 (v2)
 Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with the fast-onboarding track (Part B), not twice.
@@ -199,6 +200,8 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - v2 spec: onboarding v2 (item 3) and plans (item 4) overlap the fast-onboarding track Part B; the spec lists their requirements as acceptance criteria for Part B so they are built once.
 - v2 spec: admin roles are kept in a new `admin_accounts` table rather than a Better Auth user field, so the auth schema stays generated; existing admins become super admins.
 - v2 spec: "view as owner" is read-only admin endpoints gated by a logged start (30 min window), with no owner session, so it cannot be used to act as the owner.
+- Onboarding plan (13 Dec 2026): the 20-minute target runs from `Create restaurant` to the first real bill, with menu, tables and staff prepared before the visit on a `draft` restaurant; GSTIN and FSSAI move to a go-live gate ("Not registered for GST" is an explicit choice); test bills use a training mode with a `TEST-` series so real invoice numbers start clean; new admin role `agent`; photo/PDF menu extraction only when a server key is set and always needs a human tick; trial starts at go-live.
+- Database plan (13 Dec 2026): keep shared Postgres with RLS; first fix pool sizes (4 instances x 15 = 60 can exceed the 50-connection default on db-g1-small); 30 daily backups, 7-day PITR, daily off-site export to a second region, final backup on teardown; restores always go to a new instance first; expand/contract migrations with checksums and dry run; RPO 5 min / RTO 1 h for instance loss.
 
 ## Blocked
 Nothing yet.
