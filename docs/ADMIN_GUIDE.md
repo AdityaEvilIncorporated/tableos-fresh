@@ -39,6 +39,19 @@ accounts and looking after the server. Setting up the server for the first time 
 6. **Copy setup** (restaurant page): type another restaurant's outlet code under `Copy from`, tick what to copy (Menu, Table
    layout, Kitchen stations, Printer settings) → `Copy setup`. Tables get this outlet's own codes; staff and PINs are never
    copied. Super admins and the assigned onboarding agent can do this; it is in the admin audit log.
+7. **Onboarding board** (`Onboarding board` in the control center bar): every restaurant from draft to live, and those
+   confirmed in the last 7 days. Each card shows the agent, stage, time in this stage, time from create to the first real bill
+   (`First real bill` with the time once it happened), a blocked reason and the last activity. A card is marked `Stuck` after
+   24 hours without a stage change (the assigned agent also gets one email per stage when email is set up), and a draft older
+   than 30 days is marked too. The tiles show how many are onboarding, the median and average time from create to first bill
+   over the last 30, the share within 20 minutes, and the most common blocked step.
+   - `Resend invite` (same link), `Open` (the restaurant page, for `View as owner` and a new invite link), `Welcome kit (PDF)`
+     (sign-in steps without any password, a one-page staff guide and the table QR cards), `Mark blocked` with a reason, and
+     `Unblock`. Blocking and every first-week tick are in the admin audit log. Agents can act only on their own restaurants.
+   - **First-week care** (live restaurants): day 1, 3 and 7 checks. Checks the data can answer (first real bill, real printer,
+     no failed prints, bills on 2 days, staff using their own PINs, a shift closed every day with bills) tick themselves; tick
+     the others after calling the owner (menu edits looked at, owner opened Reports, no support questions open). When every
+     check is ticked, press `Go-live confirmed`.
 
 ## 3. Suspending and reactivating
 `Suspend` (confirm with `Yes, suspend`) is for unpaid accounts or abuse. While suspended:

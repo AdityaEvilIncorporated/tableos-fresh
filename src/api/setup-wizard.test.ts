@@ -25,7 +25,7 @@ describe('go-live gate rows', () => {
     expect(rows.filter((r) => r.required && !r.ok).map((r) => r.key)).toEqual(['details', 'gst', 'test_bill']);
   });
   it('warns about alcohol for a bar template', () => {
-    expect(gateRows({ ...base, template_data: { alcohol: true } }).find((r) => r.key === 'alcohol')?.required).toBe(false);
+    expect(gateRows({ ...base, template_data: { outsideGst: ['Beer'] } }).find((r) => r.key === 'alcohol')?.required).toBe(false);
   });
 });
 

@@ -104,6 +104,19 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     setTimeout(meter, 30_000).unref();
     setInterval(meter, 3600_000).unref();
   }
+  // Onboarding stuck alerts (24 hours without a stage change): same switch as the usage meter.
+  if (process.env.NODE_ENV === 'production' || process.env.ONBOARDING_ALERTS === 'on') {
+    const { alertStuck } = await import('../services/onboarding-board.ts');
+    const { emailConfigured } = await import('../services/restaurants.ts');
+    const { asAdmin } = await import('../db/tenant.ts');
+    const { kickOutbox } = await import('./mailer.ts');
+    const check = () =>
+      void asAdmin((db) => alertStuck(db, new Date(), emailConfigured()))
+        .then((r) => r.emailed && kickOutbox())
+        .catch((e) => console.error('stuck alerts', e));
+    setTimeout(check, 60_000).unref();
+    setInterval(check, 3600_000).unref();
+  }
   const { checkConnectionBudget } = await import('../db/pg.ts');
   void checkConnectionBudget();
   console.log(`TableOS listening on http://localhost:${port}`);

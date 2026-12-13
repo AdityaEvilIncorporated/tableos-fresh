@@ -393,3 +393,7 @@ img.qr { display: block; }
 @media (max-width: 760px) {
   .setup-steps { grid-template-columns: 1fr 1fr; }
 }
+
+/* Onboarding board */
+.board-card.stuck { border-left: 4px solid var(--busy-fg); }
+.care-list li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); align-items: center; }

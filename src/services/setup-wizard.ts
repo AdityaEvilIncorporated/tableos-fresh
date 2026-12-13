@@ -55,7 +55,9 @@ async function facts(db: Db, restaurantId: string, outletId: string) {
 export function gateRows(f: Record<string, unknown>): GateRow[] {
   const stage = (f.stage ?? 'live') as Stage;
   const gstOk = f.gst_registered === false || (typeof f.gstin === 'string' && GSTIN.test(f.gstin));
-  const alcohol = Boolean((f.template_data as { alcohol?: boolean } | null)?.alcohol);
+  // Templates list items sold outside GST (alcohol, state VAT) under outsideGst.
+  const outside = (f.template_data as { outsideGst?: unknown } | null)?.outsideGst;
+  const alcohol = Array.isArray(outside) && outside.length > 0;
   const rows: GateRow[] = [
     { key: 'details', label: 'Restaurant details (address, FSSAI)', required: true,
       ok: Boolean(String(f.address ?? '').trim()) && typeof f.fssai === 'string' && FSSAI.test(f.fssai), hint: 'Add the address and the 14-digit FSSAI licence number.' },

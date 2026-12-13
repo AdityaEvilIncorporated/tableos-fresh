@@ -29,6 +29,8 @@ No payment gateway, SMS or WhatsApp account is needed in this version.
 | `SMTP_URL` (optional) | Outgoing email server, like `smtps://user:pass@smtp.example.com:465` | **You** | Secret Manager `tableos-smtp-url`, attached to the service (section 5) |
 | `ANTHROPIC_API_KEY` (optional) | Turns on "Read menu from a photo or PDF" in Fast import. Without it, owners still import CSV and Excel | **You** | Secret Manager `tableos-anthropic-key`, attached to the service like `SMTP_URL` |
 | `INSTALLER_URL` (optional) | Where owners download the Windows installer, shown on the setup readiness page (`/setup/ready`) | **You** | Plain variable, for example the GitHub release asset link |
+| `SUPPORT_PHONE`, `SUPPORT_EMAIL` (optional) | Printed in the welcome kit and the welcome email | **You** | Plain variables |
+| `ONBOARDING_ALERTS` (optional) | `on` sends stuck-onboarding emails outside production (always on in production) | **You** | Plain variable |
 | `MAIL_FROM` (optional) | Sender shown on emails, like `Spice Route via TableOS <no-reply@yourdomain.in>`; defaults to `TableOS <no-reply@tableos.invalid>` | **You** | Cloud Run service variables (section 5) |
 | `TABLEOS_DEFAULT_SERVER_URL` | Server address pre-filled on the Windows app's first-run screen | **You** | GitHub → Settings → Secrets and variables → Actions → **Variables** (section 6) |
 | Admin email | The first control center admin | **You** | `go-live --admin-email` |

@@ -40,6 +40,12 @@ export async function bulkTables(db: Db, s: OutletScope, body: Record<string, un
 /** One A4 PDF with 12 QR codes a page: table name, restaurant name and "Scan to order". Table codes do not change. */
 export async function qrSheet(tables: { label: string; code: string }[], restaurant: string, baseUrl: string): Promise<Buffer> {
   const doc = new PdfDoc(`${restaurant} table QR codes`);
+  addQrPages(doc, tables, restaurant, baseUrl);
+  return doc.toBuffer();
+}
+
+/** Table cards, 12 an A4 page, added to `doc` (the QR sheet and the welcome kit share them). */
+export function addQrPages(doc: PdfDoc, tables: { label: string; code: string }[], restaurant: string, baseUrl: string) {
   const cols = 3;
   const rows = 4;
   const margin = 28;
@@ -62,7 +68,6 @@ export async function qrSheet(tables: { label: string; code: string }[], restaur
     page.text(x + cw / 2, top - side - 52, fit(restaurant, 10, cw - 16), 10, { align: 'center', gray: 0.25 });
     page.text(x + cw / 2, top - side - 68, 'Scan to order', 11, { bold: true, align: 'center' });
   }
-  return doc.toBuffer();
 }
 
 // ---------- staff ----------
