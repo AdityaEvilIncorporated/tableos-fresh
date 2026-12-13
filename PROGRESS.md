@@ -47,7 +47,7 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 |---|---|---|---|---|---|
 | B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | merged (PR #13) | unit 208, acceptance 96, e2e 50, hub 14 | See below |
 | 4 | Plans and subscriptions | feat/v2-plans | not started | | |
-| B3 | Fast menu import | feat/v2-menu-import | in review | unit 230, acceptance 96, e2e 56, hub 14 | See below |
+| B3 | Fast menu import | feat/v2-menu-import | in review | unit 231, acceptance 96, e2e 56, hub 14 | See below |
 | B4 | Bulk setup | feat/v2-bulk-setup | not started | | |
 | B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
 | B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | not started | | |
