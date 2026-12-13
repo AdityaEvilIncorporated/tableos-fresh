@@ -35,7 +35,7 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 | 1 | Control center v2 | feat/v2-control-center | in review | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
 | 2 | Multi-outlet | feat/v2-multi-outlet | merged (PR #12) | unit 179, acceptance 92, e2e 47, hub 14, Windows job + multi-outlet hub test | Chain menu with outlet prices, outlet switcher, owner dashboard, reports and compare across outlets, copy and share menus, Add outlet, owners with several restaurants. See Multi-outlet below. |
 | 3 | Onboarding v2 | (onboarding track Part B) | in progress | | Built with Part B items 1, 2, 5, 6, 8; see Fast onboarding below |
-| 4 | Plans and subscriptions | feat/v2-plans | not started | | After Part B item 1 |
+| 4 | Plans and subscriptions | feat/v2-plans | in review | unit 195, acceptance 96, e2e 52, hub 14 | See Plans and subscriptions below |
 | 5 | KDS | feat/v2-kds | not started | | |
 | 6 | Support and usage health | feat/v2-support | not started | | |
 | 7 | Extra POS features | feat/v2-pos-extras | not started | | |
@@ -46,7 +46,7 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 | # | Piece | Branch | Status | Tests | Notes |
 |---|---|---|---|---|---|
 | B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | merged (PR #13) | unit 188, acceptance 96, e2e 50, hub 14 | See below |
-| 4 | Plans and subscriptions | feat/v2-plans | not started | | |
+| 4 | Plans and subscriptions | feat/v2-plans | in review | unit 195, acceptance 96, e2e 52, hub 14 | See below |
 | B3 | Fast menu import | feat/v2-menu-import | not started | | |
 | B4 | Bulk setup | feat/v2-bulk-setup | not started | | |
 | B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
@@ -60,6 +60,13 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 - Roles: super admin and onboarding agent create; support gets the v2 refusal; agents only view as owner on restaurants assigned to them. Seed adds `agent@tableos.test` / `demo-agent-pass`.
 - Screens: Add restaurant form (desktop and 360 px), invite card with QR and WhatsApp, Onboarding card on the restaurant page (draft actions, send invite again), Templates screen.
 - Tests: `src/api/onboarding-v2.test.ts`, `tests/acceptance/onboarding-v2/create.spec.ts`, `tests/e2e/onboarding-v2.spec.ts` (axe at 360 and 1366 px). Windows job: hub schema change only (columns), covered by the existing hub tests.
+
+### Plans and subscriptions (feat/v2-plans)
+- Plans page (/admin/plans): Starter, Growth, Chain with limits and price; super admins edit. Plan card on each restaurant: status, usage against limits, change plan, extend trial, invoices.
+- Trial (14 days) starts at go-live; then grace (7 days, banner on the POS), then read only: new orders, bills and QR accepts are refused (403 plan_read_only); viewing, reprints and closing shifts still work. The Windows app gets the state at each sync.
+- Limits: tills, staff and outlets checked when adding one (403 plan_limit with a plain message).
+- No payment gateway: invoices (TOS/<year>/<number>) and Mark paid record a manual payment through the same function a gateway will call later (payment_records.source).
+- Usage snapshot every hour for the usage history.
 
 ## Control center v2
 Built on `feat/v2-control-center` (13 Dec 2026). Spec: docs/v2-spec.md section 1.
@@ -261,6 +268,7 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Multi-outlet: giving an existing owner account a second restaurant needs the admin to tick "Owner already uses TableOS"; without it the v1 "email already exists" refusal stands.
 - Multi-outlet: a manager can move a till only with an owner or manager PIN of the target outlet (staff records are not linked across outlets).
 - Multi-outlet: the owner menu screen asks for hidden chain items (`/api/menu?all=1`) only when the restaurant has more than one outlet.
+- Plans: a restaurant with no subscription row (created before plans) has no limits and never goes read only; changing its plan creates one. Limits count tills seen in the last 30 days, not revoked ones. Agents may change plan or extend trial only before go-live; invoices are for super admin and support; Mark paid is super admin only.
 
 ## Blocked
 Nothing yet.

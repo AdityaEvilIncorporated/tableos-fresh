@@ -76,7 +76,7 @@ describe.skipIf(!hasDb)('multi-outlet: chain menu, overrides, switching, reports
     const code = rnd(4);
     email = `multi-${code.toLowerCase()}@example.test`;
     const created = await admin.post('/api/admin/restaurants', {
-      name: `Chain ${code} Foods`, address: '1 Chain Road, Pune 411001', gstin: gstin(), fssai: rnd(14, '0123456789'), ownerEmail: email, outletCode: code,
+      name: `Chain ${code} Foods`, address: '1 Chain Road, Pune 411001', gstin: gstin(), fssai: rnd(14, '0123456789'), ownerEmail: email, outletCode: code, planId: 'chain',
     });
     expect(created.status, created.text).toBe(201);
     restaurantId = created.body.restaurant.id;
