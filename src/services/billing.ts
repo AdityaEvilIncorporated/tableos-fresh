@@ -12,6 +12,8 @@ import { liveOrder, lockTable, sendPending, type OrderScope } from './orders.ts'
 type Db = Pick<pg.PoolClient, 'query'>;
 
 export const METHODS = ['cash', 'card', 'upi'] as const;
+/** Training bills (setup wizard) use this placeholder year and the TEST-000001 series. */
+export const TEST_FY = '0000';
 export type Method = (typeof METHODS)[number];
 
 const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -137,7 +139,11 @@ export async function previewBill(db: Db, s: OrderScope, tableId: string, body: 
   return { ...totals, lines: lines.map((l, i) => ({ ...l, discount: totals.lines[i].discount, taxable: totals.lines[i].taxable })) };
 }
 
-export async function issueBill(db: Db, s: OrderScope, tableId: string, body: Record<string, unknown>) {
+/**
+ * Issue the bill for a table. `test` (the setup wizard's training bill) numbers it from the separate TEST- series,
+ * so real invoice numbers still start at 1 for the first real bill and are never reused.
+ */
+export async function issueBill(db: Db, s: OrderScope, tableId: string, body: Record<string, unknown>, opts: { test?: boolean } = {}) {
   const t = await lockTable(db, s.outletId, tableId);
   const order = await liveOrder(db, t.id);
   if (!order) throw conflict(`Table ${t.label} has no order to bill.`, 'no_order');
@@ -155,22 +161,24 @@ export async function issueBill(db: Db, s: OrderScope, tableId: string, body: Re
   }
 
   // The counter row lock makes simultaneous bills take consecutive numbers.
-  const fy = financialYear(s.now);
-  const seq = (
-    await db.query(
-      `INSERT INTO invoice_counters(restaurant_id, outlet_id, fy, last_seq) VALUES ($1, $2, $3, 1)
-       ON CONFLICT (outlet_id, fy) DO UPDATE SET last_seq = invoice_counters.last_seq + 1 RETURNING last_seq`,
-      [s.restaurantId, s.outletId, fy],
-    )
-  ).rows[0].last_seq as number;
+  const fy = opts.test ? TEST_FY : financialYear(s.now);
+  const seq = opts.test
+    ? ((await db.query(`SELECT coalesce(max(seq), 0) + 1 AS n FROM bills WHERE outlet_id = $1 AND fy = $2`, [s.outletId, TEST_FY])).rows[0].n as number)
+    : ((
+        await db.query(
+          `INSERT INTO invoice_counters(restaurant_id, outlet_id, fy, last_seq) VALUES ($1, $2, $3, 1)
+           ON CONFLICT (outlet_id, fy) DO UPDATE SET last_seq = invoice_counters.last_seq + 1 RETURNING last_seq`,
+          [s.restaurantId, s.outletId, fy],
+        )
+      ).rows[0].last_seq as number);
   const code = (await db.query(`SELECT code FROM outlets WHERE id = $1`, [s.outletId])).rows[0].code as string;
-  const invoice = `${code}/${fy}/${String(seq).padStart(6, '0')}`;
+  const invoice = opts.test ? `TEST-${String(seq).padStart(6, '0')}` : `${code}/${fy}/${String(seq).padStart(6, '0')}`;
   const b = await db.query(
     `INSERT INTO bills(restaurant_id, outlet_id, order_id, table_id, invoice_no, fy, seq, business_date, discount_kind, discount_value,
-                       subtotal_paise, discount_paise, taxable_paise, cgst_paise, sgst_paise, round_off_paise, total_paise, created_by, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
+                       subtotal_paise, discount_paise, taxable_paise, cgst_paise, sgst_paise, round_off_paise, total_paise, created_by, created_at, is_test)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
     [s.restaurantId, s.outletId, order.id, t.id, invoice, fy, seq, businessDate(s.now), discount?.type ?? null, discount?.value ?? null,
-      totals.subtotal, totals.discount, totals.taxable, totals.cgst, totals.sgst, totals.roundOff, totals.total, s.staffId, s.now],
+      totals.subtotal, totals.discount, totals.taxable, totals.cgst, totals.sgst, totals.roundOff, totals.total, s.staffId, s.now, Boolean(opts.test)],
   );
   const billId = b.rows[0].id as string;
   for (const [i, l] of lines.entries()) {
@@ -244,6 +252,7 @@ export async function readBill(db: Db, outletId: string, id: string) {
     refunded: Number(b.refunded_paise),
     balance: b.status === 'unpaid' ? total - paid : 0,
     voidReason: b.void_reason as string | null,
+    isTest: Boolean(b.is_test),
     taxes: [...byRate.values()].sort((a, c) => a.rate - c.rate),
     lines: lines.map((l) => ({
       name: l.name as string, variant: l.variant_name as string | null, qty: l.qty as number,

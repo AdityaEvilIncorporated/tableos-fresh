@@ -21,6 +21,10 @@ const BillPage = page(() => import('./pos/BillPage.tsx'), 'BillPage');
 const QrOrdersPage = page(() => import('./pos/QrOrdersPage.tsx'), 'QrOrdersPage');
 const PrintsPage = page(() => import('./pos/PrintsPage.tsx'), 'PrintsPage');
 const PrinterSettingsPage = page(() => import('./pos/PrinterSettingsPage.tsx'), 'PrinterSettingsPage');
+const SetupWizardPage = page(() => import('./pos/SetupWizard.tsx'), 'SetupWizardPage');
+const ReadinessPage = page(() => import('./pos/SetupWizard.tsx'), 'ReadinessPage');
+const QrOkPage = page(() => import('./pos/SetupWizard.tsx'), 'QrOkPage');
+const SetupBanner = page(() => import('./pos/SetupWizard.tsx'), 'SetupBanner');
 const ShiftPage = page(() => import('./pos/ShiftPage.tsx'), 'ShiftPage');
 const ReportsPage = page(() => import('./pos/ReportsPage.tsx'), 'ReportsPage');
 const KdsPage = page(() => import('./pos/KdsPage.tsx'), 'KdsPage');
@@ -131,6 +135,11 @@ function PosShell() {
             ) : null}
             {session.me?.app === 'hub' ? <OnlineOnlyNote /> : null}
             <PlanBanner enabled={Boolean(session.me?.staff)} />
+            {session.me?.staff?.role === 'owner' && session.me?.app !== 'hub' ? (
+              <Suspense fallback={null}>
+                <SetupBanner />
+              </Suspense>
+            ) : null}
             {session.me?.app !== 'hub' && session.me?.outlet?.windowsApp ? (
               <div className="ban wn" role="note">
                 <Icon name="desktop_windows" /> {VIEW_ONLY_MESSAGE}
@@ -404,6 +413,7 @@ export function AppRoutes() {
         <Route path="/login" element={<OwnerLogin />} />
         <Route path="/invite/:token" element={<Invite />} />
         <Route path="/pair" element={<PairPage />} />
+        <Route path="/qr-ok" element={<QrOkPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
       <Route element={<PlainShell title="Control center" />}>
@@ -441,6 +451,8 @@ export function AppRoutes() {
         <Route path="/owner/data" element={<OwnerData />} />
         <Route path="/settings/backups" element={<BackupsPage />} />
         <Route path="/settings/printer" element={<PrinterSettingsPage />} />
+        <Route path="/setup" element={<SetupWizardPage />} />
+        <Route path="/setup/ready" element={<ReadinessPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (
           <Route key={path} path={path} element={<Placeholder title={title} text={text} />} />
         ))}

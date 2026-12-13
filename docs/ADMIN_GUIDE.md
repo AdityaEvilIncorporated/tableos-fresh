@@ -32,6 +32,9 @@ accounts and looking after the server. Setting up the server for the first time 
 4. Follow progress on the restaurant's page. The **Setup checklist** shows `Menu`, `Tables`, `Staff`, `Printer` and `First bill`
    as `Pending` or `Done`, worked out live each time you open it.
    - Printer is Done once the owner ran `Test print` on **Printer** settings and it succeeded.
+   - Until the restaurant is live, **Go-live checks** list the owner's setup wizard checks (details, GSTIN or not registered, a
+     priced item, a table, owner PIN, printer, test bill, plus optional staff and Windows app) as `Done`, `Needed` or `Optional`.
+     The owner presses `Go live` in their wizard (`/setup`); that starts the trial and moves onboarding to `Live`.
 5. Link expired or lost? Open the restaurant → `New invite link`. Older links stop working.
 6. **Copy setup** (restaurant page): type another restaurant's outlet code under `Copy from`, tick what to copy (Menu, Table
    layout, Kitchen stations, Printer settings) → `Copy setup`. Tables get this outlet's own codes; staff and PINs are never
