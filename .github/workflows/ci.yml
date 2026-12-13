@@ -173,8 +173,16 @@ jobs:
       - name: Security and database checks on the migrated copy
         run: npx vitest run src/api/security.test.ts src/db
 
-      - name: Acceptance tests on the migrated copy
+      # The acceptance suite expects the seed contract without the demo restaurant's week of trade,
+      # so it runs on a second copy: last release + seed, then this commit's migrations.
+      - name: Acceptance tests on a migrated copy of the last release
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/app_accept
+          ADMIN_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/app_accept
+          APP_DATABASE_URL: postgres://tableos_app:tableos_app@127.0.0.1:5432/app_accept
         run: |
+          (cd /tmp/base && npm run db:migrate && npm run db:seed)
+          npm run db:migrate
           npm run db:seed
           npm run build
           nohup npm start > server.log 2>&1 &
