@@ -30,14 +30,24 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 
 | # | Item | Branch | Status | Tests | Notes / blockers |
 |---|---|---|---|---|---|
-| 0 | v2 spec | feat/v2-spec | in review | docs only | `docs/v2-spec.md` |
-| 1 | Control center v2 | feat/v2-control-center | not started | | |
+| 0 | v2 spec | feat/v2-spec | merged (PR #6) | docs only | `docs/v2-spec.md` |
+| 1 | Control center v2 | feat/v2-control-center | in review | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
 | 2 | Multi-outlet | feat/v2-multi-outlet | not started | | |
 | 3 | Onboarding v2 | (onboarding track Part B) | not started | | Built with Part B items 1, 2, 5, 6, 8 |
 | 4 | Plans and subscriptions | feat/v2-plans | not started | | After Part B item 1 |
 | 5 | KDS | feat/v2-kds | not started | | |
 | 6 | Support and usage health | feat/v2-support | not started | | |
 | 7 | Extra POS features | feat/v2-pos-extras | not started | | |
+
+## Control center v2
+Built on `feat/v2-control-center` (13 Dec 2026). Spec: docs/v2-spec.md section 1.
+- Migration `010_control_center_v2.sql`: `admin_accounts` (super_admin/support, turned off), `admin_audit_log` (no app-role access), `admin_notes` (RLS, no app-role grants), four dashboard indexes. Rollback notes at the top of the file.
+- API (`src/api/routes/admin.ts`, services `control-center.ts`, `admin-accounts.ts`, `admin-audit.ts`): `/api/admin/me`; dashboard with health, totals, `q/status/health/sort/dir`; `/overview`; notes; bulk; suspend/reactivate with optional reason; `/view-as` and `/view` (30-minute window per admin and restaurant, read through RLS as that restaurant); `/audit` with filters and `<at>~<id>` paging; `/admins` add, role, turn off/on, new setup link. Every change writes `admin_audit_log`; 60 changes a minute per admin; super-admin-only routes answer 403 `Only super admins can do this. Ask a super admin.`
+- Sign-in: a turned-off admin gets 403 `This admin account is turned off. Ask a super admin to turn it on.` and turning off deletes their sessions.
+- Screens: `/restaurants` (nav, KPIs, filters in the URL, bulk bar, health columns; 360 px shows select, name with codes/heartbeat/sales, health), `/restaurants/:id` (health, checklist, details, view as owner, outlets, staff, invites, notes, activity, status), `/restaurants/:id/view` (sticky read-only banner), `/admin/admins`, `/admin/audit`.
+- Seed: support admin `support@tableos.test` / `demo-support-pass` (same authenticator key); `admin:create --role support`.
+- Tests: `src/api/admin-v2.test.ts` (12), `tests/acceptance/control-center-v2/api.spec.ts` (5), `tests/e2e/control-center-v2.spec.ts` (5, with axe at 360 and 1366 px). Docs: ADMIN_GUIDE section 8, seed.md.
+- Windows installer job: no change needed (no hub or desktop code changed); it still runs the full browser flow.
 
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
@@ -199,6 +209,12 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - v2 spec: onboarding v2 (item 3) and plans (item 4) overlap the fast-onboarding track Part B; the spec lists their requirements as acceptance criteria for Part B so they are built once.
 - v2 spec: admin roles are kept in a new `admin_accounts` table rather than a Better Auth user field, so the auth schema stays generated; existing admins become super admins.
 - v2 spec: "view as owner" is read-only admin endpoints gated by a logged start (30 min window), with no owner session, so it cannot be used to act as the owner.
+
+- Control center v2: suspend/reactivate keep working without a reason (the v1 one-click flow and its locked tests); a reason is optional there and required for bulk and View as owner.
+- Control center v2: health is worked out on every request (no stored score); "errors" are failed prints plus PIN lockouts in 24 h. The usage health score of item 6 will build on this.
+- Control center v2: dashboard filtering and sorting run on the server in memory after one query; fine for hundreds of restaurants. Move to SQL paging if the list passes about 2,000.
+- Control center v2: support admins may create owner invite links (common support task) but not restaurants.
+- Testing: e2e `full-flow` reads the 100 newest print jobs, so on a database reused across many local runs it can miss its own ticket (other suites stamp jobs with later test-clock dates). CI uses a fresh database each run; locally, recreate the database before a full run.
 
 ## Blocked
 Nothing yet.
