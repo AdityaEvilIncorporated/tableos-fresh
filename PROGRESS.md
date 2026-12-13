@@ -52,6 +52,12 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 | B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
 | B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | not started | | |
 
+### B3 (feat/v2-menu-import)
+- Menu → Fast import: a file with any columns (CSV or .xlsx, first sheet), cells pasted from a spreadsheet, a typed food-app style list, or a photo or PDF. All end on one review screen ("Check the menu") with inline fixes; saving sends the rows through the existing all-or-nothing import.
+- Checks: duplicate item in a category, price 0 or above ₹1,00,000, price 10× the category median (amber), GST missing (filled from the category's usual rate, amber), GST not 0/5/12/18, variant without a price, add-on format.
+- Photo/PDF: read with the Claude API only when ANTHROPIC_API_KEY is set on the server (no key in the repo); otherwise the option says "Photo import is not set up on this server. Paste or upload a file instead." Fixed banner on the review screen; Save is disabled until "I checked every row" is ticked, and the server refuses photo rows without it. 20 photos an hour per restaurant.
+- Sample CSV and Excel downloads. Column matches are remembered per device for files with the same header.
+
 ### B1 and B2 (feat/v2-onboarding-create)
 - Migration `011_onboarding_plans.sql` (rollback notes at the top): drafts (`restaurants.status = 'draft'`), optional GSTIN/FSSAI until go-live, owner name/phone/email and charges on `restaurants`, `invitations.token_enc` (so an invite can be sent again unchanged), `agent` admin role, `is_test` on orders and bills (training mode), `onboarding_templates`, `plans` (Starter 1/10/2, Growth 3/40/8, Chain unlimited), and under RLS: `onboarding`, `subscriptions`, `usage_snapshots`, `invoices`, `payment_records`. Hub SQLite `010_onboarding.sql` adds the same columns.
 - `POST /api/admin/restaurants` is now the one-click create: name, contact person, mobile and/or email, city, address, GSTIN and FSSAI (optional), branch, outlet code (suggested when empty), plan, template, `draft`. It creates restaurant, outlet, subscription (trial clock starts at go-live), onboarding row, the template's menu and tables, and the invite with a QR code (SVG) and a WhatsApp share link. v1 payloads and messages still work.
@@ -317,6 +323,7 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - KDS: the live board uses Server-Sent Events that re-check the board every second (works the same on the cloud and the hub, and picks up changes synced from a hub); the screen falls back to a 5-second refresh while the stream is down.
 - KDS: ticket taps are not written to the activity log (like sends); station settings are. On an outlet with the Windows app, the cloud board is view-only like orders.
 - KDS: the role table on Staff keeps its four columns; kitchen staff are explained in a line under it.
+- Menu import: .xlsx is read and the sample written by a small built-in reader (src/core/xlsx.ts), no new parsing dependency. Old .xls files are not read; save as .xlsx or CSV. The photo reader uses the official Anthropic SDK (loaded only on the cloud server when a photo is sent) with model claude-opus-5-5 (MENU_EXTRACT_MODEL overrides) and server-side refusal fallback. Column matches are remembered in the browser (per agent's device), not on the server. A list line without a price is a category heading only if it ends with a colon or the next line has a price; otherwise it is an item to price.
 - The hourly usage meter runs only in production (or with USAGE_METER=on): on a test server it wrote rows while the seed idempotency test compared row counts.
 
 ## Blocked

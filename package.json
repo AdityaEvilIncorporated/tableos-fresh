@@ -28,6 +28,7 @@
     "load:run": "tsx tools/load/run.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@fontsource/material-symbols-rounded": "^5.3.13",
     "@fontsource/public-sans": "^5.3.1",
     "@hono/node-server": "^2.1.11",

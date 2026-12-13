@@ -40,13 +40,15 @@ export const securityHeaders: MiddlewareHandler = async (c, next) => {
 
 export const TOO_LARGE = (mb: number) => `The request is too large (over ${mb} MB). Send less data at once, then try again.`;
 
-/** Request size limits: 2 MB for normal calls (the menu CSV limit of 1 MB fits), 25 MB for hub sync and connect and restaurant data imports. */
+/** Request size limits: 2 MB for normal calls (the menu CSV limit of 1 MB fits), 25 MB for hub sync and connect, restaurant data imports and menu photos. */
 export function sizeLimits(): MiddlewareHandler {
   const small = bodyLimit({ maxSize: 2 * 1024 * 1024, onError: () => { throw new AppError(413, 'too_large', TOO_LARGE(2)); } });
   const large = bodyLimit({ maxSize: 25 * 1024 * 1024, onError: () => { throw new AppError(413, 'too_large', TOO_LARGE(25)); } });
   return async (c, next) => {
     if (c.req.method === 'GET' || c.req.method === 'HEAD') return next();
-    return /^\/api\/(sync|hub)\//.test(c.req.path) || c.req.path === '/api/admin/imports' ? large(c, next) : small(c, next);
+    return /^\/api\/(sync|hub)\//.test(c.req.path) || c.req.path === '/api/admin/imports' || c.req.path === '/api/menu/import/photo'
+      ? large(c, next)
+      : small(c, next);
   };
 }
 
