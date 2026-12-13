@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { formatPaise, parseRupees } from '../../shared/money.ts';
 import { ApiError, del, get, patch, post, postCsv, put, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading, EmptyState } from '../components/ui.tsx';
+import { FastImport } from './MenuImport.tsx';
 import { usePos } from './session.tsx';
 
 interface Price {
@@ -52,7 +53,7 @@ export function MenuPage() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
-  const [panel, setPanel] = useState<'none' | 'import' | 'category' | 'item' | 'override'>('none');
+  const [panel, setPanel] = useState<'none' | 'import' | 'fast' | 'category' | 'item' | 'override'>('none');
   const [editing, setEditing] = useState<Item | null>(null);
 
   const load = useCallback(async () => {
@@ -111,6 +112,10 @@ export function MenuPage() {
               <Icon name="upload_file" />
               Import CSV
             </button>
+            <button className="btn" onClick={() => setPanel(panel === 'fast' ? 'none' : 'fast')}>
+              <Icon name="bolt" />
+              Fast import
+            </button>
             <button className="btn" onClick={() => setPanel(panel === 'category' ? 'none' : 'category')}>
               <Icon name="create_new_folder" />
               Add category
@@ -125,6 +130,13 @@ export function MenuPage() {
       {note ? <Banner kind="ok">{note}</Banner> : null}
       {error ? <Banner kind="error">{error}</Banner> : null}
       {panel === 'import' ? <ImportPanel onDone={done} multi={multi} /> : null}
+      {panel === 'fast' ? (
+        <FastImport
+          onDone={done}
+          onCancel={() => setPanel('none')}
+          scopeChoice={multi ? (value, onChange) => <ScopeChoice value={value} onChange={onChange} what="New categories" /> : undefined}
+        />
+      ) : null}
       {panel === 'category' ? <CategoryForm onDone={done} onCancel={() => setPanel('none')} multi={multi} /> : null}
       {panel === 'item' ? <ItemForm cats={cats} item={editing} onDone={done} onCancel={() => { setPanel('none'); setEditing(null); }} /> : null}
       {panel === 'override' && editing ? (
