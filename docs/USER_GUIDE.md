@@ -90,6 +90,21 @@ Beverages,Fresh Lime Soda,,90,18,
 Price is in rupees before GST. One item is several rows only when each row is a variant. If any row is wrong nothing is
 imported and every error is listed with its row number. Existing items with the same category and name are updated.
 
+### Fast import
+`Menu` → `Fast import` takes the menu however you have it:
+- **A file (CSV or Excel)** with any column names. TableOS matches columns like `Item Name`, `Rate` or `Tax %`; change a
+  match under "Match your columns" and it is remembered for files with the same columns. Sample CSV and Excel files are
+  next to the file button.
+- **Copied from a spreadsheet**: select the cells (with the header row) in Excel or Google Sheets, copy and paste.
+- **A typed list**: a category on its own line, then lines like `Paneer Butter Masala ₹280`,
+  `Dal Makhani (Half ₹150 / Full ₹260)` or `Lassi (Sweet/Salted) 60/55`.
+- **A photo or PDF** of the menu, when your TableOS server has photo reading set up. Check every name and price: Save stays
+  off until you tick "I checked every row".
+
+Every way ends on **Check the menu**: fix rows marked red (missing or zero price, price above ₹1,00,000, the same item
+twice, GST not 0, 5, 12 or 18). Amber rows are worth a look: a GST rate TableOS filled in, or a price ten times the
+category's usual price. Nothing is saved until every row is right; then `Save menu` imports all rows at once.
+
 ## 10. The Windows app (billing PC)
 Use it when billing must continue without internet.
 - **First run**: enter the server address (TableOS support gives it to you; it may be filled in already), your owner email and
