@@ -276,3 +276,47 @@ label.radio input { width: 20px; height: 20px; }
 .ov-tables { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s3); }
 .ov-tables li { display: flex; flex-direction: column; gap: var(--s2); align-items: flex-start; }
 .ov-caption { text-align: left; font-weight: var(--fw-bold); padding: var(--s2) 0; }
+
+/* Kitchen display screen (docs/v2-spec.md 5.3): full screen, three columns, one column with a switch on phones. */
+.kds-shell { min-height: 100vh; background: var(--bg); }
+.kds-page { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.kds-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.kds-title { margin: 0; font-size: var(--fs-xl); display: inline-flex; align-items: center; gap: var(--s2); }
+.kds-stations { flex: 0 1 auto; }
+.kds-stations .btn[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.kds-meta { display: inline-flex; align-items: center; gap: var(--s3); }
+.kds-clock { font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.kds-actions { margin-left: auto; }
+.kds-switch { display: none; }
+.kds-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+.kds-col { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.kds-col-title { margin: 0; font-size: var(--fs-lg); display: inline-flex; align-items: center; gap: var(--s2); }
+.kds-card { position: relative; border-width: 2px; overflow: hidden; }
+.kds-card.late { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.kds-card.cancel { background: var(--danger-bg); border-color: var(--danger); }
+.kds-tap { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); }
+.kds-head { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; font-size: var(--fs-lg); }
+.kds-no { font-size: var(--fs-xl); }
+.kds-timer { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; font-weight: var(--fw-bold); }
+.kds-timer.late { color: var(--accent); }
+.kds-sub { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--fs-sm); }
+.chip.late-chip { background: var(--accent); color: var(--surface); }
+.kds-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-md); }
+.kds-lines li.gone { text-decoration: line-through; color: var(--muted); }
+.kds-qty { font-weight: var(--fw-bold); }
+.kds-note { display: flex; align-items: center; gap: 4px; font-weight: var(--fw-bold); font-size: var(--fs-sm); }
+.kds-next { all: unset; display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); font-weight: var(--fw-bold); color: var(--primary); cursor: pointer; }
+.kds-next::after { content: ''; position: absolute; inset: 0; }
+.kds-next:focus-visible::after { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: var(--r-lg); }
+.kds-next:disabled { opacity: .6; cursor: progress; }
+.kds-card.cancel .kds-next { color: var(--danger); }
+.kds-undo { position: absolute; right: var(--s3); bottom: var(--s3); z-index: 1; }
+@media (max-width: 700px) {
+  .kds-page { padding: var(--s3); }
+  .kds-actions { margin-left: 0; }
+  .kds-switch { display: flex; }
+  .kds-board { grid-template-columns: 1fr; }
+  .kds-col { display: none; }
+  .kds-col.on { display: flex; }
+  .kds-col-title { display: none; }
+}
