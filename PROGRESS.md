@@ -82,18 +82,18 @@ Built on `feat/v2-multi-outlet` (13 Dec 2026). Spec: docs/v2-spec.md section 2 (
 - Local run on a fresh PostgreSQL 16 database: typecheck clean, unit 179, acceptance 92, e2e 47, hub 14.
 
 ## Part C: database management
-Plan: `docs/database-plan.md` (build order in section 15). Runbooks: `docs/runbook-migrations.md`.
+Plan: `docs/database-plan.md` (build order in section 15). Runbooks: `docs/DB_RUNBOOK.md`, `docs/runbook-migrations.md`, `docs/runbook-restore.md`; `docs/load-test.md`, `docs/data-protection.md`.
 
 | # | Item | Branch | Status | Tests | Notes / blockers |
 |---|---|---|---|---|---|
 | C1 | Provisioning and migrations | feat/db-c1-migrations | merged (#11) | unit 199, acceptance 92, e2e 47, hub 14 | Pools app 6 / owner 3 with 10 s idle and a start-up budget warning; roles `tableos_admin` (asAdmin, no DDL, insert-only audit) and `tableos_readonly`; runner checksums, `--dry-run`, `--status`, lock/statement timeouts, `-- tableos:no-transaction`, rollback notes; `provision_restaurant()` idempotent on request id (admin create uses it); CI job `migrate-copy` from the last `v*` tag. Migration 030. |
-| C2 | Backups | feat/db-c2-backups | in review | unit 235, acceptance 98, e2e 53, hub 14 | go-live: 30 Cloud SQL backups, PITR 7 days, off-site bucket (daily 35 d, monthly 400 d, final), nightly `tableos-backup` job (export, verify into scratch DB, alerts), final export before teardown. `backup_runs` table, `npm run db:backup`, admin Backups page with alerts. Migration 031. |
-| C3 | Restore tools | feat/db-c2-backups | in review | (same run) | `npm run db:restore` (plan, then `--apply`): whole DB from backup, point in time, one restaurant (merge or replace), switch-over; sync epoch makes hubs resend; `npm run db:restore-drill`. docs/runbook-restore.md. Migration 032, SQLite 006. |
-| C4 | Tenant data tools | feat/db-c2-backups | in review | (same run) | Export zip (CSV + JSON + manifest checksums, GST summary), owner exports too, 5 per hour; import as move or clone; archive, delete (30-day window), restore, permanent removal needs a fresh export and the typed name; audit on each. Migration 033. |
-| C5 | Health and performance | feat/db-c5-health | not started | | |
-| C6 | Hub sync management | feat/db-c6-hub-sync | not started | | |
-| C7 | Audit and compliance | feat/db-c7-audit | not started | | |
-| C8 | Environments and load test | feat/db-c8-staging-load | not started | | |
+| C2 | Backups | feat/db-c2-backups | merged (#14) | unit 235, acceptance 98, e2e 53, hub 14 | go-live: 30 Cloud SQL backups, PITR 7 days, off-site bucket (daily 35 d, monthly 400 d, final), nightly `tableos-backup` job (export, verify into scratch DB, alerts), final export before teardown. `backup_runs` table, `npm run db:backup`, admin Backups page with alerts. Migration 031. |
+| C3 | Restore tools | feat/db-c2-backups | merged (#14) | (same run) | `npm run db:restore` (plan, then `--apply`): whole DB from backup, point in time, one restaurant (merge or replace), switch-over; sync epoch makes hubs resend; `npm run db:restore-drill`. docs/runbook-restore.md. Migration 032, SQLite 006. |
+| C4 | Tenant data tools | feat/db-c2-backups | merged (#14) | (same run) | Export zip (CSV + JSON + manifest checksums, GST summary), owner exports too, 5 per hour; import as move or clone; archive, delete (30-day window), restore, permanent removal needs a fresh export and the typed name; audit on each. Migration 033. |
+| C5 | Health and performance | feat/db-c5-health | in review | unit 260, acceptance 98, e2e 57, hub 14 | Migration 034 indexes (EXPLAIN tests under the app role); query timeouts (app 15 s, admin 2 min, idle transaction 1 min); data checks per restaurant and nightly (tenant links, orphans, invoice gaps and counters, bill totals, payments); retention job; DB health page; go-live alert policies and `rotate-db-password`. |
+| C6 | Hub sync management | feat/db-c5-health | in review | (same run) | `hub_status` reported on each pull (version, queue, oldest unsent, size, last backup); hub list with green/amber/red; Resend 24 h (sync epoch per outlet); `sync_conflicts` (overwrote newer, replaced PC); a replaced PC hands its unsent changes to support, never into the outlet; restore tells the owner when the old PC had unsent changes. |
+| C7 | Audit and compliance | feat/db-c5-health | in review | (same run) | Admin audit on every admin data action (exports, downloads, archive, delete, purge, import, resync, conflict resolved, break glass); owner exports in the activity log; owner Data page; retention rules; docs/data-protection.md. |
+| C8 | Environments and load test | feat/db-c5-health | in review | (same run) | Staging = second go-live project (docs/DEPLOY.md); `npm run db:seed-load` (50 restaurants, 1,000 tills, 40,000 past orders in 26 s); `npm run load:run`; results in docs/load-test.md (1,807 bills a minute at realistic pace, p99 under 0.6 s, 0 errors). |
 
 ## KDS
 Built on `feat/v2-kds` (13 Dec 2026). Spec: docs/v2-spec.md section 5.
@@ -291,6 +291,13 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Database: a clone import brings menu and tables only; a move brings everything, staff come inactive without PINs and the owner gets a new invite.
 - Database: permanent removal keeps admin audit rows (restaurant id set to null, kept in details) and needs an export made in the last 7 days.
 - Database: archived and deleted restaurants are closed to tills, QR and sign-in; the Windows app sees them as suspended.
+- Database: C5 to C8 ship in one PR (they share the health page, the hub status table and the docs).
+- Database: indexes in 034 are plain CREATE INDEX (tables are small before launch); later ones on big tables use CONCURRENTLY.
+- Database: hub health uses business hours 9 am to 11 pm IST for the no-sync alarms, so PCs switched off at night are not red.
+- Database: a replaced PC's unsent changes are kept as conflict reports and never applied, because the new PC owns the invoice numbers.
+- Database: no archive schema yet; retention only purges operational rows. Bills and orders stay (GST, 8 years); archiving is due when data reaches 2 years (2028).
+- Database: `daily_outlet_stats` from the plan is not built yet: the dashboard reads indexed per-restaurant, per-date queries (010). Build it if the dashboard gets slow with many restaurants.
+- Database: local backups restore through SQL (pg_restore to a file, then psql) so a newer pg_dump client works with an older server.
 
 - KDS: stations are kept by code (kitchen, bar, ...) and a category stores the code, so a chain category maps to the same station at every outlet; an outlet without saved stations uses Kitchen and Bar (15 minutes).
 - KDS: the live board uses Server-Sent Events that re-check the board every second (works the same on the cloud and the hub, and picks up changes synced from a hub); the screen falls back to a 5-second refresh while the stream is down.

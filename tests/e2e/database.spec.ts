@@ -91,3 +91,30 @@ test('import a restaurant form on Backups at 360 px', async ({ page }) => {
   await imp.getByRole('button', { name: 'Import' }).click();
   await expect(imp).toContainText('Choose the export zip to upload.');
 });
+
+test('DB health: connections, Windows apps, conflicts and data checks, at desktop and 360 px', async ({ page }) => {
+  await signInAdmin(page);
+  await page.getByRole('link', { name: 'DB health' }).click();
+  await expect(page.getByRole('heading', { name: 'Database health' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Connections' })).toContainText('in use');
+  await expect(page.getByRole('region', { name: 'Largest tables' })).toContainText('bills');
+  await expect(page.getByRole('region', { name: 'Windows apps summary' })).toContainText('connected');
+  await checkPage(page, '/admin/health', 1366);
+  await checkPage(page, '/admin/health', 360);
+
+  // Data checks on a restaurant page.
+  const c = Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z]/g, 'Q');
+  const rd = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+  const r = await page.request.post('/api/admin/restaurants', {
+    data: { name: `Check ${c} Cafe`, address: '5 Park Street, Kolkata 700016', gstin: `19${c}A${rd(4)}F1Z${rd(1)}`, fssai: rd(14), ownerEmail: `check-${c.toLowerCase()}${rd(3)}@example.test`, outletCode: c },
+  });
+  expect(r.status(), await r.text()).toBe(201);
+  const id = (await r.json()).restaurant.id as string;
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await page.goto(`/restaurants/${id}`);
+  const checks = page.getByRole('region', { name: 'Data checks' });
+  await checks.getByRole('button', { name: 'Check data' }).click();
+  await expect(checks).toContainText('No problems found.');
+  await expect(checks).toContainText('Invoice numbers have no gaps');
+  await checkPage(page, `/restaurants/${id}`, 360);
+});

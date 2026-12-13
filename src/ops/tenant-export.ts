@@ -9,7 +9,7 @@ type Db = Pick<pg.PoolClient, 'query'>;
 type Row = Record<string, unknown>;
 
 /** Devices, sessions, invites and internal notes are not restaurant data the owner takes away. */
-export const NOT_EXPORTED = ['terminals', 'staff_sessions', 'restaurant_members', 'invitations', 'provisioning_requests', 'tenant_exports', 'admin_notes'];
+export const NOT_EXPORTED = ['hub_status', 'sync_conflicts', 'terminals', 'staff_sessions', 'restaurant_members', 'invitations', 'provisioning_requests', 'tenant_exports', 'admin_notes'];
 /** Secrets never leave the server: PIN hashes, the outlet PIN key, device links. */
 export const REDACTED: Record<string, string[]> = { staff: ['pin_hash', 'pin_lookup', 'user_id'], outlets: ['pin_key', 'hub_terminal_id'], restaurants: [] };
 /** A clone copies the set-up, not the trade: menu and tables only. */

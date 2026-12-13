@@ -456,3 +456,372 @@ export function ImportRestaurant() {
     </section>
   );
 }
+
+// ---------- DB health and Windows apps (C5, C6) ----------
+
+interface HubRow {
+  terminalId: string;
+  name: string;
+  restaurant: string;
+  outletId: string;
+  outletCode: string;
+  lastSeenAt: string | null;
+  appVersion: string | null;
+  queueSize: number | null;
+  lagSeconds: number;
+  sqliteBytes: number | null;
+  lastBackupAt: string | null;
+  conflicts: number;
+  level: Level;
+  reasons: string[];
+}
+interface Conflict {
+  id: string;
+  kind: 'overwrote_newer' | 'replaced_pc';
+  entity: string;
+  entityId: string;
+  createdAt: string;
+  outletCode: string;
+  restaurant: string;
+  terminal: string | null;
+}
+interface Health {
+  level: Level;
+  alerts: { level: 'amber' | 'red'; message: string }[];
+  connections: { inUse: number; max: number; byState: Record<string, number> };
+  longest: { pid: number; state: string; seconds: number; query: string }[];
+  slow: { query: string; calls: number; meanMs: number; totalMs: number }[] | null;
+  slowNote: string;
+  databaseBytes: number;
+  tables: { name: string; bytes: number; live: number; dead: number; vacuumedAt: string | null }[];
+  migrations: { latest: string | null; applied: number };
+  backups: { level: Level; lastGoodExport: string | null; lastVerify: string | null };
+  hubs: { total: number; green: number; amber: number; red: number; maxLagSeconds: number };
+  lastSync: { restaurant: string; outletCode: string; outlet: string; lastSeenAt: string | null }[];
+  integrity: { status: string; finishedAt: string | null; failed: { name: string; checks: string[] }[] } | null;
+}
+
+const CONFLICT_KIND: Record<Conflict['kind'], string> = {
+  overwrote_newer: 'PC change replaced a newer online change',
+  replaced_pc: 'Unsent on a replaced PC',
+};
+
+const mins = (s: number) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
+
+export function HealthPage() {
+  const me = useAdmin();
+  const sup = isSuper(me);
+  const [h, setH] = useState<Health | null>(null);
+  const [hubs, setHubs] = useState<HubRow[]>([]);
+  const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [resolving, setResolving] = useState('');
+  const [why, setWhy] = useState('');
+  const load = useCallback(async () => {
+    try {
+      const [a, b, c] = await Promise.all([
+        get<Health>('/api/admin/db-health'),
+        get<{ hubs: HubRow[] }>('/api/admin/hubs'),
+        get<{ conflicts: Conflict[] }>('/api/admin/sync-conflicts'),
+      ]);
+      setH(a);
+      setHubs(b.hubs);
+      setConflicts(c.conflicts);
+      setError('');
+    } catch (e) {
+      setError(errorText(e, 'Could not load database health.'));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function act(path: string, body: unknown) {
+    setError('');
+    try {
+      setNote((await post<{ message: string }>(path, body)).message);
+      setResolving('');
+      setWhy('');
+      await load();
+    } catch (e) {
+      setError(errorText(e, 'That did not work.'));
+    }
+  }
+
+  return (
+    <div className="stack">
+      <AdminNav />
+      <div className="row">
+        <h1 className="page-title">Database health</h1>
+        {h ? <LevelChip level={h.level} /> : null}
+      </div>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      {note ? <Banner kind="ok">{note}</Banner> : null}
+      {h === null ? (
+        error ? null : <Loading label="Loading database health…" />
+      ) : (
+        <>
+          {h.alerts.length ? (
+            <section className="stack" aria-label="Health alerts">
+              {h.alerts.map((a) => (
+                <Banner key={a.message} kind={a.level === 'red' ? 'error' : 'warn'}>
+                  {a.message}
+                </Banner>
+              ))}
+            </section>
+          ) : (
+            <Banner kind="ok">The database, backups and Windows apps look healthy.</Banner>
+          )}
+          <div className="data-cards">
+            <section className="card pad data-card" aria-label="Connections">
+              <h2 className="section-title">Connections</h2>
+              <p>
+                <strong>{h.connections.inUse}</strong> of {h.connections.max} in use
+              </p>
+              <p className="muted">{Object.entries(h.connections.byState).map(([k, v]) => `${k} ${v}`).join(' · ')}</p>
+            </section>
+            <section className="card pad data-card" aria-label="Database">
+              <h2 className="section-title">Database</h2>
+              <p>
+                Size <strong>{bytes(h.databaseBytes)}</strong>
+              </p>
+              <p className="muted">
+                {h.migrations.applied} migrations, latest {h.migrations.latest ?? '—'}
+              </p>
+            </section>
+            <section className="card pad data-card" aria-label="Windows apps summary">
+              <h2 className="section-title">Windows apps</h2>
+              <p>
+                <strong>{h.hubs.total}</strong> connected: {h.hubs.green} green, {h.hubs.amber} amber, {h.hubs.red} red
+              </p>
+              <p className="muted">Longest sync wait {mins(h.hubs.maxLagSeconds)}</p>
+            </section>
+            <section className="card pad data-card" aria-label="Data checks">
+              <h2 className="section-title">Data checks</h2>
+              {h.integrity ? (
+                <>
+                  <p>
+                    <LevelChip level={h.integrity.status === 'ok' ? 'green' : 'red'} label={h.integrity.status === 'ok' ? 'No problems' : 'Problems found'} />
+                  </p>
+                  <p className="muted">{h.integrity.finishedAt ? istTime(h.integrity.finishedAt) : 'running'}</p>
+                  {h.integrity.failed.length ? (
+                    <ul className="data-checks">
+                      {h.integrity.failed.map((f) => (
+                        <li key={f.name}>
+                          <strong>{f.name}</strong>: {f.checks.join(', ')}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </>
+              ) : (
+                <p className="muted">Not run yet. The nightly job runs them.</p>
+              )}
+            </section>
+          </div>
+
+          <section className="card menu-cat" tabIndex={0} aria-label="Windows apps">
+            <h2 className="section-title pad">Windows apps</h2>
+            {hubs.length ? (
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Outlet</th>
+                    <th>Health</th>
+                    <th>Last sync</th>
+                    <th className="hide-sm">Waiting</th>
+                    <th className="hide-sm">Version</th>
+                    <th className="hide-sm">PC backup</th>
+                    {sup ? <th>Resync</th> : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {hubs.map((x) => (
+                    <tr key={x.terminalId}>
+                      <td>
+                        <strong>{x.outletCode}</strong> {x.restaurant}
+                      </td>
+                      <td>
+                        <LevelChip level={x.level} label={x.level === 'green' ? 'OK' : x.reasons[0]} />
+                      </td>
+                      <td>{x.lastSeenAt ? ago(x.lastSeenAt) : 'never'}</td>
+                      <td className="hide-sm">
+                        {x.queueSize ?? '—'}
+                        {x.lagSeconds ? ` (${mins(x.lagSeconds)})` : ''}
+                      </td>
+                      <td className="hide-sm">{x.appVersion || '—'}</td>
+                      <td className="hide-sm">{x.lastBackupAt ? ago(x.lastBackupAt) : '—'}</td>
+                      {sup ? (
+                        <td>
+                          <button className="btn small" onClick={() => act(`/api/admin/outlets/${x.outletId}/resync`, { hours: 24 })} aria-label={`Resend 24 h ${x.outletCode}`}>
+                            <Icon name="sync" />
+                            Resend 24 h
+                          </button>
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <EmptyState icon="computer">No outlet uses the Windows app yet.</EmptyState>
+            )}
+          </section>
+
+          <section className="card pad stack" aria-label="Sync conflicts">
+            <h2 className="section-title">Sync conflicts</h2>
+            {conflicts.length ? (
+              <ul className="data-checks">
+                {conflicts.map((c) => (
+                  <li key={c.id}>
+                    <Icon name="sync_problem" />
+                    <span>
+                      {istTime(c.createdAt)} · <strong>{c.outletCode}</strong> {c.restaurant} · {CONFLICT_KIND[c.kind]} · {c.entity} {c.entityId.slice(0, 8)}
+                    </span>
+                    {sup ? (
+                      resolving === c.id ? (
+                        <span className="actions">
+                          <Field label="What was done" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} />
+                          <button className="btn small primary" onClick={() => act(`/api/admin/sync-conflicts/${c.id}/resolve`, { note: why })}>
+                            Mark resolved
+                          </button>
+                        </span>
+                      ) : (
+                        <button className="btn small" onClick={() => setResolving(c.id)}>
+                          Resolve
+                        </button>
+                      )
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">No open conflicts.</p>
+            )}
+          </section>
+
+          <section className="card menu-cat" tabIndex={0} aria-label="Largest tables">
+            <h2 className="section-title pad">Largest tables</h2>
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Table</th>
+                  <th>Size</th>
+                  <th className="hide-sm">Rows</th>
+                  <th className="hide-sm">Dead rows</th>
+                  <th className="hide-sm">Vacuumed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {h.tables.map((t) => (
+                  <tr key={t.name}>
+                    <td>{t.name}</td>
+                    <td>{bytes(t.bytes)}</td>
+                    <td className="hide-sm">{t.live.toLocaleString('en-IN')}</td>
+                    <td className="hide-sm">{t.dead.toLocaleString('en-IN')}</td>
+                    <td className="hide-sm">{t.vacuumedAt ? ago(t.vacuumedAt) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          {sup ? <BreakGlass onDone={setNote} /> : null}
+
+          <section className="card pad stack" aria-label="Slow queries">
+            <h2 className="section-title">Slow and running queries</h2>
+            {h.slow ? (
+              <ul className="data-checks">
+                {h.slow.map((q, i) => (
+                  <li key={i}>
+                    <strong>{q.meanMs} ms</strong> average, {q.calls} calls{sup && q.query ? <code className="data-loc"> {q.query}</code> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">{h.slowNote}</p>
+            )}
+            {h.longest.length ? (
+              <p className="muted">
+                Running now: {h.longest.map((q) => `${q.state} ${q.seconds} s`).join(', ')}
+              </p>
+            ) : null}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Restaurant page (super admins): run the data checks for this restaurant now. */
+export function RestaurantChecks({ id }: { id: string }) {
+  const [out, setOut] = useState<{ ok: boolean; message: string; checks: (Check & { samples?: unknown[] })[] } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    setError('');
+    try {
+      setOut(await post(`/api/admin/restaurants/${id}/integrity`, {}));
+    } catch (e) {
+      setError(errorText(e, 'The data check did not run.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card pad stack" aria-label="Data checks">
+      <h2 className="section-title">Data checks</h2>
+      <p className="muted">Looks for invoice number gaps, bills that do not add up, payments that do not match and rows linked to another restaurant. Changes nothing.</p>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      <div className="actions">
+        <button className="btn" disabled={busy} onClick={run}>
+          <Icon name="fact_check" />
+          Check data
+        </button>
+      </div>
+      {out ? (
+        <>
+          <Banner kind={out.ok ? 'ok' : 'warn'}>{out.message}</Banner>
+          <ul className="data-checks">
+            {out.checks.map((c) => (
+              <li key={c.name}>
+                <Icon name={c.ok ? 'check_circle' : 'cancel'} /> <strong>{c.name}</strong>: {c.detail}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+/** Super admins write why before they connect to the database directly; it goes to the admin audit. */
+function BreakGlass({ onDone }: { onDone: (m: string) => void }) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  async function save() {
+    setError('');
+    try {
+      onDone((await post<{ message: string }>('/api/admin/break-glass', { reason })).message);
+      setReason('');
+    } catch (e) {
+      setError(errorText(e, 'Could not record it.'));
+    }
+  }
+  return (
+    <section className="card pad stack" aria-label="Direct database access">
+      <h2 className="section-title">Direct database access</h2>
+      <p className="muted">Before opening Cloud SQL Studio or gcloud sql connect, write why. It is kept in the admin audit.</p>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      <Field label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      <div className="actions">
+        <button className="btn" onClick={save} disabled={reason.trim().length < 10}>
+          <Icon name="key" />
+          Record and continue
+        </button>
+      </div>
+    </section>
+  );
+}

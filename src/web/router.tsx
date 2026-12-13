@@ -30,6 +30,7 @@ const OwnerDashboard = page(() => import('./pos/OwnerPages.tsx'), 'OwnerDashboar
 const OwnerReports = page(() => import('./pos/OwnerPages.tsx'), 'OwnerReports');
 const OwnerCompare = page(() => import('./pos/OwnerPages.tsx'), 'OwnerCompare');
 const OwnerMenus = page(() => import('./pos/OwnerPages.tsx'), 'OwnerMenus');
+const OwnerData = page(() => import('./pos/OwnerPages.tsx'), 'OwnerData');
 const PairPage = page(() => import('./hub/PairPage.tsx'), 'PairPage');
 const BackupsPage = page(() => import('./hub/BackupsPage.tsx'), 'BackupsPage');
 const CustomerOrder = page(() => import('./qr/CustomerOrder.tsx'), 'CustomerOrder');
@@ -39,6 +40,7 @@ const OwnerViewPage = page(() => import('./admin/AdminPages.tsx'), 'OwnerViewPag
 const AdminsPage = page(() => import('./admin/AdminPages.tsx'), 'AdminsPage');
 const AuditPage = page(() => import('./admin/AdminPages.tsx'), 'AuditPage');
 const AdminBackupsPage = page(() => import('./admin/DataPages.tsx'), 'BackupsPage');
+const AdminHealthPage = page(() => import('./admin/DataPages.tsx'), 'HealthPage');
 const TemplatesRoute = page(() => import('./admin/Restaurants.tsx'), 'TemplatesRoute');
 const AdminGateLazy = lazy(async () => {
   const m = await import('./admin/Restaurants.tsx');
@@ -388,6 +390,7 @@ export function AppRoutes() {
         <Route path="/admin/admins" element={<AdminGate><AdminsPage /></AdminGate>} />
         <Route path="/admin/audit" element={<AdminGate><AuditPage /></AdminGate>} />
         <Route path="/admin/backups" element={<AdminGate><AdminBackupsPage /></AdminGate>} />
+        <Route path="/admin/health" element={<AdminGate><AdminHealthPage /></AdminGate>} />
         <Route path="/admin/templates" element={<AdminGate><TemplatesRoute /></AdminGate>} />
       </Route>
       <Route element={<KdsShell />}>
@@ -409,6 +412,7 @@ export function AppRoutes() {
         <Route path="/owner/reports" element={<OwnerReports />} />
         <Route path="/owner/compare" element={<OwnerCompare />} />
         <Route path="/owner/menu" element={<OwnerMenus />} />
+        <Route path="/owner/data" element={<OwnerData />} />
         <Route path="/settings/backups" element={<BackupsPage />} />
         <Route path="/settings/printer" element={<PrinterSettingsPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (

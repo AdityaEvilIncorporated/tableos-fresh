@@ -179,6 +179,15 @@ export async function backupStatus(db: Db, now: Date) {
   }
   if (automated && automated.details?.pitrEnabled === false) alerts.push({ level: 'red', key: 'pitr_off', message: 'Point-in-time recovery is off on the database.' });
   if (!automated || age(automated) > 26 * H) alerts.push({ level: 'amber', key: 'automated_unknown', message: 'No automated backup seen in the last 26 hours.' });
+  const integrity = (
+    await db.query<RunRow>(`SELECT * FROM backup_runs WHERE kind = 'integrity' AND location = 'all' ORDER BY started_at DESC LIMIT 1`)
+  ).rows[0];
+  if (integrity?.status === 'failed') {
+    const n = (integrity.details?.failed as unknown[] | undefined)?.length ?? 0;
+    alerts.push({ level: 'amber', key: 'integrity_failed', message: n ? `The nightly data check found problems at ${n} restaurant${n === 1 ? '' : 's'}.` : 'The nightly data check did not finish.' });
+  }
+  const retention = (await db.query<RunRow>(`SELECT * FROM backup_runs WHERE kind = 'retention' ORDER BY started_at DESC LIMIT 1`)).rows[0];
+  if (retention?.status === 'failed') alerts.push({ level: 'amber', key: 'retention_failed', message: `The last retention run skipped tables: ${retention.error ?? ''}` });
   if (!drill || age(drill) > 35 * 24 * H) alerts.push({ level: 'amber', key: 'drill_due', message: 'No restore drill in the last 35 days. Run npm run db:restore-drill.' });
   const level: Level = alerts.some((a) => a.level === 'red') ? 'red' : alerts.length ? 'amber' : 'green';
   return {

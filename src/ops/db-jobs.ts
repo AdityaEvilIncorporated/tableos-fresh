@@ -6,6 +6,9 @@ import { promisify } from 'node:util';
 import pg from 'pg';
 import { backupStatus, finishRun, startRun, tableCounts, verifyRestored, type Check } from './backups.ts';
 import { cloudSql, type CloudSql } from './cloudsql.ts';
+import { listHubs } from './db-health.ts';
+import { checkAll } from './integrity.ts';
+import { applyRetention } from './retention.ts';
 import { bumpSyncEpoch, readTenant, restoreTenant } from './tenant-data.ts';
 
 const run = promisify(execFile);
@@ -298,15 +301,53 @@ export async function restoreRestaurant(env: Env, restaurantId: string, sourceUr
 export async function sendAlerts(env: Env, now = new Date()) {
   return withOwner(env, async (db) => {
     const s = await backupStatus(db, now);
-    if (s.level === 'green' || !env.SMTP_URL) return { status: s, emailed: [] as string[] };
+    const red = (await listHubs(db, now)).filter((h) => h.level === 'red');
+    if ((s.level === 'green' && !red.length) || !env.SMTP_URL) return { status: s, redHubs: red.length, emailed: [] as string[] };
     const to = env.ALERT_EMAIL
       ? env.ALERT_EMAIL.split(',').map((x) => x.trim()).filter(Boolean)
       : (await db.query<{ email: string }>(`SELECT email FROM "user" WHERE role = 'admin'`)).rows.map((r) => r.email);
-    const body = `TableOS backups need attention (${s.level}):\n\n${s.alerts.map((a) => `- ${a.message}`).join('\n')}\n\nOpen the control center > Backups for details, and docs/DB_RUNBOOK.md for what to do.\n`;
+    const hubLines = red.map((h) => `- ${h.restaurant} ${h.outletCode}: ${h.reasons.join(' ')}`);
+    const body = [
+      s.level !== 'green' ? `TableOS backups need attention (${s.level}):\n\n${s.alerts.map((a) => `- ${a.message}`).join('\n')}\n` : '',
+      red.length ? `Windows apps that are red (contact the restaurant):\n\n${hubLines.join('\n')}\n` : '',
+      'Open the control center > Backups or DB health for details, and docs/DB_RUNBOOK.md for what to do.\n',
+    ].filter(Boolean).join('\n');
+    const subject = s.level !== 'green' ? `TableOS backups: ${s.level}` : `TableOS: ${red.length} Windows app${red.length === 1 ? '' : 's'} red`;
     for (const email of to) {
-      await db.query(`INSERT INTO email_outbox(to_email, subject, body) VALUES ($1, $2, $3)`, [email, `TableOS backups: ${s.level}`, body]);
+      await db.query(`INSERT INTO email_outbox(to_email, subject, body) VALUES ($1, $2, $3)`, [email, subject, body]);
     }
-    return { status: s, emailed: to };
+    return { status: s, redHubs: red.length, emailed: to };
+  });
+}
+
+/** Data checks for every restaurant (C5), recorded as one 'integrity' run with location 'all'. */
+export async function runIntegrity(env: Env, now = new Date()) {
+  return withOwner(env, async (db) => {
+    const id = await startRun(db, 'integrity', 'all', {}, now);
+    try {
+      const out = await checkAll(db);
+      const ok = out.failed.length === 0;
+      await finishRun(db, id, {
+        ok,
+        checks: [{ name: 'Data checks', ok, detail: ok ? `${out.restaurants} restaurants checked, no problems.` : `${out.failed.length} of ${out.restaurants} restaurants have problems.` }],
+        details: { restaurants: out.restaurants, failed: out.failed },
+      });
+      return { ok, ...out };
+    } catch (e) {
+      await finishRun(db, id, { ok: false, error: (e as Error).message });
+      throw e;
+    }
+  });
+}
+
+/** Retention rules (C5, docs/database-plan.md section 12), recorded as a 'retention' run. */
+export async function runRetention(env: Env, now = new Date(), dryRun = false) {
+  return withOwner(env, async (db) => {
+    const id = await startRun(db, 'retention', dryRun ? 'dry run' : '', {}, now);
+    const out = await applyRetention(db, now, { dryRun });
+    const ok = Object.keys(out.skipped).length === 0;
+    await finishRun(db, id, { ok, details: out, error: ok ? null : `Skipped (busy): ${Object.keys(out.skipped).join(', ')}` });
+    return { ok, ...out };
   });
 }
 
@@ -331,6 +372,19 @@ export async function nightly(env: Env = process.env, b = backendFor(env), log: 
   const v = await runVerify(env, b);
   for (const c of v.checks) log(`  ${c.ok ? 'PASS' : 'FAIL'} ${c.name}: ${c.detail}`);
   ok &&= v.ok;
+  try {
+    const i = await runIntegrity(env);
+    log(`Data checks: ${i.restaurants} restaurants, ${i.failed.length} with problems${i.failed.length ? ` (${i.failed.map((f) => f.name).join(', ')})` : ''}.`);
+  } catch (e) {
+    ok = false;
+    log(`Data checks failed to run: ${(e as Error).message}`);
+  }
+  try {
+    const r = await runRetention(env);
+    log(`Retention: ${Object.entries(r.counts).filter(([, n]) => n).map(([t, n]) => `${t} ${n}`).join(', ') || 'nothing to remove'}.`);
+  } catch (e) {
+    log(`Retention failed: ${(e as Error).message}`);
+  }
   const a = await sendAlerts(env);
   log(`Backups ${a.status.level}${a.emailed.length ? `; alert emailed to ${a.emailed.join(', ')}` : ''}.`);
   return ok ? 0 : 1;
@@ -349,6 +403,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       for (const c of v.checks) console.log(`${c.ok ? 'PASS' : 'FAIL'} ${c.name}: ${c.detail}`);
       return v.ok ? 0 : 1;
     },
+    integrity: async () => {
+      const i = await runIntegrity(env);
+      for (const f of i.failed) console.log(`FAIL ${f.name}: ${f.checks.join(', ')}`);
+      console.log(`${i.restaurants} restaurants checked; ${i.failed.length} with problems.`);
+      return i.ok ? 0 : 1;
+    },
+    retention: async () => {
+      const r = await runRetention(env, new Date(), process.argv.includes('--dry-run'));
+      console.log(JSON.stringify(r, null, 2));
+      return r.ok ? 0 : 1;
+    },
+    hubs: async () => withOwner(env, async (db) => {
+      for (const h of await listHubs(db, new Date())) console.log(`${h.level.toUpperCase().padEnd(5)} ${h.outletCode} ${h.restaurant}: ${h.reasons.join(' ') || 'ok'}`);
+      return 0;
+    }),
     status: async () => withOwner(env, async (db) => (console.log(JSON.stringify(await backupStatus(db, new Date()), null, 2)), 0)),
     drill: async () => {
       const d = await runDrill(env, b);

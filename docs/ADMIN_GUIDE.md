@@ -70,15 +70,20 @@ Roles are fixed; they cannot be edited.
   restaurant's rows. The control center uses a separate owner connection.
 - Passwords, PINs and invite tokens are stored only as salted hashes. Guests ordering by QR give no personal details.
 - The activity log cannot be changed or deleted by the app.
-- Backups of the cloud database are Cloud SQL's automatic daily backups (7 days kept). The Windows app also keeps its own 14 local backups.
+- Backups: 30 daily Cloud SQL backups, 7 days of point-in-time recovery and a nightly export to a second Indian region that is
+  restored and checked every night. The Windows app also keeps its own 14 local backups. What we tell restaurants:
+  docs/data-protection.md.
+- Every export and download of a restaurant's data is logged (the owner's activity log or the admin audit).
 
 ## 7. Looking after the server
 - **Health**: `https://<address>/health` answers `ok`; `npx go-live smoke --url https://<address>` runs all smoke checks.
 - **Logs**: Google Cloud console → Cloud Run → `tableos` → Logs. Email failures show there too (each email is tried 3 times, 5 minutes apart).
 - **New version**: `npx go-live update --project <project>` (plan), then with `--apply` (build, migrate, deploy, smoke check).
   See docs/go-live.md.
-- **Database by hand** (rarely needed): Cloud SQL → `tableos-db` → Cloud SQL Studio, database `app`, user `tableos`
-  (password in Secret Manager → `tableos-database-url`). Change data only with care; the activity log will not record it.
+- **Database by hand** (rarely needed, super admins only): first write why under DB health → Direct database access (kept in
+  the admin audit), then Cloud SQL → `tableos-db` → Cloud SQL Studio with your own Google account. Change data only with care;
+  the activity log will not record it.
+- **Database care**: docs/DB_RUNBOOK.md (daily look, alerts, retention, password rotation).
 - **Costs**: `go-live` prints a monthly estimate; check Billing in the Google Cloud console.
 
 ## 8. Control center: dashboard, roles and audit
@@ -120,3 +125,17 @@ cannot be changed or removed. Admin changes are limited to 60 a minute per admin
 ## Outlets and owners with several restaurants
 - **Add outlet** (super admin): open the restaurant, then **Add outlet** in Outlets. Give a name and a 1–4 character code (printed on bills and table codes). The owner can open a till there at once with their usual PIN; they add tables and staff themselves. The action is in the admin audit log.
 - **An owner who already uses TableOS** and opens another restaurant: when adding the restaurant, tick **Owner already uses TableOS**. The invite link asks for their current password and a PIN for the new restaurant. Without the tick the control center refuses an email that already has an account.
+
+## 9. Database: backups, health and restaurant data
+
+- **Backups** (every admin): last automated backup, last off-site export and its size, the nightly check, the last restore drill,
+  and alerts when any of them is missing or failed. Super admins can import a restaurant from an export here.
+- **DB health** (every admin): connections, database size, largest tables and dead rows, slow queries, data check results and
+  every Windows app with its health (green, amber, red), last sync, changes waiting, version and last PC backup.
+  Super admins also see query text, can make a Windows app send the last 24 hours again (**Resend 24 h**), resolve sync conflicts
+  with a note, and record a reason before direct database access. Each of these is in the admin audit.
+- **Restaurant page → Data** (super admins): make and download an export (zip of CSV and JSON with a GST summary), archive
+  (read only, owners cannot sign in), delete (can be restored for 30 days), and remove for good (only after the 30 days, with a
+  fresh export and the restaurant's name typed). **Check data** runs the data checks for that restaurant now.
+- **Owners** export their own data from Outlets → Data.
+- What to do when something is red: docs/DB_RUNBOOK.md.
