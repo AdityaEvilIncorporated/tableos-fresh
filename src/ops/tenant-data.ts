@@ -188,11 +188,11 @@ export async function restoreTenant(db: Db, data: TenantData, mode: 'merge' | 'r
 }
 
 /** Tell the restaurant's hubs to send their rows again from `since` (see SyncClient). Returns outlets bumped. */
-export async function bumpSyncEpoch(db: Db, since: Date, restaurantId?: string) {
+export async function bumpSyncEpoch(db: Db, since: Date, restaurantId?: string, outletId?: string) {
   const r = await db.query(
     `UPDATE outlets SET sync_epoch = sync_epoch + 1, sync_epoch_since = $1, updated_at = now()
-      WHERE ($2::uuid IS NULL OR restaurant_id = $2) RETURNING id`,
-    [since.toISOString(), restaurantId ?? null],
+      WHERE ($2::uuid IS NULL OR restaurant_id = $2) AND ($3::uuid IS NULL OR id = $3) RETURNING id`,
+    [since.toISOString(), restaurantId ?? null, outletId ?? null],
   );
   return r.rowCount ?? 0;
 }

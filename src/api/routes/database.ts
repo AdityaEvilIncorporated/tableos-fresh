@@ -3,7 +3,10 @@ import type pg from 'pg';
 import { AppError, invalid, notFound } from '../../core/errors.ts';
 import { Limiter } from '../../core/limiter.ts';
 import { getOwnerPool } from '../../db/pg.ts';
-import { backupStatus, listRuns } from '../../ops/backups.ts';
+import { backupStatus, finishRun, listRuns, startRun } from '../../ops/backups.ts';
+import { dbHealth, listConflicts, listHubs } from '../../ops/db-health.ts';
+import { checkRestaurant } from '../../ops/integrity.ts';
+import { bumpSyncEpoch } from '../../ops/tenant-data.ts';
 import { createExport, listExports, takeExport } from '../../ops/tenant-export.ts';
 import { importExport } from '../../ops/tenant-export.ts';
 import { recordAdminAudit, type AdminActor } from '../../services/admin-audit.ts';
@@ -70,6 +73,85 @@ export function databaseRoutes(r: Hono<any>, kit: DbRouteKit) {
     const db = getOwnerPool();
     const [status, runs] = await Promise.all([backupStatus(db, kit.now(c)), listRuns(db, c.req.query('kind'), 30)]);
     return c.json({ ...status, runs });
+  });
+
+  // ---------- DB health and hubs (C5, C6): every admin may look; query text for super admins only ----------
+  const isSuper = (c: Context<any>) => c.get('admin')?.role === 'super_admin';
+  r.get('/admin/db-health', async (c) => {
+    c.header('cache-control', 'no-store');
+    return c.json(await dbHealth(getOwnerPool(), kit.now(c), isSuper(c)));
+  });
+  r.get('/admin/hubs', async (c) => {
+    c.header('cache-control', 'no-store');
+    const rid = c.req.query('restaurantId');
+    return c.json({ hubs: await listHubs(getOwnerPool(), kit.now(c), rid && UUID.test(rid) ? rid : undefined) });
+  });
+  r.get('/admin/sync-conflicts', async (c) => {
+    c.header('cache-control', 'no-store');
+    const oid = c.req.query('outletId');
+    const conflicts = await listConflicts(getOwnerPool(), { outletId: oid && UUID.test(oid) ? oid : undefined, open: c.req.query('all') !== '1' });
+    return c.json({ conflicts });
+  });
+  r.post('/admin/sync-conflicts/:cid/resolve', kit.superOnly, async (c) => {
+    const at = kit.now(c);
+    const cid = c.req.param('cid');
+    if (!UUID.test(cid)) throw notFound('This conflict does not exist. Reload the list.');
+    const body = await kit.json(c);
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : '';
+    if (!note) throw invalid({ note: 'Write what was done about it, for example "Owner re-entered the bill on the new PC".' });
+    const actor = kit.actor(c);
+    return c.json(await kit.tx(async (db) => {
+      const x = await db.query(
+        `UPDATE sync_conflicts SET resolved_at = $2, resolved_by = $3 WHERE id = $1 AND resolved_at IS NULL
+         RETURNING restaurant_id, kind, entity, entity_id`,
+        [cid, at, actor.email],
+      );
+      if (!x.rowCount) throw notFound('This conflict does not exist or is already resolved. Reload the list.');
+      const k = x.rows[0];
+      await recordAdminAudit(db, {
+        actor, action: 'sync.conflict_resolved', restaurantId: k.restaurant_id, target: `${k.entity} ${k.entity_id}`,
+        summary: `Resolved a ${k.kind === 'replaced_pc' ? 'replaced PC' : 'sync'} conflict: ${note}`, details: { conflictId: cid, kind: k.kind, note }, at,
+      });
+      return { message: 'Marked as resolved.' };
+    }));
+  });
+  // Force a resync: the outlet's Windows app sends again every change from the last hours, and the cloud keeps what it lacks.
+  r.post('/admin/outlets/:oid/resync', kit.superOnly, async (c) => {
+    const at = kit.now(c);
+    const oid = c.req.param('oid');
+    if (!UUID.test(oid)) throw notFound('This outlet does not exist. Reload the page.');
+    const body = await kit.json(c);
+    const hours = body.hours === undefined ? 24 : Number(body.hours);
+    if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw invalid({ hours: 'Choose between 1 and 168 hours (7 days).' });
+    return c.json(await kit.tx(async (db) => {
+      const o = await db.query(`SELECT o.id, o.code, o.restaurant_id, o.hub_terminal_id FROM outlets o WHERE o.id = $1`, [oid]);
+      if (!o.rowCount) throw notFound('This outlet does not exist. Reload the page.');
+      const out = o.rows[0];
+      if (!out.hub_terminal_id) throw new AppError(409, 'no_hub', 'This outlet has no Windows app, so there is nothing to resync.');
+      const since = new Date(at.getTime() - hours * 3600_000);
+      await bumpSyncEpoch(db, since, out.restaurant_id, out.id);
+      await recordAdminAudit(db, {
+        actor: kit.actor(c), action: 'outlet.resync', restaurantId: out.restaurant_id, target: out.code,
+        summary: `Asked the Windows app at ${out.code} to send the last ${hours} hours again.`, details: { outletId: out.id, hours }, at,
+      });
+      return { message: `The Windows app at ${out.code} sends the last ${hours} hours again on its next sync (within a minute when it is online).` };
+    }));
+  });
+
+  // ---------- data checks (C5) ----------
+  const integrityLimit = new Limiter(10, 3600_000);
+  r.post('/admin/restaurants/:id/integrity', async (c) => {
+    const at = kit.now(c);
+    const id = c.req.param('id');
+    if (integrityLimit.blocked(id, at.getTime())) throw new AppError(429, 'too_many_checks', 'This restaurant was checked 10 times in the last hour. Wait a while.');
+    integrityLimit.hit(id, at.getTime());
+    const db = getOwnerPool();
+    const rest = await restaurantOf(db, id);
+    const run = await startRun(db, 'integrity', rest.name, { restaurantId: rest.id, by: kit.actor(c).email }, at);
+    const checks = await checkRestaurant(db, rest.id);
+    const ok = checks.every((x) => x.ok);
+    await finishRun(db, run, { ok, checks, details: { failed: ok ? [] : [{ restaurantId: rest.id, name: rest.name, checks: checks.filter((x) => !x.ok).map((x) => x.name) }] } }, new Date());
+    return c.json({ ok, checks, message: ok ? 'No problems found.' : 'Some checks failed. Each one lists examples.' });
   });
 
   // ---------- restaurant data (C4): super admins only ----------

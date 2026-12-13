@@ -135,6 +135,39 @@ describe('go-live', () => {
     expect(cmds.some((c) => c.startsWith('storage buckets create'))).toBe(false);
   });
 
+  it('creates an email alert channel and the database, error and backup alert policies', async () => {
+    const t = io();
+    expect(await main([...BASE, '--apply', '--admin-email', 'a@b.co'], t.io)).toBe(0);
+    const cmds = t.calls.map((c) => c.args.join(' '));
+    expect(cmds.some((c) => c.startsWith('beta monitoring channels create') && c.includes('email_address=a@b.co'))).toBe(true);
+    const policies = cmds.filter((c) => c.startsWith('alpha monitoring policies create'));
+    expect(policies.map((c) => /"displayName":"TableOS: ([^"]+)"/.exec(c)![1])).toEqual([
+      'database CPU over 80 %', 'database connections over 80 %', 'database storage over 80 %', 'server errors (5xx)', 'nightly backup job failed',
+    ]);
+    // Alerts exist before the service is deployed.
+    expect(cmds.findIndex((c) => c.startsWith('alpha monitoring policies create'))).toBeLessThan(cmds.findIndex((c) => /^run deploy tableos /.test(c)));
+  });
+
+  it('rotates database passwords: plan by default, secrets by stdin, password masked', async () => {
+    const plan = io();
+    expect(await main(['rotate-db-password', '--project', 'p1'], plan.io)).toBe(0);
+    expect(plan.calls).toEqual([]);
+    expect(plan.text()).toContain('--password=****');
+    const t = io();
+    expect(await main(['rotate-db-password', '--project', 'p1', '--apply'], t.io)).toBe(0);
+    const cmds = t.calls.map((c) => c.args.join(' '));
+    const at = (re: RegExp) => cmds.findIndex((c) => re.test(c));
+    expect(at(/^secrets versions add tableos-database-url/)).toBeLessThan(at(/^sql users set-password tableos/));
+    expect(at(/^sql users set-password/)).toBeLessThan(at(/^run jobs execute tableos-migrate/));
+    expect(at(/^run jobs execute/)).toBeLessThan(at(/^run services update tableos /));
+    const owner = t.calls.find((c) => c.args.join(' ').startsWith('secrets versions add tableos-database-url'))!;
+    const pass = /tableos:([0-9a-f]{48})@/.exec(owner.input!)![1];
+    expect(cmds.find((c) => c.startsWith('sql users set-password'))).toContain(`--password=${pass}`);
+    expect(t.text()).not.toContain(pass);
+    const app = t.calls.find((c) => c.args.join(' ').startsWith('secrets versions add tableos-app-database-url'))!;
+    expect(app.input).toMatch(/^postgres:\/\/tableos_app:[0-9a-f]{48}@/);
+  });
+
   it('rejects unknown commands with usage', async () => {
     const t = io();
     expect(await main(['deploy'], t.io)).toBe(2);

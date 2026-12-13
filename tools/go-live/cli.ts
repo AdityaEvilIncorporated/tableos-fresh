@@ -2,14 +2,15 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COSTS, usd } from './costs.ts';
-import { createSteps, finalExportCmd, migrateCmd, setUrlCmd, sqlName, teardownSteps, urlCmd, type Cmd, type Config, type Step } from './resources.ts';
+import { createSteps, finalExportCmd, rotateDbPasswordCmds, migrateCmd, setUrlCmd, sqlName, teardownSteps, urlCmd, type Cmd, type Config, type Step } from './resources.ts';
 import { gcloudRunner, show, type Runner } from './runner.ts';
 import { smoke } from './smoke.ts';
 
 const USAGE = `Usage:
   go-live --billing-account <ID> --project <ID> [--apply --admin-email <email>] [--region asia-south1]
-  go-live update --project <ID> [--apply] [--sql-instance <name>]
+  go-live update --project <ID> [--apply] [--sql-instance <name>] [--alert-email <email>]
   go-live teardown --project <ID> --apply --confirm <ID>
+  go-live rotate-db-password --project <ID> [--apply] [--sql-instance <name>]
   go-live smoke --url <https://...>
 
 Without --apply nothing is created or changed: the plan is printed.`;
@@ -23,7 +24,7 @@ export function parseArgs(argv: string[]): { command: string; flags: Flags } {
   const flags: Flags = {};
   const rest = [...argv];
   if (rest[0] && !rest[0].startsWith('--')) command = rest.shift()!;
-  if (!['create', 'update', 'teardown', 'smoke', 'help'].includes(command)) throw new UsageError(`Unknown command "${command}".\n${USAGE}`);
+  if (!['create', 'update', 'teardown', 'smoke', 'help', 'rotate-db-password'].includes(command)) throw new UsageError(`Unknown command "${command}".\n${USAGE}`);
   while (rest.length) {
     const a = rest.shift()!;
     if (!a.startsWith('--')) throw new UsageError(`Unexpected argument "${a}".\n${USAGE}`);
@@ -81,7 +82,7 @@ function ensure(io: Io, c: Config, s: Step) {
 }
 
 /** Backup pieces that update also brings in line, so deployments made before backups existed get them. */
-const BACKUP_KEYS = ['backup-service-account', 'backup-bucket', 'sql-backups', 'backup-job', 'backup-schedule'];
+const BACKUP_KEYS = ['backup-service-account', 'backup-bucket', 'sql-backups', 'backup-job', 'backup-schedule', 'alert-channel', 'alert-policies'];
 
 async function runSmoke(io: Io, url: string): Promise<boolean> {
   io.log(`Smoke checks against ${url}:`);
@@ -116,6 +117,7 @@ async function create(io: Io, flags: Flags): Promise<number> {
   };
   const apply = flags.apply === true;
   const adminEmail = apply ? need(flags, 'admin-email') : typeof flags['admin-email'] === 'string' ? flags['admin-email'] : undefined;
+  c.alertEmail = typeof flags['alert-email'] === 'string' ? flags['alert-email'] : adminEmail;
   const steps = createSteps(c);
 
   if (!apply) {
@@ -145,12 +147,32 @@ async function create(io: Io, flags: Flags): Promise<number> {
   return deployAndCheck(io, c, { email: adminEmail!, token: randomBytes(24).toString('base64url') });
 }
 
+function rotate(io: Io, flags: Flags): number {
+  const c: Config = {
+    project: need(flags, 'project'),
+    region: typeof flags.region === 'string' ? flags.region : 'asia-south1',
+    tag: '',
+    sqlInstance: typeof flags['sql-instance'] === 'string' ? flags['sql-instance'] : undefined,
+  };
+  const cmds = rotateDbPasswordCmds(c);
+  if (flags.apply !== true) {
+    io.log(`Password rotation plan for project ${c.project}: new secret versions, new owner password, app role password set by the migration job, new service revision.`);
+    for (const cmd of cmds) io.log(`   ${show(cmd)}`);
+    io.log('Plan only. Nothing was changed. Run again with --apply, at a quiet hour (requests may fail for about a minute).');
+    return 0;
+  }
+  for (const cmd of cmds) exec(io, cmd);
+  io.log('Database passwords rotated. The nightly backup job uses the new secret on its next run. Next rotation is due in 90 days.');
+  return 0;
+}
+
 async function update(io: Io, flags: Flags): Promise<number> {
   const c: Config = {
     project: need(flags, 'project'),
     region: typeof flags.region === 'string' ? flags.region : 'asia-south1',
     tag: typeof flags.tag === 'string' ? flags.tag : `v${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`,
     sqlInstance: typeof flags['sql-instance'] === 'string' ? flags['sql-instance'] : undefined,
+    alertEmail: typeof flags['alert-email'] === 'string' ? flags['alert-email'] : undefined,
   };
   const steps = createSteps(c);
   const backups = steps.filter((s) => BACKUP_KEYS.includes(s.key));
@@ -217,6 +239,7 @@ export async function main(argv: string[], io: Io = { log: (s) => console.log(s)
     if (command === 'smoke') return (await runSmoke(io, need(flags, 'url'))) ? 0 : 1;
     if (command === 'update') return await update(io, flags);
     if (command === 'teardown') return teardown(io, flags);
+    if (command === 'rotate-db-password') return rotate(io, flags);
     return await create(io, flags);
   } catch (e) {
     io.log((e as Error).message);

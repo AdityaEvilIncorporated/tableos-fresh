@@ -12,6 +12,8 @@ export interface Config {
   sqlInstance?: string;
   /** Second region for the off-site export bucket (default: asia-south2 for asia-south1, else asia). */
   backupRegion?: string;
+  /** Where Cloud Monitoring alerts go (email channel). Without it no alert policies are made. */
+  alertEmail?: string;
 }
 
 export const NAMES = {
@@ -254,6 +256,7 @@ export function createSteps(c: Config): Step[] {
           `--oauth-service-account-email=${backupSaEmail(c)}`, ...P),
       ],
     },
+    ...alertSteps(c),
     {
       key: 'service',
       title: `Cloud Run service ${NAMES.service} (public, ${c.region}, scales to zero)`,
@@ -304,3 +307,84 @@ export function teardownSteps(c: Config): { title: string; exists: string[]; del
 }
 
 export const COST_OF = (s: Step) => COSTS[s.cost];
+
+
+// ---------- alerts (C5, docs/database-plan.md section 11) ----------
+export const ALERT_CHANNEL = 'TableOS alerts';
+
+/** Cloud Monitoring alert policies: name, metric filter, threshold, duration. All go to the one email channel. */
+export function alertPolicies(c: Config) {
+  const db = `resource.type = "cloudsql_database" AND resource.labels.database_id = "${c.project}:${sqlName(c)}"`;
+  const run = `resource.type = "cloud_run_revision" AND resource.labels.service_name = "${NAMES.service}"`;
+  const job = `resource.type = "cloud_run_job" AND resource.labels.job_name = "${NAMES.backupJob}"`;
+  const p = (name: string, filter: string, threshold: number, seconds: number, aligner = 'ALIGN_MEAN') => ({
+    displayName: `TableOS: ${name}`,
+    combiner: 'OR',
+    conditions: [{
+      displayName: name,
+      conditionThreshold: {
+        filter, comparison: 'COMPARISON_GT', thresholdValue: threshold, duration: `${seconds}s`,
+        aggregations: [{ alignmentPeriod: '300s', perSeriesAligner: aligner }],
+      },
+    }],
+  });
+  return [
+    p('database CPU over 80 %', `${db} AND metric.type = "cloudsql.googleapis.com/database/cpu/utilization"`, 0.8, 900),
+    // db-g1-small allows 50 connections; 40 is 80 %.
+    p('database connections over 80 %', `${db} AND metric.type = "cloudsql.googleapis.com/database/postgresql/num_backends"`, 40, 300),
+    p('database storage over 80 %', `${db} AND metric.type = "cloudsql.googleapis.com/database/disk/utilization"`, 0.8, 300),
+    p('server errors (5xx)', `${run} AND metric.type = "run.googleapis.com/request_count" AND metric.labels.response_code_class = "5xx"`, 10, 300, 'ALIGN_SUM'),
+    p('nightly backup job failed', `${job} AND metric.type = "run.googleapis.com/job/completed_execution_count" AND metric.labels.result = "failed"`, 0, 0, 'ALIGN_SUM'),
+  ];
+}
+
+function alertSteps(c: Config): Step[] {
+  if (!c.alertEmail) return [];
+  const P = ['--project', c.project];
+  return [
+    {
+      key: 'alert-channel',
+      title: `Cloud Monitoring email channel "${ALERT_CHANNEL}" (${c.alertEmail})`,
+      cost: 'free',
+      exists: ['beta', 'monitoring', 'channels', 'list', `--filter=displayName="${ALERT_CHANNEL}"`, '--format=value(name)', ...P],
+      existsMatch: 'projects/',
+      create: () => [
+        g('beta', 'monitoring', 'channels', 'create', `--display-name=${ALERT_CHANNEL}`, '--type=email', `--channel-labels=email_address=${c.alertEmail}`, ...P),
+      ],
+    },
+    {
+      key: 'alert-policies',
+      title: `Cloud Monitoring alert policies (${alertPolicies(c).map((x) => x.displayName.replace('TableOS: ', '')).join(', ')})`,
+      cost: 'free',
+      create: () => [],
+      // The channel's id is only known once it exists; policies already there are left alone.
+      after: (cfg, read) => {
+        const channel = read(['beta', 'monitoring', 'channels', 'list', `--filter=displayName="${ALERT_CHANNEL}"`, '--format=value(name)', ...P]).split('\n')[0]?.trim() || '<channel>';
+        const have = read(['alpha', 'monitoring', 'policies', 'list', '--format=value(displayName)', ...P]);
+        return alertPolicies(cfg)
+          .filter((x) => !have.split('\n').map((l) => l.trim()).includes(x.displayName))
+          .map((x) => g('alpha', 'monitoring', 'policies', 'create', `--policy=${JSON.stringify({ ...x, notificationChannels: [channel] })}`, ...P));
+      },
+    },
+  ];
+}
+
+// ---------- password rotation (C5, every 90 days) ----------
+/**
+ * New passwords for the owner user and tableos_app. New secret versions are added first (nothing reads them until
+ * a restart), then the owner password changes, the migration job sets the app role's password from the new
+ * secret, and the service and jobs pick up :latest on a new revision. Billing PCs keep working offline meanwhile.
+ */
+export function rotateDbPasswordCmds(c: Config): Cmd[] {
+  const P = ['--project', c.project];
+  const R = ['--region', c.region];
+  const owner = pw();
+  const app = pw();
+  return [
+    { args: ['secrets', 'versions', 'add', NAMES.secrets.dbUrl, '--data-file=-', ...P], input: dbUrl(c, NAMES.dbUser, owner) },
+    { args: ['secrets', 'versions', 'add', NAMES.secrets.appDbUrl, '--data-file=-', ...P], input: dbUrl(c, 'tableos_app', app) },
+    { args: ['sql', 'users', 'set-password', NAMES.dbUser, `--instance=${sqlName(c)}`, `--password=${owner}`, ...P], secret: [owner] },
+    g('run', 'jobs', 'execute', NAMES.job, ...R, ...P, '--wait'),
+    g('run', 'services', 'update', NAMES.service, ...R, ...P, `--update-secrets=DATABASE_URL=${NAMES.secrets.dbUrl}:latest,APP_DATABASE_URL=${NAMES.secrets.appDbUrl}:latest`),
+  ];
+}
