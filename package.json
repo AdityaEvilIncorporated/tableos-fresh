@@ -18,6 +18,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:demo": "tsx src/db/demo.ts",
+    "db:max": "tsx src/db/max-demo.ts",
     "admin:create": "tsx src/server/create-admin.ts",
     "go-live": "tsx tools/go-live/cli.ts",
     "desktop:dist": "npm run build && electron-builder --win nsis --publish never",

@@ -148,8 +148,8 @@ describe.skipIf(!hasDb)('live pricing', () => {
       const pv = (await call('GET', `/api/admin/restaurants/${id}/invoices/preview?months=1`, undefined, mid)).body;
       expect(pv.lines.map((l: { description: string; amountPaise: number }) => [l.description, l.amountPaise])).toEqual([
         [expect.stringMatching(/^Plan /), 100000],
-        ['Alcohol billing pack', 30000],
-        ['Alcohol billing pack, pro rata for 10 days', 10000],
+        ['Bar pack', 30000],
+        ['Bar pack, pro rata for 10 days', 10000],
       ]);
       const inv = await call('POST', `/api/admin/restaurants/${id}/invoices`, { months: 1 }, mid);
       expect(inv.body.invoice.lines).toHaveLength(3);

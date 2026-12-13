@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { invalid, notFound } from '../core/errors.ts';
-import { FEATURES, PACK_NAMES, featureDef } from '../shared/features.ts';
+import { FEATURES, PACK_NAMES, featureDef, packTitle } from '../shared/features.ts';
 import { formatPaise } from '../shared/money.ts';
 import { recordAdminAudit, type AdminActor } from './admin-audit.ts';
 
@@ -26,7 +26,7 @@ export async function priceItems(db: Db): Promise<PriceItem[]> {
   const plans = await db.query(`SELECT id, name, kind FROM plans ORDER BY kind DESC, position, name`);
   return [
     ...plans.rows.map((p) => ({ key: p.id as string, name: p.kind === 'level' ? `Level ${p.name}` : `${p.name} plan`, kind: (p.kind === 'level' ? 'level' : 'plan') as PriceItem['kind'] })),
-    ...Object.entries(PACK_NAMES).map(([key, name]) => ({ key, name: `${name} pack`, kind: 'pack' as const })),
+    ...Object.keys(PACK_NAMES).map((key) => ({ key, name: packTitle(key), kind: 'pack' as const })),
     ...FEATURES.filter((f) => f.usageAddon).map((f) => ({ key: f.key, name: f.name, kind: 'usage' as const })),
   ];
 }

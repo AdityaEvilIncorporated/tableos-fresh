@@ -6,6 +6,10 @@ import { ALWAYS_ON, BUSINESS_TYPE_ADDS, FEATURE_DEFS, LEVEL_NAMES, PACK_NAMES, R
 
 export { ALWAYS_ON, BUSINESS_TYPE_ADDS, LEVEL_NAMES, PACK_NAMES, RESTAURANT_LEVEL_KEYS };
 
+/** Short pack names for screens, invoices and the price list ("Cafe pack"). */
+export const PACK_TITLES: Record<keyof typeof PACK_NAMES, string> = { cafe: 'Cafe', outlet: 'Outlet', bar: 'Bar' };
+export const packTitle = (key: string) => `${PACK_TITLES[key as keyof typeof PACK_TITLES] ?? key} pack`;
+
 export type PackKey = keyof typeof PACK_NAMES;
 export type Level = 1 | 2 | 3 | 4 | 5;
 export const LEVELS: readonly Level[] = [1, 2, 3, 4, 5];

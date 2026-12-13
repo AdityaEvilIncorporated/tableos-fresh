@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { AppError, conflict, invalid, notFound } from '../core/errors.ts';
 import {
-  BUSINESS_TYPES, BUSINESS_TYPE_ADDS, FEATURES, LEVEL_NAMES, PACK_NAMES, entitled, explain, featureDef, isFeatureKey, levelFeatures, resolveFeatures,
+  BUSINESS_TYPES, BUSINESS_TYPE_ADDS, FEATURES, LEVEL_NAMES, PACK_NAMES, entitled, packTitle, explain, featureDef, isFeatureKey, levelFeatures, resolveFeatures,
   type FeatureInputs, type FeatureState,
 } from '../shared/features.ts';
 import { recordAdminAudit, type AdminActor } from './admin-audit.ts';
@@ -83,7 +83,7 @@ export function assertOn(resolved: Record<string, FeatureState>, key: string, me
 export function featureList(resolved: Record<string, FeatureState>) {
   return FEATURES.map((f) => {
     const e = explain(resolved, f.key);
-    return { key: f.key, name: f.name, module: f.module, level: f.level, on: e.on, reason: e.reason, ...(e.on ? {} : { message: e.message }) };
+    return { key: f.key, name: f.name, module: f.module, level: f.level, built: f.built, on: e.on, reason: e.reason, ...(e.on ? {} : { message: e.message }) };
   });
 }
 
@@ -280,7 +280,7 @@ export async function grantAddon(db: Db, actor: AdminActor, restaurantId: string
   return { id: r.rows[0].id as string, addonKey: key, monthlyPaise: p.monthlyPaise, proRataPaise: proRata };
 }
 
-export const addonName = (key: string) => (key in PACK_NAMES ? `${PACK_NAMES[key as keyof typeof PACK_NAMES]} pack` : isFeatureKey(key) ? featureDef(key).name : key);
+export const addonName = (key: string) => (key in PACK_NAMES ? packTitle(key) : isFeatureKey(key) ? featureDef(key).name : key);
 
 /**
  * End a pack or add-on. Removals take effect from the next billing cycle (the end of the paid period), or now when

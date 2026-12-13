@@ -38,6 +38,8 @@ export interface SeedItem {
 
 export interface SeedOutlet {
   key: string;
+  /** Outlets of one restaurant share the key of its first outlet here (the max features demo). */
+  restaurantKey?: string;
   restaurant: { name: string; address: string; gstin: string; fssai: string };
   outlet: { code: string; name: string };
   owner?: { email: string; password: string; name: string; staffName: string; pin: string };

@@ -48,7 +48,7 @@ async function seedAdmin(db: Db) {
 
 export async function seedOutlet(db: Db, s: SeedOutlet) {
   const o = s.key;
-  const rid = ids.restaurant(o);
+  const rid = ids.restaurant(s.restaurantKey ?? o);
   const oid = ids.outlet(o);
   const pinKey = seedPinKey(o);
   await db.query(
