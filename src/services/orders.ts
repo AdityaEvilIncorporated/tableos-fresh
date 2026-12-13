@@ -1,8 +1,10 @@
 import { effectiveItemsSql } from './menu.ts';
 import type pg from 'pg';
 import { businessDate } from '../core/clock.ts';
+import type { StaffRole } from '../core/permissions.ts';
 import { AppError, conflict, invalid, notFound } from '../core/errors.ts';
 import { printTicket } from './printing.ts';
+import { listStations, pendingByStation, stationFor, type KdsStatus } from './kds.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
 
@@ -12,7 +14,7 @@ export interface OrderScope {
   restaurantStatus: 'active' | 'suspended';
   staffId: string;
   staffName: string;
-  staffRole: 'owner' | 'manager' | 'cashier' | 'waiter';
+  staffRole: StaffRole;
   now: Date;
 }
 
@@ -50,12 +52,17 @@ export interface OrderLine {
   linePaise: number;
   gstRate: number;
   ticketNo: number | null;
+  /** The KOT's state on the kitchen display, for sent lines. */
+  kitchenStatus: KdsStatus | null;
   cancelReason: string | null;
 }
 export interface TicketView {
   id: string;
   kind: 'new' | 'cancel';
   number: number;
+  /** Station code (kitchen, bar, ...) and its name when the outlet has more than one station. */
+  station: string;
+  stationName: string | null;
   table: string;
   tableCode: string;
   businessDate: string;
@@ -89,7 +96,7 @@ function assertChangeable(t: TableRow, o: LiveOrder | null) {
 export async function orderLines(db: Db, orderId: string): Promise<OrderLine[]> {
   const r = await db.query(
     `SELECT i.id, i.item_id, i.name, i.variant_name, i.addons_json, i.qty, i.note, i.status, i.unit_price_paise, i.addons_paise,
-            i.gst_rate, i.cancel_reason, k.ticket_no
+            i.gst_rate, i.cancel_reason, k.ticket_no, k.kds_status
        FROM order_items i LEFT JOIN kitchen_tickets k ON k.id = i.ticket_id
       WHERE i.order_id = $1 ORDER BY i.created_at, i.id`,
     [orderId],
@@ -109,6 +116,7 @@ export async function orderLines(db: Db, orderId: string): Promise<OrderLine[]> 
       linePaise: x.status === 'cancelled' ? 0 : unit * x.qty,
       gstRate: x.gst_rate,
       ticketNo: x.ticket_no ?? null,
+      kitchenStatus: x.status === 'sent' ? (x.kds_status ?? null) : null,
       cancelReason: x.cancel_reason,
     };
   });
@@ -296,12 +304,13 @@ const ticketLine = (x: { qty: number; name: string; variant_name: string | null;
 export async function readTicket(db: Db, id: string): Promise<TicketView> {
   if (!isUuid(id)) throw notFound('This ticket does not exist. Reload the order to see its tickets.');
   const k = await db.query(
-    `SELECT k.id, k.kind, k.ticket_no, k.business_date, k.created_at, t.label, t.code, coalesce(s.name, '') AS staff
+    `SELECT k.id, k.kind, k.ticket_no, k.business_date, k.created_at, k.station, k.outlet_id, t.label, t.code, coalesce(s.name, '') AS staff
        FROM kitchen_tickets k JOIN tables t ON t.id = k.table_id LEFT JOIN staff s ON s.id = k.staff_id WHERE k.id = $1`,
     [id],
   );
   if (!k.rowCount) throw notFound('This ticket does not exist. Reload the order to see its tickets.');
   const kt = k.rows[0];
+  const stations = await listStations(db, kt.outlet_id);
   const lines = await db.query(
     `SELECT qty, name, variant_name, addons_json, note, cancel_reason FROM order_items
       WHERE ${kt.kind === 'cancel' ? 'cancel_ticket_id' : 'ticket_id'} = $1 ORDER BY created_at, id`,
@@ -311,6 +320,8 @@ export async function readTicket(db: Db, id: string): Promise<TicketView> {
     id: kt.id,
     kind: kt.kind,
     number: kt.ticket_no,
+    station: kt.station ?? 'kitchen',
+    stationName: stations.length > 1 ? stationFor(stations, kt.station).name : null,
     table: kt.label,
     tableCode: kt.code,
     businessDate: kt.business_date,
@@ -321,31 +332,45 @@ export async function readTicket(db: Db, id: string): Promise<TicketView> {
   };
 }
 
-/** Send every unsent line of the order on a new KOT. The caller holds the table lock. Returns null when nothing is unsent. */
-export async function sendPending(db: Db, s: OrderScope, t: { id: string }, orderId: string) {
-  const pending = await db.query(`SELECT id FROM order_items WHERE order_id = $1 AND status = 'pending'`, [orderId]);
-  if (!pending.rowCount) return null;
+/**
+ * Send every unsent line of the order: one KOT per kitchen station (kitchen, bar, ...), numbered in
+ * station order. The caller holds the table lock. Returns the tickets, or null when nothing is unsent.
+ */
+export async function sendPendingAll(db: Db, s: OrderScope, t: { id: string }, orderId: string): Promise<TicketView[] | null> {
+  const stations = await listStations(db, s.outletId);
+  const groups = await pendingByStation(db, orderId, stations);
+  if (!groups.length) return null;
   const date = businessDate(s.now);
-  const no = await nextTicketNo(db, s, date);
-  const k = await db.query(
-    `INSERT INTO kitchen_tickets(restaurant_id, outlet_id, order_id, table_id, business_date, ticket_no, kind, staff_id, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, 'new', $7, $8) RETURNING id`,
-    [s.restaurantId, s.outletId, orderId, t.id, date, no, s.staffId, s.now],
-  );
-  await db.query(`UPDATE order_items SET status = 'sent', ticket_id = $2, updated_at = now() WHERE order_id = $1 AND status = 'pending'`, [orderId, k.rows[0].id]);
+  const tickets: TicketView[] = [];
+  for (const g of groups) {
+    const no = await nextTicketNo(db, s, date);
+    const k = await db.query(
+      `INSERT INTO kitchen_tickets(restaurant_id, outlet_id, order_id, table_id, business_date, ticket_no, kind, staff_id, created_at, station)
+       VALUES ($1, $2, $3, $4, $5, $6, 'new', $7, $8, $9) RETURNING id`,
+      [s.restaurantId, s.outletId, orderId, t.id, date, no, s.staffId, s.now, g.station.code],
+    );
+    await db.query(`UPDATE order_items SET status = 'sent', ticket_id = $2, updated_at = now() WHERE id = ANY($1::uuid[]) AND status = 'pending'`, [
+      g.lineIds, k.rows[0].id,
+    ]);
+    tickets.push(await readTicket(db, k.rows[0].id));
+  }
   await touch(db, orderId);
-  const ticket = await readTicket(db, k.rows[0].id);
-  await printTicket(db, s, ticket);
-  return ticket;
+  for (const ticket of tickets) await printTicket(db, s, ticket);
+  return tickets;
+}
+
+/** Send every unsent line; returns the first KOT (older callers) or null when nothing is unsent. */
+export async function sendPending(db: Db, s: OrderScope, t: { id: string }, orderId: string) {
+  return (await sendPendingAll(db, s, t, orderId))?.[0] ?? null;
 }
 
 export async function sendToKitchen(db: Db, s: OrderScope, tableId: string) {
   const t = await lockTable(db, s.outletId, tableId);
   const order = await liveOrder(db, t.id);
   assertChangeable(t, order);
-  const ticket = order ? await sendPending(db, s, t, order.id) : null;
-  if (!ticket) throw conflict(NOTHING_TO_SEND, 'nothing_to_send');
-  return { ticket, order: await readOrder(db, s.outletId, t.id) };
+  const tickets = order ? await sendPendingAll(db, s, t, order.id) : null;
+  if (!tickets) throw conflict(NOTHING_TO_SEND, 'nothing_to_send');
+  return { ticket: tickets[0], tickets, order: await readOrder(db, s.outletId, t.id) };
 }
 
 export async function cancelLine(db: Db, s: OrderScope, id: string, body: Record<string, unknown>) {
@@ -358,9 +383,10 @@ export async function cancelLine(db: Db, s: OrderScope, id: string, body: Record
   const date = businessDate(s.now);
   const no = await nextTicketNo(db, s, date);
   const k = await db.query(
-    `INSERT INTO kitchen_tickets(restaurant_id, outlet_id, order_id, table_id, business_date, ticket_no, kind, staff_id, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, 'cancel', $7, $8) RETURNING id`,
-    [s.restaurantId, s.outletId, line.order_id, table.id, date, no, s.staffId, s.now],
+    `INSERT INTO kitchen_tickets(restaurant_id, outlet_id, order_id, table_id, business_date, ticket_no, kind, staff_id, created_at, station)
+     VALUES ($1, $2, $3, $4, $5, $6, 'cancel', $7, $8,
+             coalesce((SELECT station FROM kitchen_tickets WHERE id = (SELECT ticket_id FROM order_items WHERE id = $9)), 'kitchen')) RETURNING id`,
+    [s.restaurantId, s.outletId, line.order_id, table.id, date, no, s.staffId, s.now, id],
   );
   await db.query(
     `UPDATE order_items SET status = 'cancelled', cancel_reason = $2, cancel_ticket_id = $3, updated_at = now() WHERE id = $1`,

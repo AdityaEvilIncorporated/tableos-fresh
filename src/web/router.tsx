@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, Route, Routes, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { Icon, Loading as LoadingState } from './components/ui.tsx';
 import { PinDialog } from './pos/PinDialog.tsx';
 import { PosSessionProvider, usePos } from './pos/session.tsx';
@@ -23,6 +23,8 @@ const PrintsPage = page(() => import('./pos/PrintsPage.tsx'), 'PrintsPage');
 const PrinterSettingsPage = page(() => import('./pos/PrinterSettingsPage.tsx'), 'PrinterSettingsPage');
 const ShiftPage = page(() => import('./pos/ShiftPage.tsx'), 'ShiftPage');
 const ReportsPage = page(() => import('./pos/ReportsPage.tsx'), 'ReportsPage');
+const KdsPage = page(() => import('./pos/KdsPage.tsx'), 'KdsPage');
+const KdsStationsPage = page(() => import('./pos/KdsPage.tsx'), 'KdsStationsPage');
 const ActivityPage = page(() => import('./pos/ActivityPage.tsx'), 'ActivityPage');
 const OwnerDashboard = page(() => import('./pos/OwnerPages.tsx'), 'OwnerDashboard');
 const OwnerReports = page(() => import('./pos/OwnerPages.tsx'), 'OwnerReports');
@@ -48,7 +50,8 @@ const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly
   { to: '/owner', label: 'Outlets', icon: 'storefront', ownerChain: true },
   { to: '/tables', label: 'Tables', icon: 'table_restaurant' },
   { to: '/menu', label: 'Menu', icon: 'restaurant_menu' },
-  { to: '/qr-orders', label: 'QR orders', icon: 'qr_code_2' },
+  { to: '/qr-orders', label: 'QR orders', icon: 'qr_code_2', perm: 'orders.take' },
+  { to: '/kds', label: 'Kitchen', icon: 'soup_kitchen', perm: 'kds.use' },
   { to: '/shift', label: 'Shift', icon: 'schedule', perm: 'shift.manage' },
   { to: '/reports', label: 'Reports', icon: 'bar_chart', perm: 'reports.view' },
   { to: '/activity', label: 'Activity', icon: 'history', perm: 'reports.view' },
@@ -58,7 +61,7 @@ const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly
   { to: '/settings/backups', label: 'Backups', icon: 'backup', perm: 'printer.manage', hubOnly: true },
 ];
 
-const ROLE_NAME: Record<string, string> = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter' };
+const ROLE_NAME: Record<string, string> = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter', kitchen: 'Kitchen' };
 
 function StatusBar() {
   const { me, askPin, refresh } = usePos();
@@ -114,6 +117,7 @@ function PosShell() {
         const online = session.me?.app === 'hub' || browserOnline;
         return (
         <div className="shell">
+          <KitchenRedirect />
           <PosNav />
           <main className="main" id="main">
             {!online ? (
@@ -139,6 +143,30 @@ function PosShell() {
       }}
     </PosSessionProvider>
   );
+}
+
+/** Kitchen display: full screen, no POS nav; the PIN dialog still switches the cook. */
+function KdsShell() {
+  return (
+    <PosSessionProvider>
+      {(session) => (
+        <main className="kds-shell" id="main">
+          <Suspense fallback={<Loading />}>{session.me?.staff ? <Outlet /> : null}</Suspense>
+          {session.pinOpen ? <PinDialog closable={!session.needPin} onClose={session.closePin} onDone={() => void session.refresh()} /> : null}
+        </main>
+      )}
+    </PosSessionProvider>
+  );
+}
+
+/** Kitchen staff only use the kitchen display: any POS screen sends them there. */
+function KitchenRedirect() {
+  const { me } = usePos();
+  const nav = useNavigate();
+  useEffect(() => {
+    if (me?.staff?.role === 'kitchen') nav('/kds', { replace: true });
+  }, [me?.staff?.role, nav]);
+  return null;
 }
 
 /** In the Windows app, menu, tables and staff are read-only: they are edited in the browser POS. */
@@ -359,6 +387,10 @@ export function AppRoutes() {
         <Route path="/admin/admins" element={<AdminGate><AdminsPage /></AdminGate>} />
         <Route path="/admin/audit" element={<AdminGate><AuditPage /></AdminGate>} />
         <Route path="/admin/templates" element={<AdminGate><TemplatesRoute /></AdminGate>} />
+      </Route>
+      <Route element={<KdsShell />}>
+        <Route path="/kds" element={<KdsPage />} />
+        <Route path="/kds/stations" element={<KdsStationsPage />} />
       </Route>
       <Route element={<PosShell />}>
         <Route path="/staff" element={<StaffPage />} />
