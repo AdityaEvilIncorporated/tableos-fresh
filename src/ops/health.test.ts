@@ -171,6 +171,18 @@ describe.skipIf(!hasDb)('database health and integrity (C5)', () => {
     expect((await createClient(s.url).get('/api/admin/db-health')).status).toBe(401);
   });
 
+  it('break glass: a super admin records why before direct database access; support admins cannot', async () => {
+    const a = await admin();
+    expect((await a.post('/api/admin/break-glass', { reason: 'short' })).status).toBe(422);
+    const r = await a.post('/api/admin/break-glass', { reason: 'Fix invoice counter for outlet DEMO after a restore' });
+    expect(r.status, r.text).toBe(200);
+    expect(r.body.message).toContain('never the app password');
+    const row = await getOwnerPool().query(`SELECT actor_email, summary FROM admin_audit_log WHERE action = 'database.break_glass' ORDER BY created_at DESC LIMIT 1`);
+    expect(row.rows[0]).toEqual({ actor_email: 'admin@tableos.test', summary: 'Direct database access: Fix invoice counter for outlet DEMO after a restore' });
+    const sup = await admin('support@tableos.test', 'demo-support-pass');
+    expect((await sup.post('/api/admin/break-glass', { reason: 'I would like to look around please' })).status).toBe(403);
+  });
+
   it('retention removes only rows past their age, in batches, and a dry run removes nothing', async () => {
     const db = await getOwnerPool().connect();
     const now = new Date();

@@ -682,9 +682,7 @@ export function HealthPage() {
                     {sup ? (
                       resolving === c.id ? (
                         <span className="actions">
-                          <Field label="What was done">
-                            <input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} />
-                          </Field>
+                          <Field label="What was done" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} />
                           <button className="btn small primary" onClick={() => act(`/api/admin/sync-conflicts/${c.id}/resolve`, { note: why })}>
                             Mark resolved
                           </button>
@@ -817,9 +815,7 @@ function BreakGlass({ onDone }: { onDone: (m: string) => void }) {
       <h2 className="section-title">Direct database access</h2>
       <p className="muted">Before opening Cloud SQL Studio or gcloud sql connect, write why. It is kept in the admin audit.</p>
       {error ? <Banner kind="error">{error}</Banner> : null}
-      <Field label="Reason">
-        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
-      </Field>
+      <Field label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
       <div className="actions">
         <button className="btn" onClick={save} disabled={reason.trim().length < 10}>
           <Icon name="key" />
