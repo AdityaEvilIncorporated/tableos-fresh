@@ -2,7 +2,8 @@
 
 Status: plan, 13 Dec 2026. This is the single plan for onboarding. It covers the "fast onboarding" track (Part B) and the
 phase 2 items that overlap it: onboarding v2 (item 3) and plans and subscriptions (item 4, only where onboarding touches it).
-`docs/v2-spec.md` holds screen-level specs for the other phase 2 items; where the two overlap, this plan wins for onboarding.
+`docs/v2-spec.md` holds the other phase 2 items and lists item 3 and item 4 requirements as acceptance criteria for Part B;
+this plan meets them (wizard steps, live checklist, resend and regenerate invites, welcome email, plan chosen at create).
 Companion plan for data: `docs/database-plan.md`.
 
 ## 1. What exists today (v1, on main)
@@ -38,8 +39,8 @@ We build on these; none of them is rebuilt.
 | Onboarding agent | Field or phone agent (new admin role `agent`) | Create restaurants, use templates, import menus, bulk-create tables and staff, resend/reset invites, read-only view of restaurants they are assigned to, mark first-week checks. | Suspend, change plans after go-live, export or delete data, see other agents' restaurants except read-only on the board. |
 | Owner | Restaurant owner | Their wizard, all setup screens, "Go live". | Anything in the control center. |
 
-Agents are admin accounts with TOTP like today's admin; role is a column on the admin user (phase 2 item 1 adds
-`super_admin` and `support`; this plan adds `agent`). Every admin action writes the admin audit log (phase 2 item 1).
+Agents are admin accounts with TOTP like today's admin. Roles live in the `admin_accounts` table from phase 2 item 1
+(`super_admin`, `support`); this plan adds `agent` to that role list. Every admin action writes the admin audit log (phase 2 item 1).
 
 ## 4. The journey at a glance
 

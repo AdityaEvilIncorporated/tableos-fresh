@@ -26,6 +26,20 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | release | claude/project-thread-lgj9tk | released v1.0.0 (13 Dec 2026) | unit 153, acceptance 87, e2e 39, hub 14, Windows job and Release dry run green on PR #5 | docs/LAUNCH_SUMMARY.md, release notes `docs/releases/v1.0.0.md`, `.github/workflows/release.yml` (Actions > Release > Run workflow on main publishes v1.0.0 with the installer and source zip). Not tagged: main does not contain PRs #2 to #5 yet. See Release below. |
 | plan-onboarding-db | feat/onboarding-db-plan | merged | docs only (CI green) | docs/onboarding-plan.md (fast onboarding, also covers phase 2 items 3 and 4 where they touch onboarding) and docs/database-plan.md (tenancy, provisioning, migrations, backups, restore, tenant data tools, sync health, DR). Build order for Part B and Part C is in section 15 of each. |
 
+## Phase 2 (v2)
+Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with the fast-onboarding track (Part B), not twice.
+
+| # | Item | Branch | Status | Tests | Notes / blockers |
+|---|---|---|---|---|---|
+| 0 | v2 spec | feat/v2-spec | in review | docs only | `docs/v2-spec.md` |
+| 1 | Control center v2 | feat/v2-control-center | not started | | |
+| 2 | Multi-outlet | feat/v2-multi-outlet | not started | | |
+| 3 | Onboarding v2 | (onboarding track Part B) | not started | | Built with Part B items 1, 2, 5, 6, 8 |
+| 4 | Plans and subscriptions | feat/v2-plans | not started | | After Part B item 1 |
+| 5 | KDS | feat/v2-kds | not started | | |
+| 6 | Support and usage health | feat/v2-support | not started | | |
+| 7 | Extra POS features | feat/v2-pos-extras | not started | | |
+
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
 - Test files resolve repo paths from their own location (`tests/acceptance/paths.ts`), never from the working directory.
@@ -183,6 +197,9 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Release: our own `tableos-<version>-source.zip` (from `git archive`, tracked files only) is attached in addition to GitHub's automatic source archives, with SHA-256 checksums for it and the installer.
 - Release: the release installer uses `TABLEOS_DEFAULT_SERVER_URL` if it is set when the workflow runs; nothing is deployed, so it is empty now and owners type the address once.
 
+- v2 spec: onboarding v2 (item 3) and plans (item 4) overlap the fast-onboarding track Part B; the spec lists their requirements as acceptance criteria for Part B so they are built once.
+- v2 spec: admin roles are kept in a new `admin_accounts` table rather than a Better Auth user field, so the auth schema stays generated; existing admins become super admins.
+- v2 spec: "view as owner" is read-only admin endpoints gated by a logged start (30 min window), with no owner session, so it cannot be used to act as the owner.
 - Onboarding plan (13 Dec 2026): the 20-minute target runs from `Create restaurant` to the first real bill, with menu, tables and staff prepared before the visit on a `draft` restaurant; GSTIN and FSSAI move to a go-live gate ("Not registered for GST" is an explicit choice); test bills use a training mode with a `TEST-` series so real invoice numbers start clean; new admin role `agent`; photo/PDF menu extraction only when a server key is set and always needs a human tick; trial starts at go-live.
 - Database plan (13 Dec 2026): keep shared Postgres with RLS; first fix pool sizes (4 instances x 15 = 60 can exceed the 50-connection default on db-g1-small); 30 daily backups, 7-day PITR, daily off-site export to a second region, final backup on teardown; restores always go to a new instance first; expand/contract migrations with checksums and dry run; RPO 5 min / RTO 1 h for instance loss.
 
