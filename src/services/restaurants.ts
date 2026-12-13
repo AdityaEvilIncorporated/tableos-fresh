@@ -60,7 +60,7 @@ export interface ChecklistRow {
   status: 'Done' | 'Pending';
 }
 
-const CHECKS: [ChecklistRow['key'], string, string][] = [
+export const CHECKS: [ChecklistRow['key'], string, string][] = [
   ['menu', 'Menu', `EXISTS (SELECT 1 FROM menu_items WHERE restaurant_id = r.id AND deleted_at IS NULL)`],
   ['tables', 'Tables', `EXISTS (SELECT 1 FROM tables WHERE restaurant_id = r.id AND deleted_at IS NULL)`],
   ['staff', 'Staff', `EXISTS (SELECT 1 FROM staff WHERE restaurant_id = r.id AND role <> 'owner' AND active AND deleted_at IS NULL)`],
