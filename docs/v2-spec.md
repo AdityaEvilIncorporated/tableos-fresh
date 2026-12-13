@@ -179,12 +179,43 @@ Migration `020_multi_outlet.sql` (numbers 020–029 are this item's): `outlet_id
 - Tests: limits, state transitions over time with the test clock, banners at 360 px, read-only refusals, audit entries.
 
 ## 5. Kitchen display screen (KDS)
-Branch `feat/v2-kds`.
-- Stations per outlet (`kitchen`, `bar`, configurable); menu categories map to a station (default kitchen). KOTs split per station when sent.
-- `/kds?station=kitchen`: full-screen board, columns New, Preparing, Ready; each card shows KOT number, table, time, items with notes, elapsed timer. Tap moves New → Preparing → Ready → Served (removed). Card turns `--accent` with "Late" after a per-station target (default 15 min). Sound alert on new KOT (can be muted; one-tap enable because browsers block autoplay).
-- Works on the hub offline: hub serves `/kds` and pushes updates over Server-Sent Events; status changes sync like other hub data. Cloud uses the same SSE endpoint.
-- Roles: a `kitchen` staff role (KDS only) is added; waiters see Ready status on the order screen.
-- Tests: station split, status flow, late highlight with test clock, SSE update, hub offline flow, 1366 px and 360 px, Windows job.
+Branch `feat/v2-kds`. Migration `050_kds.sql` (PostgreSQL) and `050_kds.sql` (hub SQLite); KDS owns numbers 050–059.
+
+### 5.1 Rules
+- **Stations per outlet** in `kitchen_stations` (code `[a-z][a-z0-9_]{1,11}`, name, late target 1–120 minutes, position). An outlet with no rows uses **Kitchen** (`kitchen`, 15 min) and **Bar** (`bar`, 15 min). The owner changes stations online (not in the Windows app), like the menu.
+- **Category → station**: `menu_categories.station` (default `kitchen`). A chain category's station applies at every outlet. A code the outlet does not have falls back to `kitchen`.
+- **Split on send**: Send to kitchen groups the unsent lines by their category's station and makes one KOT per station, numbered in sequence in station order. Each KOT prints with the station name when the outlet has more than one station. The response keeps `ticket` (the first) and adds `tickets` (all). A cancel ticket goes to the station of the KOT the item was on.
+- **Ticket states** on `kitchen_tickets.kds_status`: `new → preparing → ready → served`, with `preparing_at`, `ready_at`, `served_at`. Each tap moves one step forward and names the state it expects (`from`); a stale tap gets 409 `Someone already moved KOT 12. The board is up to date.` **Undo** moves back one step from Preparing or Ready. A cancel ticket shows on the board until the cook taps **Got it** (served).
+- **Late**: a New or Preparing ticket is late once its age reaches the station's target. Ages use the server clock (so the test clock moves them).
+- **Roles**: new staff role `kitchen` with the single permission `kds.use` (the board only). Managers and owners also have `kds.use`. Cashiers and waiters get 403 `Cashiers cannot use the kitchen display. Ask a manager or owner.` Station settings need `menu.manage` (owner).
+- **Waiters see Ready**: each sent line on the order screen shows its KOT state (Preparing, Ready, Served) as icon + word.
+- **Audit**: station and category-station changes write `kds.stations_changed` and `menu.category_station` to the activity log. Ticket taps are not audited (like sends).
+- **Limits**: 120 ticket taps a minute per staff member; at most 20 open live connections per outlet.
+
+### 5.2 API (all under `/api`, POS cookies)
+| Method and path | Who | What |
+|---|---|---|
+| `GET /kds/board?station=kitchen` | `kds.use` | `{ station, stations, now, tickets[] }`; a ticket has `id, kind, number, table, staff, createdAt, status, ageSeconds, late, lateMinutes, lines[{qty,name,variant,addons,note,cancelled}]` |
+| `GET /kds/stream?station=kitchen` | `kds.use` | Server-Sent Events: `board` event with the same body at once and whenever it changes (checked every second), comment ping every 15 s |
+| `POST /kds/tickets/:id/advance` `{from}` | `kds.use` | one step forward; works on the hub offline |
+| `POST /kds/tickets/:id/undo` `{from}` | `kds.use` | one step back |
+| `GET /kds/stations` | any PIN | stations and categories with their station |
+| `PUT /kds/stations` `{stations:[{code,name,lateMinutes}]}` | `menu.manage`, online | replace the outlet's stations (kitchen is always kept) |
+| `PUT /kds/categories/:id/station` `{station}` | `menu.manage`, online | set a category's station |
+
+### 5.3 Screens
+- `/kds` (and `/kds?station=bar`): full-screen board outside the POS shell, with a top bar (station tabs, clock, live state, **Turn on sound** / **Mute**, **Stations** for owners, **Switch user**). Desktop: three columns New, Preparing, Ready. 360 px: one column with a New / Preparing / Ready segmented switch showing counts. Cards: KOT number, table, time sent, waiter, live mm:ss timer, lines with notes; cancelled lines struck through; a cancel ticket is a `--danger` tinted card with "Cancel". Late cards get an `--accent` border and a **Late** chip with an icon. The whole card is the tap target (≥ 44 px), labelled "Start KOT 12", "Mark KOT 12 ready", "Mark KOT 12 served".
+- Sound: a short tone made in the browser (no audio file) on each new KOT, after one tap on **Turn on sound**; the choice is kept on the device.
+- Live state: "Live" while the event stream is open; "Reconnecting…" (and a 5-second refresh) when it drops.
+- `/kds/stations` (owner, online): stations list (name, late target) and categories with a station select.
+- Kitchen staff land on `/kds` after their PIN; the POS nav shows **Kitchen** to roles with `kds.use`.
+
+### 5.4 Hub and sync
+- The hub serves `/kds` and the same API and event stream from SQLite; a phone or kitchen tablet pairs with the code as waiters do. Status changes are written to `kitchen_tickets` and reach the cloud with the next push; stations and category stations come down with the catalog.
+- The SQLite migration drops the `kitchen_tickets` sync triggers so they are rebuilt with the new columns.
+
+### 5.5 Tests
+Unit/API (`src/api/kds.test.ts`): split per station and numbering, cancel ticket station, status flow and stale taps, undo, late with the test clock, SSE first event and update after a tap, roles (waiter/cashier 403, kitchen 403 on orders), station settings and audit, RLS across restaurants, rate limit. Hub (`src/hub/kds-hub.test.ts`, also in the Windows job): offline send → board → advance → served, then sync to the cloud. Browser (`tests/e2e/kds.spec.ts`): kitchen PIN lands on the board, new KOT appears live, tap through to served, late chip with the test clock, waiter sees Ready, 1366 px and 360 px with axe.
 
 ## 6. Support and usage health
 Branch `feat/v2-support`.
