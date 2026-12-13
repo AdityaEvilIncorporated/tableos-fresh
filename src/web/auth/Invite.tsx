@@ -6,9 +6,9 @@ import { AuthCard, Banner, Field } from '../components/ui.tsx';
 /** Owner accepts the invitation: password and their 4-digit PIN. */
 export function Invite() {
   const { token = '' } = useParams();
-  const [info, setInfo] = useState<{ email: string; restaurant: string } | null>(null);
+  const [info, setInfo] = useState<{ email: string | null; needsEmail?: boolean; restaurant: string } | null>(null);
   const [linkError, setLinkError] = useState('');
-  const [form, setForm] = useState({ password: '', confirmPassword: '', pin: '' });
+  const [form, setForm] = useState({ email: '', password: '', confirmPassword: '', pin: '' });
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
@@ -23,13 +23,15 @@ export function Invite() {
     e.preventDefault();
     setError('');
     const f: Record<string, string> = {};
+    if (info?.needsEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) f.email = 'Enter a valid email address. You will sign in with it.';
     if (form.password.length < 10) f.password = 'Use at least 10 characters.';
     if (form.confirmPassword !== form.password) f.confirmPassword = 'The passwords do not match.';
     if (!/^\d{4}$/.test(form.pin)) f.pin = 'PIN must be 4 digits.';
     setFields(f);
     if (Object.keys(f).length) return;
     try {
-      const r = await post(`/api/invites/${encodeURIComponent(token)}/accept`, form);
+      const { email, ...rest } = form;
+      const r = await post(`/api/invites/${encodeURIComponent(token)}/accept`, info?.needsEmail ? { ...rest, email: email.trim() } : rest);
       setDone(r.message);
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
@@ -60,8 +62,20 @@ export function Invite() {
         <form className="stack" onSubmit={submit} noValidate>
           {info ? (
             <p style={{ margin: 0 }}>
-              Owner account for <b>{info.restaurant}</b> ({info.email})
+              Owner account for <b>{info.restaurant}</b>
+              {info.email ? ` (${info.email})` : ''}
             </p>
+          ) : null}
+          {info?.needsEmail ? (
+            <Field
+              label="Your email"
+              type="email"
+              autoComplete="email"
+              value={form.email}
+              error={fields.email}
+              hint="You sign in to TableOS with this email."
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
           ) : null}
           <Field label="Password" type="password" autoComplete="new-password" value={form.password} error={fields.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           <Field label="Confirm password" type="password" autoComplete="new-password" value={form.confirmPassword} error={fields.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />

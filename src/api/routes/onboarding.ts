@@ -7,6 +7,7 @@ import { base32Encode, verifyTotp } from '../../core/totp.ts';
 import { sha256 } from '../../db/seed-data.ts';
 import { asAdmin } from '../../db/tenant.ts';
 import { authSecret } from '../../server/auth.ts';
+import { setStage } from '../../services/onboarding.ts';
 import type { AppEnv } from '../app.ts';
 
 export const INVITE_USED = 'This invite link has already been used. Sign in instead.';
@@ -39,8 +40,9 @@ export function onboardingRoutes() {
 
   // ---------- owner invitations ----------
   async function loadInvite(token: string, now: Date, lock = false, db?: { query: Function }) {
-    const q = `SELECT i.id, i.email, i.expires_at, i.accepted_at, i.restaurant_id, r.name AS restaurant, o.id AS outlet_id, o.code
-                 FROM invitations i JOIN restaurants r ON r.id = i.restaurant_id JOIN outlets o ON o.restaurant_id = r.id
+    const q = `SELECT i.id, i.email, i.expires_at, i.accepted_at, i.restaurant_id, r.name AS restaurant, r.owner_name, o.id AS outlet_id, o.code
+                 FROM invitations i JOIN restaurants r ON r.id = i.restaurant_id
+                 JOIN outlets o ON o.id = (SELECT o2.id FROM outlets o2 WHERE o2.restaurant_id = r.id ORDER BY o2.created_at, o2.code LIMIT 1)
                 WHERE i.token_hash = $1 ${lock ? 'FOR UPDATE OF i' : ''}`;
     const res = db ? await db.query(q, [sha256(token)]) : await asAdmin((d) => d.query(q, [sha256(token)]));
     const inv = res.rows[0];
@@ -52,25 +54,29 @@ export function onboardingRoutes() {
 
   r.get('/invites/:token', async (c) => {
     const inv = await loadInvite(c.req.param('token'), c.get('clock').now());
-    return c.json({ email: inv.email, restaurant: inv.restaurant, outletCode: inv.code });
+    // An owner invited by WhatsApp only (no email yet) types their email on the invite page.
+    return c.json({ email: inv.email || null, needsEmail: !inv.email, restaurant: inv.restaurant, outletCode: inv.code });
   });
 
   r.post('/invites/:token/accept', async (c) => {
-    const body = (await c.req.json()) as { password?: unknown; confirmPassword?: unknown; pin?: unknown };
+    const body = (await c.req.json()) as { password?: unknown; confirmPassword?: unknown; pin?: unknown; email?: unknown };
     const now = c.get('clock').now();
     const token = c.req.param('token');
-    await loadInvite(token, now); // clear 404/409 before validating fields
+    const first = await loadInvite(token, now); // clear 404/409 before validating fields
     const f = passwordFields(body);
     if (typeof body.pin !== 'string' || !PIN_PATTERN.test(body.pin)) f.pin = 'PIN must be 4 digits.';
+    const typedEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    if (!first.email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typedEmail) || typedEmail.length > 200)) f.email = 'Enter a valid email address. You will sign in with it.';
     fail(f);
     const passwordHash = await hashPassword(body.password as string);
     const pinHash = await hashPin(body.pin as string);
     await asAdmin(async (db) => {
       const inv = await loadInvite(token, now, true, db);
-      const exists = await db.query('SELECT 1 FROM "user" WHERE email = $1', [inv.email]);
+      if (!inv.email) inv.email = typedEmail;
+      const exists = await db.query('SELECT 1 FROM "user" WHERE lower(email) = lower($1)', [inv.email]);
       if (exists.rowCount) throw new AppError(409, 'email_taken', 'An account with this email already exists. Sign in instead.');
       const userId = sha256(`${inv.id}:${now.toISOString()}`).slice(0, 32);
-      const name = nameFromEmail(inv.email);
+      const name = (inv.owner_name as string | null)?.slice(0, 40) || nameFromEmail(inv.email);
       await db.query(`INSERT INTO "user"(id, name, email, "emailVerified", "twoFactorEnabled", role) VALUES ($1, $2, $3, true, false, 'owner')`, [userId, name, inv.email]);
       await db.query(`INSERT INTO account(id, "accountId", "providerId", "userId", password, "updatedAt") VALUES ($1, $2, 'credential', $2, $3, $4)`, [
         sha256(`${userId}:account`).slice(0, 32), userId, passwordHash, now,
@@ -86,7 +92,9 @@ export function onboardingRoutes() {
         if ((e as { code?: string }).code === '23505') throw invalid({ pin: 'This PIN is already used by another staff member. Choose a different PIN.' }, 'This PIN is already used by another staff member. Choose a different PIN.');
         throw e;
       }
-      await db.query('UPDATE invitations SET accepted_at = $2 WHERE id = $1', [inv.id, now]);
+      await db.query('UPDATE invitations SET accepted_at = $2, email = $3 WHERE id = $1', [inv.id, now, inv.email]);
+      await db.query(`UPDATE restaurants SET owner_email = coalesce(owner_email, $2) WHERE id = $1`, [inv.restaurant_id, inv.email]);
+      await setStage(db, inv.restaurant_id, 'owner_joined', now);
     });
     return c.json({ message: 'Account created. Sign in to continue.' }, 201);
   });

@@ -60,7 +60,7 @@ describe.skipIf(!hasDb)('control center', () => {
 
   it('creates a restaurant with outlet and a 7-day invite; checklist starts at 0 of 5', async () => {
     const a = await admin();
-    const p = payload({ gstin: '', fssai: '12', outletCode: 'toolong' });
+    const p = payload({ gstin: '29ABC', fssai: '12', outletCode: 'toolong' });
     const bad = await a.post('/api/admin/restaurants', p);
     expect(bad.status).toBe(422);
     expect(bad.body.error.fields).toEqual({

@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-ro
 import { formatPaise } from '../../shared/money.ts';
 import { ApiError, get, post, type Me, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
+import { InviteShare, OnboardingCard, QuickCreateForm, TemplatesPage, type InviteShareBody } from './Onboarding.tsx';
 
 interface ChecklistRow {
   key: string;
@@ -15,11 +16,14 @@ interface Restaurant {
   id: string;
   name: string;
   address: string;
-  gstin: string;
-  fssai: string;
+  gstin: string | null;
+  fssai: string | null;
+  city?: string | null;
+  ownerName?: string | null;
+  ownerPhone?: string | null;
   outletCode: string;
   outletCodes?: string[];
-  status: 'active' | 'suspended';
+  status: 'draft' | 'active' | 'suspended';
   ownerEmail: string | null;
   ownerJoined: boolean;
   checklist: ChecklistRow[];
@@ -38,11 +42,7 @@ interface Totals {
   salesTodayPaise: number;
   needAttention: number;
 }
-interface Invite {
-  inviteLink: string;
-  emailNote: string;
-  message: string;
-}
+type Invite = InviteShareBody;
 
 const message = errorText;
 
@@ -50,12 +50,14 @@ const message = errorText;
 export interface AdminMe {
   id: string;
   email: string;
-  role: 'super_admin' | 'support';
+  role: 'super_admin' | 'support' | 'agent';
   roleName: string;
 }
 const AdminContext = createContext<AdminMe | null>(null);
 export const useAdmin = () => useContext(AdminContext);
 export const isSuper = (a: AdminMe | null) => a?.role === 'super_admin';
+/** Super admins and onboarding agents create and prepare restaurants. */
+export const canOnboard = (a: AdminMe | null) => a?.role === 'super_admin' || a?.role === 'agent';
 
 /** Control center pages need a signed-in admin whose account is on; others go to the admin sign-in. */
 export function AdminGate({ children }: { children: ReactNode }) {
@@ -100,6 +102,10 @@ export function AdminNav() {
           <Icon name="storefront" />
           Restaurants
         </NavLink>
+        <NavLink className="btn small" to="/admin/templates">
+          <Icon name="dashboard_customize" />
+          Templates
+        </NavLink>
         {isSuper(me) ? (
           <>
             <NavLink className="btn small" to="/admin/admins">
@@ -116,7 +122,7 @@ export function AdminNav() {
       <div className="actions admin-who">
         <span className="muted">{me?.email}</span>
         <span className="chip neutral">
-          <Icon name={isSuper(me) ? 'shield_person' : 'support_agent'} />
+          <Icon name={isSuper(me) ? 'shield_person' : me?.role === 'agent' ? 'assignment_ind' : 'support_agent'} />
           {me?.roleName}
         </span>
         <button className="btn small" onClick={signOut}>
@@ -129,6 +135,14 @@ export function AdminNav() {
 }
 
 function StatusChip({ status }: { status: Restaurant['status'] }) {
+  if (status === 'draft') {
+    return (
+      <span className="chip neutral">
+        <Icon name="edit_note" />
+        Draft
+      </span>
+    );
+  }
   return status === 'active' ? (
     <span className="chip free">
       <Icon name="check_circle" />
@@ -185,105 +199,11 @@ export function ago(iso: string | null, now = Date.now()) {
 export const istTime = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-function InviteResult({ invite }: { invite: Invite }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(invite.inviteLink);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-      (document.getElementById('invite-link') as HTMLInputElement | null)?.select();
-    }
-  }
-  return (
-    <section className="card pad stack" aria-label="Invite link">
-      <Banner kind="ok">{invite.message}</Banner>
-      <div className="field">
-        <label htmlFor="invite-link">Owner invite link (valid 7 days)</label>
-        <input id="invite-link" readOnly value={invite.inviteLink} onFocus={(e) => e.target.select()} />
-      </div>
-      <div className="actions">
-        <button className="btn primary" onClick={copy}>
-          <Icon name="content_copy" />
-          Copy invite link
-        </button>
-        {copied ? <span className="muted" role="status">Copied.</span> : null}
-      </div>
-      <Banner kind={invite.emailNote.startsWith('Email is not set up') ? 'warn' : 'ok'}>{invite.emailNote}</Banner>
-    </section>
-  );
-}
-
 async function signOut() {
   await post('/api/auth/sign-out').catch(() => {});
   window.location.assign('/admin/login');
 }
 
-
-function suggestCode(name: string) {
-  const words = name.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
-  const initials = words.map((w) => w[0]).join('');
-  return (initials.length >= 2 ? initials : words.join('')).slice(0, 4);
-}
-
-function AddRestaurant({ onCancel, onCreated }: { onCancel: () => void; onCreated: (i: Invite) => Promise<void> }) {
-  const [f, setF] = useState({ name: '', address: '', gstin: '', fssai: '', ownerEmail: '', outletCode: '' });
-  const [codeTouched, setCodeTouched] = useState(false);
-  const [fields, setFields] = useState<Record<string, string>>({});
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
-    const v = e.target.value;
-    setF((old) => ({ ...old, [k]: v, ...(k === 'name' && !codeTouched ? { outletCode: suggestCode(v) } : {}) }));
-  };
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await onCreated(await post<Invite>('/api/admin/restaurants', f));
-    } catch (err) {
-      if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
-      else if (err instanceof ApiError && err.code === 'outlet_code_taken') setFields({ outletCode: err.message });
-      else if (err instanceof ApiError && err.code === 'gstin_taken') setFields({ gstin: err.message });
-      else if (err instanceof ApiError && err.code === 'email_taken') setFields({ ownerEmail: err.message });
-      else setError(message(err, 'Could not create the restaurant.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form className="card pad stack" onSubmit={submit} aria-label="Add restaurant" noValidate>
-      <b>Add restaurant</b>
-      {error ? <Banner kind="error">{error}</Banner> : null}
-      <div className="g2">
-        <Field label="Name" value={f.name} onChange={set('name')} error={fields.name} autoFocus />
-        <Field label="Address" value={f.address} onChange={set('address')} error={fields.address} />
-        <Field label="GSTIN" value={f.gstin} onChange={set('gstin')} error={fields.gstin} maxLength={15} autoCapitalize="characters" />
-        <Field label="FSSAI number" inputMode="numeric" value={f.fssai} onChange={set('fssai')} error={fields.fssai} maxLength={14} />
-        <Field label="Owner email" type="email" value={f.ownerEmail} onChange={set('ownerEmail')} error={fields.ownerEmail} />
-        <Field
-          label="Outlet code"
-          value={f.outletCode}
-          maxLength={4}
-          onChange={(e) => {
-            setCodeTouched(true);
-            set('outletCode')(e);
-          }}
-          error={fields.outletCode}
-          hint="1 to 4 capital letters or digits. Table codes start with it, like DEMO-T1."
-        />
-      </div>
-      <div className="actions">
-        <button className="btn primary" type="submit" disabled={busy}>Create</button>
-        <button className="btn" type="button" onClick={onCancel}>Cancel</button>
-      </div>
-    </form>
-  );
-}
 
 const SORTS = [
   ['name', 'Name'],
@@ -353,7 +273,7 @@ export function RestaurantsPage() {
       <AdminNav />
       <div className="row toolbar">
         <h1 className="page-title">Restaurants</h1>
-        {superAdmin ? (
+        {canOnboard(me) ? (
           <div className="actions">
             <button className="btn primary" onClick={() => { setAdding(!adding); setCreated(null); }}>
               <Icon name="add" />
@@ -364,13 +284,17 @@ export function RestaurantsPage() {
       </div>
       {error ? <Banner kind="error">{error}</Banner> : null}
       {note ? <Banner kind="ok">{note}</Banner> : null}
-      {created ? <InviteResult invite={created} /> : null}
+      {created ? <InviteShare invite={created} /> : null}
       {adding ? (
-        <AddRestaurant
+        <QuickCreateForm
           onCancel={() => setAdding(false)}
-          onCreated={async (inv) => {
+          onDone={async (res) => {
             setAdding(false);
-            setCreated(inv);
+            if ('inviteLink' in res) setCreated(res);
+            else {
+              setCreated(null);
+              setNote(res.message);
+            }
             await load();
           }}
         />
@@ -657,6 +581,7 @@ export function RestaurantPage() {
           <dd>{r.errors24h}</dd>
         </dl>
       </section>
+      <OnboardingCard id={r.id} canAct={canOnboard(me)} onChanged={load} />
       <section className="card pad stack" aria-label="Setup checklist">
         <div className="row">
           <h2 className="section-title">Setup checklist</h2>
@@ -693,7 +618,7 @@ export function RestaurantPage() {
             </button>
           </div>
         ) : null}
-        {invite ? <InviteResult invite={invite} /> : null}
+        {invite ? <InviteShare invite={invite} /> : null}
       </section>
       <ViewAsOwner id={r.id} onStarted={() => nav(`/restaurants/${r.id}/view`)} />
       <section className="card pad stack" aria-label="Outlets">
@@ -925,4 +850,10 @@ function Notes({ id, notes, onAdded }: { id: string; notes: Overview['notes']; o
       )}
     </section>
   );
+}
+
+/** /admin/templates inside the control center layout. */
+export function TemplatesRoute() {
+  const me = useAdmin();
+  return <TemplatesPage canEdit={isSuper(me)} nav={<AdminNav />} />;
 }

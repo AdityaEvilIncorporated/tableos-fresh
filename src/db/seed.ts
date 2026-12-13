@@ -5,7 +5,7 @@ import pg from 'pg';
 import { hashPin, pinLookup } from '../core/pin.ts';
 import { authSecret } from '../server/auth.ts';
 import { migrate } from './migrate.ts';
-import { ADMIN_TOTP_RAW, SEED, SEED_ADMIN, SEED_SUPPORT_ADMIN, ids, seedPinKey, sha256, type SeedOutlet } from './seed-data.ts';
+import { ADMIN_TOTP_RAW, SEED, SEED_ADMIN, SEED_SUPPORT_ADMIN, SEED_AGENT_ADMIN, ids, seedPinKey, sha256, type SeedOutlet } from './seed-data.ts';
 
 type Db = Pick<pg.ClientBase, 'query'>;
 
@@ -27,7 +27,7 @@ async function upsertUser(db: Db, u: { email: string; password: string; name: st
 }
 
 async function seedAdmin(db: Db) {
-  for (const [admin, role] of [[SEED_ADMIN, 'super_admin'], [SEED_SUPPORT_ADMIN, 'support']] as const) {
+  for (const [admin, role] of [[SEED_ADMIN, 'super_admin'], [SEED_SUPPORT_ADMIN, 'support'], [SEED_AGENT_ADMIN, 'agent']] as const) {
     const userId = await upsertUser(db, { ...admin, role: 'admin', twoFactor: true });
     // The TOTP secret is encrypted with BETTER_AUTH_SECRET, which is new for every run: refresh it each time.
     const key = authSecret();
