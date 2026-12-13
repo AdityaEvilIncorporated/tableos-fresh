@@ -156,10 +156,14 @@ export type CopyPart = (typeof COPY_PARTS)[number];
  * Copy one outlet's setup into another: menu (items, variants, add-ons, GST), table layout (labels and seats; the new
  * outlet gets its own codes), kitchen display stations, printer settings. Never staff or PINs.
  */
-export async function copySetup(db: Db, from: { outletId: string }, to: OutletScope, parts: CopyPart[], now: Date) {
+export async function copySetup(db: Db, from: { restaurantId: string; outletId: string }, to: OutletScope, parts: CopyPart[], now: Date) {
   const done: string[] = [];
   if (parts.includes('menu')) {
     const menu = await readMenu(db, from.outletId);
+    // The control center role sees every restaurant, so keep only the source restaurant's own categories (row-level
+    // security does this for the POS).
+    const own = new Set((await db.query<{ id: string }>(`SELECT id FROM menu_categories WHERE restaurant_id = $1`, [from.restaurantId])).rows.map((r) => r.id));
+    menu.categories = menu.categories.filter((c) => own.has(c.id));
     const cell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
     const rows: string[][] = [];
     for (const c of menu.categories) {

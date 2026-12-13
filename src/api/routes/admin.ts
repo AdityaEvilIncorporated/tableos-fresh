@@ -347,7 +347,7 @@ export function adminRoutes() {
       if (from.restaurant_id === id) throw invalid({ fromOutletCode: 'That outlet is in this restaurant. The owner copies menus between their outlets from the Menu screen.' });
       const to = (await db.query(`SELECT o.id, o.code, r.name FROM outlets o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.restaurant_id = $1 ORDER BY o.created_at, o.code LIMIT 1`, [id])).rows[0];
       if (!to) throw notFound('Restaurant not found.', 'restaurant_not_found');
-      const done = await copySetup(db, { outletId: from.id }, { restaurantId: id, outletId: to.id, outletCode: to.code }, parts, now(c));
+      const done = await copySetup(db, { restaurantId: from.restaurant_id, outletId: from.id }, { restaurantId: id, outletId: to.id, outletCode: to.code }, parts, now(c));
       const summary = `Copied from ${from.name} (${from.code}): ${done.join(', ') || 'nothing'}.`;
       await recordAdminAudit(db, { actor: actor(c), action: 'restaurant.setup_copied', restaurantId: id, target: to.name, summary, details: { from: from.code, parts }, at: now(c) });
       return summary;
