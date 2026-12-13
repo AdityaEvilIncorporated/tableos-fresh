@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { formatPaise, parseRupees } from '../../shared/money.ts';
-import { ApiError, del, get, patch, post, postCsv, errorText } from '../api.ts';
+import { ApiError, del, get, patch, post, postCsv, put, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading, EmptyState } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
 
@@ -16,6 +16,11 @@ interface Item {
   pricePaise: number;
   gstRate: number;
   outOfStock: boolean;
+  /** Shared by every outlet (chain menu). */
+  chain?: boolean;
+  override?: { pricePaise: number | null; gstRate: number | null; available: boolean } | null;
+  chainPricePaise?: number;
+  chainGstRate?: number;
   variants: Price[];
   addons: Price[];
 }
@@ -23,30 +28,42 @@ interface Category {
   id: string;
   name: string;
   displayOrder: number;
+  chain?: boolean;
   items: Item[];
+}
+
+/** "All outlets" marker for the chain menu: icon + word, never colour alone. */
+function ChainChip() {
+  return (
+    <span className="chip billed">
+      <Icon name="hub" /> All outlets
+    </span>
+  );
 }
 
 const rupees = (p: number) => (p / 100).toFixed(p % 100 ? 2 : 0);
 const message = errorText;
 
 export function MenuPage() {
-  const { can } = usePos();
+  const { can, me } = usePos();
   const owner = can('menu.manage');
+  const multi = (me?.outletCount ?? 1) > 1;
   const [cats, setCats] = useState<Category[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
-  const [panel, setPanel] = useState<'none' | 'import' | 'category' | 'item'>('none');
+  const [panel, setPanel] = useState<'none' | 'import' | 'category' | 'item' | 'override'>('none');
   const [editing, setEditing] = useState<Item | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setCats((await get<{ categories: Category[] }>('/api/menu')).categories);
+      // The owner also sees chain items this outlet does not sell, to switch them back on.
+      setCats((await get<{ categories: Category[] }>(owner ? '/api/menu?all=1' : '/api/menu')).categories);
       setLoaded(true);
     } catch (e) {
       setError(message(e, 'Could not load the menu.'));
     }
-  }, []);
+  }, [owner]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -107,16 +124,21 @@ export function MenuPage() {
       </div>
       {note ? <Banner kind="ok">{note}</Banner> : null}
       {error ? <Banner kind="error">{error}</Banner> : null}
-      {panel === 'import' ? <ImportPanel onDone={done} /> : null}
-      {panel === 'category' ? <CategoryForm onDone={done} onCancel={() => setPanel('none')} /> : null}
+      {panel === 'import' ? <ImportPanel onDone={done} multi={multi} /> : null}
+      {panel === 'category' ? <CategoryForm onDone={done} onCancel={() => setPanel('none')} multi={multi} /> : null}
       {panel === 'item' ? <ItemForm cats={cats} item={editing} onDone={done} onCancel={() => { setPanel('none'); setEditing(null); }} /> : null}
+      {panel === 'override' && editing ? (
+        <OverrideForm item={editing} outlet={me?.outlet?.name ?? 'this outlet'} onDone={done} onCancel={() => { setPanel('none'); setEditing(null); }} />
+      ) : null}
       {!loaded && !error ? <Loading label="Loading the menu…" /> : null}
       {loaded && !cats.length ? (
         <EmptyState icon="restaurant_menu">The menu is empty. {owner ? 'Add a category or import a CSV file to start.' : 'Ask the owner to add items.'}</EmptyState>
       ) : null}
       {cats.map((c) => (
         <section key={c.id} className="card menu-cat" aria-label={c.name}>
-          <h2>{c.name}</h2>
+          <h2>
+            {c.name} {c.chain && multi ? <ChainChip /> : null}
+          </h2>
           {c.items.length ? (
             <table className="tbl">
               <thead>
@@ -130,14 +152,22 @@ export function MenuPage() {
               </thead>
               <tbody>
                 {c.items.map((it) => (
-                  <tr key={it.id} className={it.outOfStock ? 'oos' : undefined}>
+                  <tr key={it.id} className={it.outOfStock || it.override?.available === false ? 'oos' : undefined}>
                     <td>
                       {it.name}
-                      <div className="muted small">GST {it.gstRate}%</div>
+                      <div className="muted small">GST {it.gstRate}%{it.chain && it.override?.gstRate != null ? ` (chain ${it.chainGstRate}%)` : ''}</div>
                     </td>
                     <td className="hide-sm">{extras(it)}</td>
-                    <td className="num">{formatPaise(it.pricePaise)}</td>
+                    <td className="num">
+                      {formatPaise(it.pricePaise)}
+                      {it.chain && it.override?.pricePaise != null ? <div className="muted small">Outlet price · chain {formatPaise(it.chainPricePaise ?? 0)}</div> : null}
+                    </td>
                     <td>
+                      {it.override?.available === false ? (
+                        <span className="chip busy">
+                          <Icon name="visibility_off" /> Not sold here
+                        </span>
+                      ) : (
                       <button
                         className={`chip-btn chip ${it.outOfStock ? 'busy' : 'free'}`}
                         onClick={() => toggleStock(it)}
@@ -146,9 +176,17 @@ export function MenuPage() {
                         {it.outOfStock ? 'Out of stock' : 'In stock'}
                         <span className="sr-only">{it.outOfStock ? `, mark ${it.name} in stock` : `, mark ${it.name} out of stock`}</span>
                       </button>
+                      )}
                     </td>
                     {owner ? (
                       <td className="num hide-sm">
+                        {it.chain && multi ? (
+                          <>
+                            <button className="btn" onClick={() => { setEditing(it); setPanel('override'); window.scrollTo({ top: 0 }); }} aria-label={`Outlet price for ${it.name}`}>
+                              Outlet price
+                            </button>{' '}
+                          </>
+                        ) : null}
                         <button className="btn" onClick={() => { setEditing(it); setPanel('item'); window.scrollTo({ top: 0 }); }} aria-label={`Edit ${it.name}`}>
                           Edit
                         </button>{' '}
@@ -178,8 +216,9 @@ function extras(it: Item) {
   return parts.length ? parts.join(' · ') : '—';
 }
 
-function ImportPanel({ onDone }: { onDone: (msg: string) => Promise<void> }) {
+function ImportPanel({ onDone, multi }: { onDone: (msg: string) => Promise<void>; multi: boolean }) {
   const id = useId();
+  const [scope, setScope] = useState<'outlet' | 'chain'>('outlet');
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [summary, setSummary] = useState('');
@@ -193,7 +232,7 @@ function ImportPanel({ onDone }: { onDone: (msg: string) => Promise<void> }) {
     }
     setBusy(true);
     try {
-      const r = await postCsv('/api/menu/import', await file.text());
+      const r = await postCsv(`/api/menu/import${scope === 'chain' ? '?scope=chain' : ''}`, await file.text());
       await onDone(r.message);
     } catch (err) {
       setSummary(message(err, 'Could not import.'));
@@ -213,6 +252,7 @@ function ImportPanel({ onDone }: { onDone: (msg: string) => Promise<void> }) {
         <label htmlFor={id}>CSV file</label>
         <input id={id} type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </div>
+      {multi ? <ScopeChoice value={scope} onChange={setScope} what="New categories" /> : null}
       <div>
         <button className="btn primary" type="submit" disabled={busy}>
           Import
@@ -234,8 +274,9 @@ function ImportPanel({ onDone }: { onDone: (msg: string) => Promise<void> }) {
   );
 }
 
-function CategoryForm({ onDone, onCancel }: { onDone: (msg: string) => Promise<void>; onCancel: () => void }) {
+function CategoryForm({ onDone, onCancel, multi }: { onDone: (msg: string) => Promise<void>; onCancel: () => void; multi: boolean }) {
   const [name, setName] = useState('');
+  const [scope, setScope] = useState<'outlet' | 'chain'>('outlet');
   const [order, setOrder] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
@@ -244,6 +285,7 @@ function CategoryForm({ onDone, onCancel }: { onDone: (msg: string) => Promise<v
     try {
       const body: Record<string, unknown> = { name };
       if (order.trim()) body.displayOrder = Number(order);
+      if (multi) body.scope = scope;
       await onDone((await post('/api/categories', body)).message);
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
@@ -258,6 +300,7 @@ function CategoryForm({ onDone, onCancel }: { onDone: (msg: string) => Promise<v
         <Field label="Category name" value={name} onChange={(e) => setName(e.target.value)} error={fields.name} autoFocus />
         <Field label="Display order" inputMode="numeric" value={order} onChange={(e) => setOrder(e.target.value)} error={fields.displayOrder} hint="Lower numbers come first." />
       </div>
+      {multi ? <ScopeChoice value={scope} onChange={setScope} what="This category" /> : null}
       <div className="actions">
         <button className="btn primary" type="submit">Save category</button>
         <button className="btn" type="button" onClick={onCancel}>Cancel</button>
@@ -329,8 +372,8 @@ function ItemForm({ cats, item, onDone, onCancel }: { cats: Category[]; item: It
         <div className={`field${fields.categoryId ? ' has-error' : ''}`}>
           <label htmlFor={catId}>Category</label>
           <select id={catId} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            {cats.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+            {cats.filter((c) => !item || Boolean(c.chain) === Boolean(item.chain)).map((c) => (
+              <option key={c.id} value={c.id}>{c.chain ? `${c.name} (all outlets)` : c.name}</option>
             ))}
           </select>
         </div>
@@ -388,5 +431,97 @@ function PriceRows({ title, what, rows, setRows, error }: { title: string; what:
         </button>
       </div>
     </fieldset>
+  );
+}
+
+/** This outlet only, or the chain menu that every outlet sells. */
+function ScopeChoice({ value, onChange, what }: { value: 'outlet' | 'chain'; onChange: (v: 'outlet' | 'chain') => void; what: string }) {
+  const name = useId();
+  return (
+    <fieldset className="prices">
+      <legend>{what} is for</legend>
+      <label className="radio">
+        <input type="radio" name={name} checked={value === 'outlet'} onChange={() => onChange('outlet')} /> This outlet only
+      </label>
+      <label className="radio">
+        <input type="radio" name={name} checked={value === 'chain'} onChange={() => onChange('chain')} /> All outlets (chain menu)
+      </label>
+    </fieldset>
+  );
+}
+
+/** This outlet's price, GST rate and availability for a chain item. Empty price keeps the chain price. */
+function OverrideForm({ item, outlet, onDone, onCancel }: { item: Item; outlet: string; onDone: (msg: string) => Promise<void>; onCancel: () => void }) {
+  const gstId = useId();
+  const hasVariants = item.variants.length > 0;
+  const [price, setPrice] = useState(item.override?.pricePaise != null ? rupees(item.override.pricePaise) : '');
+  const [gst, setGst] = useState(item.override?.gstRate != null ? String(item.override.gstRate) : '');
+  const [sold, setSold] = useState(item.override?.available !== false);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const p = price.trim() ? parseRupees(price) : null;
+    if (price.trim() && (p === null || p < 0)) {
+      setFields({ pricePaise: 'Enter a price like 250 or 250.50, or leave it empty to use the chain price.' });
+      return;
+    }
+    try {
+      const r = await put(`/api/menu/items/${item.id}/override`, { pricePaise: p, gstRate: gst ? Number(gst) : null, available: sold });
+      await onDone(r.message);
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
+      else setError(message(err, 'Could not save.'));
+    }
+  }
+  async function reset() {
+    try {
+      await onDone((await del(`/api/menu/items/${item.id}/override`)).message);
+    } catch (err) {
+      setError(message(err, 'Could not save.'));
+    }
+  }
+  return (
+    <form className="card pad stack" onSubmit={submit} aria-label={`Outlet price for ${item.name}`}>
+      <b>
+        {item.name} at {outlet}
+      </b>
+      <p className="muted small" style={{ margin: 0 }}>
+        Chain price {formatPaise(item.chainPricePaise ?? item.pricePaise)}, GST {item.chainGstRate ?? item.gstRate}%. Changes here apply to this outlet only.
+      </p>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      <div className="g2">
+        <Field
+          label="Outlet price (₹)"
+          inputMode="decimal"
+          value={price}
+          onChange={(e) => setPrice(e.target.value)}
+          error={fields.pricePaise}
+          disabled={hasVariants}
+          hint={hasVariants ? 'Variant prices are the same at every outlet.' : 'Leave empty to use the chain price.'}
+        />
+        <div className={`field${fields.gstRate ? ' has-error' : ''}`}>
+          <label htmlFor={gstId}>GST rate</label>
+          <select id={gstId} value={gst} onChange={(e) => setGst(e.target.value)}>
+            <option value="">Chain rate ({item.chainGstRate ?? item.gstRate}%)</option>
+            {[0, 5, 12, 18].map((g) => (
+              <option key={g} value={g}>{g}%</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <label className="radio">
+        <input type="checkbox" checked={sold} onChange={(e) => setSold(e.target.checked)} /> Sell {item.name} at this outlet
+      </label>
+      <div className="actions">
+        <button className="btn primary" type="submit">Save for this outlet</button>
+        {item.override ? (
+          <button className="btn" type="button" onClick={() => void reset()}>
+            Use chain price
+          </button>
+        ) : null}
+        <button className="btn" type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
   );
 }

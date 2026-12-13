@@ -232,3 +232,17 @@ table.perm td.yes { color: var(--ok); font-weight: 600; }
   .toolbar .field.inline { flex-direction: column; align-items: stretch; width: 100%; }
   .toolbar .field.inline input { width: 100%; }
 }
+
+/* Multi-outlet: owner tabs, outlet cards, outlet choice lists (tokens only). */
+nav.tabs { display: flex; flex-wrap: wrap; gap: var(--s2); }
+nav.tabs a { display: inline-flex; align-items: center; gap: var(--s1); min-height: var(--tap); padding: 0 var(--s4); border-radius: var(--r-pill); border: 1px solid var(--border); color: var(--text); text-decoration: none; font-weight: var(--fw-med); background: var(--surface); }
+nav.tabs a.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.outlet-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s4); }
+.outlet-card .section-title { margin: 0; }
+.outlet-choice { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.outlet-choice .btn { width: 100%; justify-content: flex-start; min-height: var(--tap); text-align: left; }
+label.radio { display: flex; align-items: center; gap: var(--s2); min-height: var(--tap); font-weight: var(--fw-med); cursor: pointer; }
+label.radio input { width: 20px; height: 20px; }
+@media (max-width: 480px) {
+  .outlet-cards { grid-template-columns: 1fr; }
+}

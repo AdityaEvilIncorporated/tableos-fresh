@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { withTenant } from '../../db/tenant.ts';
 import { badRequest } from '../../core/errors.ts';
 import {
-  applyImport, createCategory, createItem, deleteCategory, deleteItem, listCategories, setStock, updateCategory, updateItem,
+  applyImport, clearOverride, createCategory, createItem, deleteCategory, deleteItem, listCategories, setOverride, setStock, updateCategory, updateItem,
 } from '../../services/catalog.ts';
 import { readMenu } from '../../services/menu.ts';
 import { MAX_BYTES, TOO_LARGE, planImport } from '../../services/menu-import.ts';
@@ -23,7 +23,9 @@ export function menuRoutes() {
 
   r.get('/menu', read, async (c) => {
     const p = posOf(c);
-    return c.json(await withTenant(p, (db) => readMenu(db, p.outletId)));
+    // ?all=1 also lists chain items this outlet has switched off (for the owner's menu screen).
+    const withHidden = c.req.query('all') === '1';
+    return c.json(await withTenant(p, (db) => readMenu(db, p.outletId, { withHidden })));
   });
 
   r.get('/categories', read, async (c) => {
@@ -39,7 +41,7 @@ export function menuRoutes() {
   r.patch('/categories/:id', manage, cloudOnly, async (c) => {
     const p = posOf(c);
     const b = await body(c);
-    const category = await withTenant(p, (db) => updateCategory(db, p.outletId, c.req.param('id'), b));
+    const category = await withTenant(p, (db) => updateCategory(db, p, c.req.param('id'), b));
     return c.json({ category, message: 'Saved.' });
   });
   r.delete('/categories/:id', manage, cloudOnly, async (c) => {
@@ -68,12 +70,26 @@ export function menuRoutes() {
   r.patch('/menu/items/:id/stock', requirePos('stock.mark'), operational, async (c) => {
     const p = posOf(c);
     const b = await body(c);
-    const item = await withTenant(p, (db) => setStock(db, p.outletId, c.req.param('id'), b));
+    const item = await withTenant(p, (db) => setStock(db, p, c.req.param('id'), b));
     return c.json({ item, message: item.outOfStock ? `${item.name} marked out of stock.` : `${item.name} marked in stock.` });
+  });
+
+  // This outlet's own price, GST rate or availability for a chain item.
+  r.put('/menu/items/:id/override', manage, cloudOnly, async (c) => {
+    const p = posOf(c);
+    const b = await body(c);
+    const item = await withTenant(p, (db) => setOverride(db, p, c.req.param('id'), b));
+    return c.json({ item, message: item.override?.available === false ? `${item.name} is hidden at this outlet.` : `${item.name} saved for this outlet.` });
+  });
+  r.delete('/menu/items/:id/override', manage, cloudOnly, async (c) => {
+    const p = posOf(c);
+    const item = await withTenant(p, (db) => clearOverride(db, p, c.req.param('id')));
+    return c.json({ item, message: `${item.name} uses the chain price again.` });
   });
 
   r.post('/menu/import', manage, cloudOnly, async (c) => {
     const p = posOf(c);
+    const chain = c.req.query('scope') === 'chain';
     const len = Number(c.req.header('content-length') ?? 0);
     if (len > MAX_BYTES) return c.json({ error: { code: 'csv_too_large', message: TOO_LARGE, errors: [TOO_LARGE] } }, 422);
     const text = await c.req.text();
@@ -85,7 +101,7 @@ export function menuRoutes() {
         : `${n} ${n === 1 ? 'problem needs' : 'problems need'} fixing. Fix them in your file and import again. Nothing was imported.`;
       return c.json({ error: { code: plan.tooLarge ? 'csv_too_large' : 'invalid_csv', message, errors: plan.errors } }, 422);
     }
-    const message = await withTenant(p, (db) => applyImport(db, p, plan));
+    const message = await withTenant(p, (db) => applyImport(db, p, plan, chain));
     return c.json({ message, categories: plan.categories.length, items: plan.items.length });
   });
   return r;

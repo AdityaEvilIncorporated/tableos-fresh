@@ -133,7 +133,9 @@ export async function createRestaurant(db: Db, input: NewRestaurant, baseUrl: st
   if ((await db.query(`SELECT 1 FROM restaurants WHERE gstin = $1`, [input.gstin])).rowCount) {
     throw conflict('A restaurant with this GSTIN already exists.', 'gstin_taken');
   }
-  if ((await db.query(`SELECT 1 FROM "user" WHERE lower(email) = $1`, [input.ownerEmail])).rowCount) {
+  // An existing owner may run several restaurants: they accept the invite with their current password.
+  const existing = await db.query(`SELECT role FROM "user" WHERE lower(email) = $1`, [input.ownerEmail]);
+  if (existing.rowCount && existing.rows[0].role !== 'owner') {
     throw conflict('An account with this email already exists. Use another email for the owner.', 'email_taken');
   }
   const r = await db.query(`INSERT INTO restaurants(name, address, gstin, fssai) VALUES ($1, $2, $3, $4) RETURNING id`, [
@@ -156,8 +158,9 @@ export async function setStatus(db: Db, id: string, status: 'active' | 'suspende
 /** Whether the owner account's restaurant is suspended (for sign-in and till setup). */
 export async function ownerRestaurantSuspended(db: Db, userId: string): Promise<boolean> {
   const r = await db.query(
-    `SELECT 1 FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id WHERE m.user_id = $1 AND r.status = 'suspended'`,
+    // An owner of several restaurants is stopped only when none of them is active.
+    `SELECT bool_and(r.status = 'suspended') AS all_suspended FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id WHERE m.user_id = $1`,
     [userId],
   );
-  return Boolean(r.rowCount);
+  return r.rows[0]?.all_suspended === true;
 }
