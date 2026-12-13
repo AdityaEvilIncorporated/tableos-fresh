@@ -27,6 +27,7 @@ No payment gateway, SMS or WhatsApp account is needed in this version.
 | `BETTER_AUTH_URL`, `PUBLIC_BASE_URL` | The public address, used in invite links and QR codes | `go-live`, after deploy | Cloud Run service variables |
 | `NODE_ENV=production` | Turns off test-only features | `go-live` | Cloud Run service variables |
 | `SMTP_URL` (optional) | Outgoing email server, like `smtps://user:pass@smtp.example.com:465` | **You** | Secret Manager `tableos-smtp-url`, attached to the service (section 5) |
+| `ANTHROPIC_API_KEY` (optional) | Turns on "Read menu from a photo or PDF" in Fast import. Without it, owners still import CSV and Excel | **You** | Secret Manager `tableos-anthropic-key`, attached to the service like `SMTP_URL` |
 | `MAIL_FROM` (optional) | Sender shown on emails, like `Spice Route via TableOS <no-reply@yourdomain.in>`; defaults to `TableOS <no-reply@tableos.invalid>` | **You** | Cloud Run service variables (section 5) |
 | `TABLEOS_DEFAULT_SERVER_URL` | Server address pre-filled on the Windows app's first-run screen | **You** | GitHub → Settings → Secrets and variables → Actions → **Variables** (section 6) |
 | Admin email | The first control center admin | **You** | `go-live --admin-email` |
