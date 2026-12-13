@@ -49,7 +49,7 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 | 0.2 | Features screens | feat/features-screens | not started | | Uses the admin feature API from 0.1 |
 | 0.3 | Hub entitlement snapshot | feat/hub-entitlements | not started | | Hub allows every feature until then |
 | 0.4 | Basic level without tables | feat/basic-level | not started | | Also: skip automatic bill/KOT printing when printed_bill / printed_kitchen_ticket are off |
-| 0.5 | Tax-class model | feat/tax-classes | in review | unit 354 | See below; docs/features/tax-classes.md |
+| 0.5 | Tax-class model | feat/tax-classes | merged (PR #26) | unit 354, acceptance 98, e2e 69, hub 14 | See below; docs/features/tax-classes.md |
 | 0.6 | Signed hub auto-updater | feat/hub-updater | not started | | |
 
 ### 0.1 (feat/features-core)
