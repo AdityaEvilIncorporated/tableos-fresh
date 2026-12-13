@@ -72,6 +72,10 @@ export const AUDIT_RULES: Rule[] = [
       return `${r.staff?.name ?? 'Staff member'}: ${what.join(', ') || 'saved'}.`;
     },
     keep: ['role', 'active'] },
+  { method: 'PUT', path: p('/kds/stations'), action: 'kds.stations_changed', entity: 'outlet',
+    summary: (_q, r) => `${r.message ?? 'Kitchen stations saved.'}` },
+  { method: 'PUT', path: p('/kds/categories/:id/station'), action: 'menu.category_station', entity: 'menu_category',
+    summary: (_q, r) => `${r.message ?? 'Category station changed.'}`, keep: ['station'] },
   { method: 'PUT', path: p('/settings/printer'), action: 'printer.changed', entity: 'outlet',
     summary: (_q, r) => `Printer set to ${r.mode === 'network' ? `network ${r.ip}:${r.port}` : 'virtual'}.`, keep: ['mode', 'ip', 'port'] },
   { method: 'POST', path: p('/shifts/open'), action: 'shift.opened', entity: 'shift', id: (r) => r.shift?.id,

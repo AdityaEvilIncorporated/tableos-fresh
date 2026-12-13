@@ -210,7 +210,7 @@ export async function overview(db: Db, id: string, now: Date) {
     `SELECT id, email, created_at, expires_at, accepted_at FROM invitations WHERE restaurant_id = $1 ORDER BY created_at DESC LIMIT 20`,
     [id],
   );
-  const roles = ['owner', 'manager', 'cashier', 'waiter'] as const;
+  const roles = ['owner', 'manager', 'cashier', 'waiter', 'kitchen'] as const;
   return {
     restaurant: health,
     outlets: outlets.rows.map((o) => {

@@ -4,7 +4,7 @@
  */
 
 /** Rows the cloud owns and the hub receives (catalog, people, places). */
-export const CATALOG_TABLES = ['staff', 'menu_categories', 'menu_items', 'item_variants', 'item_addons', 'tables'] as const;
+export const CATALOG_TABLES = ['staff', 'menu_categories', 'menu_items', 'item_variants', 'item_addons', 'tables', 'kitchen_stations'] as const;
 
 /** Rows the hub writes while it is the outlet's single writer; sent up by sync and down by restore. */
 export const OPERATIONAL_TABLES = [

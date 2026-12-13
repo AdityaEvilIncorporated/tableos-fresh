@@ -17,7 +17,8 @@ describe('role permissions', () => {
   it('match the spec table and every permission has a plain label', () => {
     expect(ROLE_PERMISSIONS.waiter).toEqual(['orders.take', 'stock.mark', 'qr.decide']);
     expect(ROLE_PERMISSIONS.cashier).toEqual([...ROLE_PERMISSIONS.waiter, 'bill.issue', 'payment.record', 'shift.manage']);
-    expect(ROLE_PERMISSIONS.manager).toEqual([...ROLE_PERMISSIONS.cashier, 'discount.apply', 'bill.void', 'bill.refund', 'approval.give', 'reports.view']);
+    expect(ROLE_PERMISSIONS.manager).toEqual([...ROLE_PERMISSIONS.cashier, 'discount.apply', 'bill.void', 'bill.refund', 'approval.give', 'reports.view', 'kds.use']);
+    expect(ROLE_PERMISSIONS.kitchen).toEqual(['kds.use']);
     expect(ROLE_PERMISSIONS.owner).toEqual([...ROLE_PERMISSIONS.manager, 'menu.manage', 'tables.manage', 'staff.manage', 'printer.manage']);
     for (const p of PERMISSIONS) expect(PERMISSION_LABEL[p], p).toMatch(/^[A-Z]/);
   });
