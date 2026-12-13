@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import type pg from 'pg';
 import QRCode from 'qrcode';
@@ -225,19 +225,30 @@ export async function freeOutletCode(db: Db, name: string): Promise<string> {
   throw conflict('Could not find a free outlet code. Type one.', 'outlet_code_taken');
 }
 
-/** Insert the restaurant and its first outlet. The caller adds the plan, onboarding row and invite. */
-export async function insertRestaurant(db: Db, input: NewRestaurant) {
+/** Thrown by provision_restaurant(): SQLSTATE 23505 with the clash in the hint. */
+function provisionConflict(e: unknown): never {
+  const err = e as { code?: string; hint?: string; message?: string };
+  if (err.code === '23505' && err.hint && /^[a-z_]+$/.test(err.hint)) throw conflict(err.message ?? 'Already exists.', err.hint);
+  throw e;
+}
+
+/**
+ * Insert the restaurant and its first outlet through provision_restaurant(), which is idempotent on requestId:
+ * a retried create returns the first restaurant (repeated: true). The caller adds the plan, onboarding row and invite.
+ */
+export async function insertRestaurant(db: Db, input: NewRestaurant, requestId: string = randomUUID()) {
+  const before = await db.query(`SELECT restaurant_id FROM provisioning_requests WHERE request_id = $1`, [requestId]);
+  if (before.rowCount) {
+    const id = before.rows[0].restaurant_id as string;
+    const o = await db.query(`SELECT id, code FROM outlets WHERE restaurant_id = $1 ORDER BY created_at, code LIMIT 1`, [id]);
+    return { id, outletId: o.rows[0].id as string, outletCode: o.rows[0].code as string, repeated: true };
+  }
   if (!input.outletCode) input.outletCode = await freeOutletCode(db, input.name);
-  if ((await db.query(`SELECT 1 FROM outlets WHERE code = $1`, [input.outletCode])).rowCount) {
-    throw conflict(`Outlet code ${input.outletCode} is already in use. Choose another.`, 'outlet_code_taken');
-  }
-  if (input.gstin && (await db.query(`SELECT 1 FROM restaurants WHERE gstin = $1`, [input.gstin])).rowCount) {
-    throw conflict('A restaurant with this GSTIN already exists.', 'gstin_taken');
-  }
   // An owner may run several restaurants, but only when the admin says so: they accept the invite
   // with their current password. Any other existing account (an admin) is refused.
-  const existing = await db.query(`SELECT role FROM "user" WHERE lower(email) = $1`, [input.ownerEmail ?? '']);
-  if (input.ownerEmail && existing.rowCount && !(input.existingOwner && existing.rows[0].role === 'owner')) {
+  const existing = await db.query(`SELECT role FROM "user" WHERE lower(email) = lower($1)`, [input.ownerEmail ?? '']);
+  const existingOwner = Boolean(existing.rowCount && input.existingOwner && existing.rows[0].role === 'owner');
+  if (input.ownerEmail && existing.rowCount && !existingOwner) {
     throw conflict(
       existing.rows[0].role === 'owner'
         ? 'This owner already has a TableOS account. Tick "Owner already uses TableOS" to add this restaurant to their account.'
@@ -245,20 +256,30 @@ export async function insertRestaurant(db: Db, input: NewRestaurant) {
       'email_taken',
     );
   }
-  const r = await db.query(
-    `INSERT INTO restaurants(name, address, gstin, fssai, status, city, owner_name, owner_phone, owner_email)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [input.name, input.address, input.gstin, input.fssai, input.draft ? 'draft' : 'active', input.city, input.ownerName, input.ownerPhone, input.ownerEmail],
-  );
+  const payload = {
+    name: input.name,
+    address: input.address,
+    gstin: input.gstin,
+    fssai: input.fssai,
+    outletCode: input.outletCode,
+    outletName: input.outletName || input.name,
+    ...(input.ownerEmail ? { ownerEmail: input.ownerEmail, existingOwner } : {}),
+  };
+  const r = await db.query(`SELECT provision_restaurant($1, $2) AS id`, [requestId, JSON.stringify(payload)]).catch(provisionConflict);
   const id = r.rows[0].id as string;
-  const o = await db.query(`INSERT INTO outlets(restaurant_id, code, name) VALUES ($1, $2, $3) RETURNING id`, [id, input.outletCode, input.outletName || input.name]);
-  return { id, outletId: o.rows[0].id as string, outletCode: input.outletCode };
+  await db.query(
+    `UPDATE restaurants SET status = $2, city = $3, owner_name = $4, owner_phone = $5, owner_email = $6 WHERE id = $1`,
+    [id, input.draft ? 'draft' : 'active', input.city, input.ownerName, input.ownerPhone, input.ownerEmail],
+  );
+  const o = await db.query(`SELECT id FROM outlets WHERE restaurant_id = $1 AND code = $2`, [id, input.outletCode]);
+  return { id, outletId: o.rows[0].id as string, outletCode: input.outletCode, repeated: false };
 }
 
-export async function createRestaurant(db: Db, input: NewRestaurant, baseUrl: string, now: Date) {
-  const { id } = await insertRestaurant(db, input);
+/** Restaurant, outlet and owner invite in one go (no template or plan); a retry with the same requestId issues a new link only. */
+export async function createRestaurant(db: Db, input: NewRestaurant, baseUrl: string, now: Date, requestId?: string) {
+  const { id, repeated } = await insertRestaurant(db, input, requestId);
   const invite = input.draft ? null : await issueInvite(db, { id, name: input.name, ownerPhone: input.ownerPhone }, input.ownerEmail, baseUrl, now);
-  return { restaurant: await getRestaurant(db, id), invite };
+  return { restaurant: await getRestaurant(db, id), invite, repeated };
 }
 
 export async function setStatus(db: Db, id: string, status: 'active' | 'suspended') {

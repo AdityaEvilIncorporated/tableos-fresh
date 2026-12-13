@@ -1,3 +1,4 @@
+import { asAdmin } from '../../db/tenant.ts';
 import { kickOutbox } from '../../server/mailer.ts';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { Limiter } from '../../core/limiter.ts';
@@ -73,19 +74,11 @@ export function publicBaseUrl(c: Context) {
 
 /** Run fn in a transaction on the owner pool (the control center works across tenants). */
 async function tx<T>(fn: (db: import('pg').PoolClient) => Promise<T>): Promise<T> {
-  const client = await getOwnerPool().connect();
-  try {
-    await client.query('BEGIN');
-    const out = await fn(client);
-    await client.query('COMMIT');
-    return out;
-  } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
+  // Control center writes run as role tableos_admin (no DDL, audit rows insert-only); see src/db/tenant.ts.
+  return asAdmin(fn).catch((e) => {
     if ((e as { code?: string }).code === '23505') throw conflict('Someone else just saved the same outlet code or GSTIN. Check the list and try again.', 'duplicate');
     throw e;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 async function json(c: Context): Promise<Record<string, unknown>> {
@@ -114,18 +107,23 @@ export function adminRoutes() {
   r.get('/admin/outlet-code', (c) => c.json({ code: suggestCode(c.req.query('name') ?? '') }));
 
   r.post('/admin/restaurants', onboarders, async (c) => {
-    const input = checkRestaurant({ autoCode: true, ...(await json(c)) });
+    const body = await json(c);
+    const input = checkRestaurant({ autoCode: true, ...body });
+    // A retried create with the same requestId returns the first restaurant (provision_restaurant is idempotent).
+    const requestId = typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId) ? body.requestId : undefined;
     const out = await tx(async (db) => {
-      const created = await quickCreate(db, input, c.get('admin'), publicBaseUrl(c), now(c));
+      const created = await quickCreate(db, input, c.get('admin'), publicBaseUrl(c), now(c), requestId);
       const r0 = created.restaurant;
       const contact = input.ownerEmail ?? input.ownerPhone ?? '';
-      await recordAdminAudit(db, {
-        actor: actor(c), action: input.draft ? 'restaurant.draft_created' : 'restaurant.created', restaurantId: r0.id, target: r0.name,
-        summary: input.draft
-          ? `${r0.name} saved as a draft with outlet ${r0.outletCode}${created.template ? ` from the ${created.template.name} template` : ''}.`
-          : `${r0.name} created with outlet ${r0.outletCode}; owner invite for ${contact}.`,
-        details: { plan: input.planId, template: created.template?.key ?? null }, at: now(c),
-      });
+      if (!created.repeated) {
+        await recordAdminAudit(db, {
+          actor: actor(c), action: input.draft ? 'restaurant.draft_created' : 'restaurant.created', restaurantId: r0.id, target: r0.name,
+          summary: input.draft
+            ? `${r0.name} saved as a draft with outlet ${r0.outletCode}${created.template ? ` from the ${created.template.name} template` : ''}.`
+            : `${r0.name} created with outlet ${r0.outletCode}; owner invite for ${contact}.`,
+          details: { plan: input.planId, template: created.template?.key ?? null }, at: now(c),
+        });
+      }
       return created;
     });
     kickOutbox();

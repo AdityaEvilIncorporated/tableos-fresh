@@ -35,7 +35,24 @@ export async function withTenant<T>(tenant: Tenant, fn: (db: pg.PoolClient) => P
   }
 }
 
-/** Run fn in a transaction on the owner connection (control center and global lookups only). */
+const adminRoleKnown = new WeakMap<pg.Pool, boolean>();
+
+/** Whether role tableos_admin exists (migration 030); cached per pool. TABLEOS_ADMIN_ROLE=off skips it. */
+async function useAdminRole(pool: pg.Pool, client: pg.PoolClient): Promise<boolean> {
+  if (process.env.TABLEOS_ADMIN_ROLE === 'off') return false;
+  let known = adminRoleKnown.get(pool);
+  if (known === undefined) {
+    const r = await client.query(`SELECT 1 FROM pg_roles WHERE rolname = 'tableos_admin'`);
+    known = Boolean(r.rowCount);
+    if (known) adminRoleKnown.set(pool, known);
+  }
+  return known;
+}
+
+/**
+ * Run fn in a transaction for the control center and global lookups. Uses role tableos_admin:
+ * every table through its admin_all policy, but no DDL and no changes to audit rows.
+ */
 export async function asAdmin<T>(fn: (db: pg.PoolClient) => Promise<T>, pool?: pg.Pool): Promise<T> {
   const hub = hubContext();
   if (hub && !pool) return hub.store.tx((tx) => fn(tx as unknown as pg.PoolClient));
@@ -43,6 +60,7 @@ export async function asAdmin<T>(fn: (db: pg.PoolClient) => Promise<T>, pool?: p
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (await useAdminRole(pool, client)) await client.query('SET LOCAL ROLE tableos_admin');
     const result = await fn(client);
     await client.query('COMMIT');
     return result;

@@ -81,6 +81,20 @@ Built on `feat/v2-multi-outlet` (13 Dec 2026). Spec: docs/v2-spec.md section 2 (
 - Tests: `src/api/multi-outlet.test.ts` (13: admin add outlet and roles, PIN isolation per outlet, chain/outlet names, override prices on bills, hidden items, stock per outlet, role refusals on every new route, switch outlet, copy menu, compare and chain report figures, RLS across two restaurants of one owner, share menu, rate limit), `src/hub/multi-outlet-hub.test.ts` (Windows app at the second outlet: outlet code, override prices offline, stock sync to that outlet only, price and availability changes reach the hub; also in the Windows job), `tests/e2e/multi-outlet.spec.ts` (control center Add outlet, Choose outlet, chain category and outlet price, owner tabs, switch outlet at 1366 px; owner tabs and switch dialog at 360 px; axe on each; cashiers do not see the owner view).
 - Local run on a fresh PostgreSQL 16 database: typecheck clean, unit 179, acceptance 92, e2e 47, hub 14.
 
+## Part C: database management
+Plan: `docs/database-plan.md` (build order in section 15). Runbooks: `docs/runbook-migrations.md`.
+
+| # | Item | Branch | Status | Tests | Notes / blockers |
+|---|---|---|---|---|---|
+| C1 | Provisioning and migrations | feat/db-c1-migrations | in review | unit 185, acceptance 92, e2e 44, hub 14 | Pools app 6 / owner 3 with 10 s idle and a start-up budget warning; roles `tableos_admin` (asAdmin, no DDL, insert-only audit) and `tableos_readonly`; runner checksums, `--dry-run`, `--status`, lock/statement timeouts, `-- tableos:no-transaction`, rollback notes; `provision_restaurant()` idempotent on request id (admin create uses it); CI job `migrate-copy` from the last `v*` tag. Migration 030. |
+| C2 | Backups | feat/db-c2-backups | not started | | |
+| C3 | Restore tools | feat/db-c3-restore | not started | | |
+| C4 | Tenant data tools | feat/db-c4-tenant-data | not started | | |
+| C5 | Health and performance | feat/db-c5-health | not started | | |
+| C6 | Hub sync management | feat/db-c6-hub-sync | not started | | |
+| C7 | Audit and compliance | feat/db-c7-audit | not started | | |
+| C8 | Environments and load test | feat/db-c8-staging-load | not started | | |
+
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
 - Test files resolve repo paths from their own location (`tests/acceptance/paths.ts`), never from the working directory.
@@ -243,6 +257,7 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - v2 spec: "view as owner" is read-only admin endpoints gated by a logged start (30 min window), with no owner session, so it cannot be used to act as the owner.
 - Onboarding plan (13 Dec 2026): the 20-minute target runs from `Create restaurant` to the first real bill, with menu, tables and staff prepared before the visit on a `draft` restaurant; GSTIN and FSSAI move to a go-live gate ("Not registered for GST" is an explicit choice); test bills use a training mode with a `TEST-` series so real invoice numbers start clean; new admin role `agent`; photo/PDF menu extraction only when a server key is set and always needs a human tick; trial starts at go-live.
 - Database plan (13 Dec 2026): keep shared Postgres with RLS; first fix pool sizes (4 instances x 15 = 60 can exceed the 50-connection default on db-g1-small); 30 daily backups, 7-day PITR, daily off-site export to a second region, final backup on teardown; restores always go to a new instance first; expand/contract migrations with checksums and dry run; RPO 5 min / RTO 1 h for instance loss.
+- Part C, C1 (13 Dec 2026): owner pool is 3, not the plan's 2, because Better Auth sessions use it (4 × 9 = 36 of 50). `asAdmin()` switches to `tableos_admin`; the migration runner re-runs `tableos_ensure_role_access()` after each run so tables from other branches are covered without extra SQL. `TABLEOS_ADMIN_ROLE=off` falls back to the owner role. Migration number ranges: control center 010–019, multi-outlet/onboarding 020–029, database management 030–049. A retried admin create with the same `requestId` returns the first restaurant with a fresh invite link (only the hash of the first link is kept).
 
 - Control center v2: suspend/reactivate keep working without a reason (the v1 one-click flow and its locked tests); a reason is optional there and required for bulk and View as owner.
 - Control center v2: health is worked out on every request (no stored score); "errors" are failed prints plus PIN lockouts in 24 h. The usage health score of item 6 will build on this.

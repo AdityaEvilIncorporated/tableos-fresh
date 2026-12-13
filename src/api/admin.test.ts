@@ -127,4 +127,20 @@ describe.skipIf(!hasDb)('control center', () => {
     }
     expect((await createClient(s.url).post('/api/auth/sign-in/email', { email: 'cafe-owner@demo.test', password: 'cafe-owner-pass' })).status).toBe(200);
   });
+
+  it('a retried create with the same requestId returns the first restaurant, not a second one', async () => {
+    const api = await admin();
+    const body = { ...payload(), requestId: crypto.randomUUID() };
+    const a = await api.post('/api/admin/restaurants', body);
+    expect(a.status, a.text).toBe(201);
+    const b = await api.post('/api/admin/restaurants', body);
+    expect(b.status, b.text).toBe(201);
+    expect(b.body.restaurant.id).toBe(a.body.restaurant.id);
+    expect(b.body.inviteLink).not.toBe(a.body.inviteLink);
+    const n = await getOwnerPool().query('SELECT count(*)::int n FROM restaurants WHERE gstin = $1', [body.gstin]);
+    expect(n.rows[0].n).toBe(1);
+    const other = await api.post('/api/admin/restaurants', { ...payload(), outletCode: body.outletCode });
+    expect(other.status).toBe(409);
+    expect(other.body.error?.code ?? other.body.code).toBe('outlet_code_taken');
+  });
 });

@@ -95,6 +95,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { port, close } = await startServer();
   const { startOutbox } = await import('./mailer.ts');
   startOutbox();
+  const { checkConnectionBudget } = await import('../db/pg.ts');
+  void checkConnectionBudget();
   console.log(`TableOS listening on http://localhost:${port}`);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => void close().finally(() => process.exit(0)));
 }
