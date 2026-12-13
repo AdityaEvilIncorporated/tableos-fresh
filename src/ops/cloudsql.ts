@@ -62,8 +62,8 @@ export function cloudSql(cfg: CloudSqlConfig) {
       const r = await call<{ items?: { id: string; status: string; endTime?: string; startTime?: string; type?: string }[] }>('GET', `${inst()}/backupRuns?maxResults=5`);
       return r.items?.find((b) => b.status === 'SUCCESSFUL') ?? null;
     },
-    async exportSql(uri: string, database: string) {
-      await wait(await call('POST', `${inst()}/export`, { exportContext: { fileType: 'SQL', uri, databases: [database] } }));
+    async exportSql(uri: string, database: string, instance?: string) {
+      await wait(await call('POST', `${inst(instance)}/export`, { exportContext: { fileType: 'SQL', uri, databases: [database] } }));
     },
     async importSql(uri: string, database: string, instance?: string) {
       await wait(await call('POST', `${inst(instance)}/import`, { importContext: { fileType: 'SQL', uri, database } }));

@@ -6,7 +6,7 @@ import {
 /** Settings the hub keeps in its own database, so a backup carries them too. */
 export type MetaKey =
   | 'server_url' | 'token' | 'terminal_id' | 'restaurant_id' | 'outlet_id' | 'pairing_code'
-  | 'catalog_version' | 'needs_resync' | 'replaced' | 'applying' | 'last_sync_at';
+  | 'catalog_version' | 'needs_resync' | 'replaced' | 'applying' | 'last_sync_at' | 'sync_epoch';
 
 export function getMeta(db: SqliteDb, key: MetaKey): string | null {
   const r = db.prepare('SELECT value FROM hub_meta WHERE key = ?').get(key) as { value: string | null } | undefined;

@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import pg from 'pg';
 import { backupStatus, finishRun, startRun, tableCounts, verifyRestored, type Check } from './backups.ts';
 import { cloudSql, type CloudSql } from './cloudsql.ts';
+import { bumpSyncEpoch, readTenant, restoreTenant } from './tenant-data.ts';
 
 const run = promisify(execFile);
 type Env = Record<string, string | undefined>;
@@ -19,6 +20,11 @@ export interface Backend {
   /** Restores an export into a new scratch database and returns its connection string. */
   restoreToScratch(location: string, dbName: string): Promise<string>;
   dropScratch(dbName: string): Promise<void>;
+  /**
+   * Restore drill: make a copy of production as it was `minutesAgo` ago into a scratch database on this server
+   * (Cloud SQL: point-in-time clone, exported and imported; local: a fresh dump). Returns its connection string.
+   */
+  drillCopy(dbName: string, stamp: string, minutesAgo: number): Promise<{ url: string; cleanup: () => Promise<void>; pointInTime: string | null }>;
 }
 
 export function withDatabase(url: string, db: string) {
@@ -63,6 +69,12 @@ export function localBackend(env: Env): Backend {
     async dropScratch(dbName) {
       await admin(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
     },
+    async drillCopy(dbName, stamp) {
+      // No point-in-time logs locally: the drill copies the database as it is now.
+      const out = await this.export(`drill-${stamp}`, false);
+      const url = await this.restoreToScratch(out.location, dbName);
+      return { url, pointInTime: null, cleanup: () => this.dropScratch(dbName) };
+    },
   };
 }
 
@@ -100,6 +112,20 @@ export function cloudBackend(env: Env, api: CloudSql = cloudSql({ project: env.G
     },
     async dropScratch(dbName) {
       await api.deleteDatabase(dbName);
+    },
+    async drillCopy(dbName, stamp, minutesAgo) {
+      const clone = `tableos-drill-${stamp.toLowerCase().replace(/[^a-z0-9]/g, '')}`.slice(0, 40);
+      const pointInTime = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+      await api.clone(clone, pointInTime);
+      try {
+        const uri = `gs://${bucket}/drill/${database}-${stamp}.sql.gz`;
+        await api.exportSql(uri, database, clone);
+        const url = await this.restoreToScratch(uri, dbName);
+        return { url, pointInTime, cleanup: async () => { await this.dropScratch(dbName); await api.deleteInstance(clone); } };
+      } catch (e) {
+        await api.deleteInstance(clone).catch(() => {});
+        throw e;
+      }
     },
   };
 }
@@ -182,6 +208,75 @@ export async function runVerify(env: Env, b: Backend, now = new Date()) {
   });
 }
 
+/** Restore drill: copy production as of an hour ago, check it, record how long it took (RTO), remove the copy. */
+export async function runDrill(env: Env, b: Backend, now = new Date(), minutesAgo = 60) {
+  return withOwner(env, async (db) => {
+    const id = await startRun(db, 'drill', b.name, { minutesAgo }, now);
+    const t0 = Date.now();
+    const scratch = `drill_${stampOf(now).slice(0, 8)}_${Math.random().toString(36).slice(2, 6)}`;
+    let cleanup: (() => Promise<void>) | null = null;
+    try {
+      const copy = await b.drillCopy(scratch, stampOf(now), minutesAgo);
+      cleanup = copy.cleanup;
+      const c = new pg.Client({ connectionString: copy.url });
+      await c.connect();
+      let checks: Check[];
+      try {
+        checks = await verifyRestored(c, { production: env.NODE_ENV === 'production' });
+        // Read-only smoke: two restaurants' reports can be built from the copy.
+        const r = await c.query(`SELECT r.id, r.name, count(b.id)::int AS bills, coalesce(sum(b.total_paise), 0)::bigint AS total
+                                   FROM restaurants r LEFT JOIN bills b ON b.restaurant_id = r.id GROUP BY r.id, r.name ORDER BY count(b.id) DESC LIMIT 2`);
+        checks.push({ name: 'Reports', ok: true, detail: r.rows.map((x) => `${x.name}: ${x.bills} bills`).join('; ') || 'No restaurants yet.' });
+      } finally {
+        await c.end();
+      }
+      const rtoSeconds = Math.round((Date.now() - t0) / 1000);
+      const ok = checks.every((x) => x.ok);
+      await finishRun(db, id, { ok, checks, details: { rtoSeconds, pointInTime: copy.pointInTime }, error: ok ? null : checks.filter((x) => !x.ok).map((x) => x.name).join(', ') });
+      return { ok, checks, rtoSeconds };
+    } catch (e) {
+      await finishRun(db, id, { ok: false, error: (e as Error).message });
+      return { ok: false, checks: [] as Check[], rtoSeconds: null };
+    } finally {
+      await cleanup?.().catch(() => {});
+    }
+  });
+}
+
+/**
+ * Put one restaurant back from a copy of the database (a point-in-time clone or a restored backup).
+ * merge (default) adds back missing rows; replace makes it exactly as in the copy. Records a 'restore' run and
+ * raises the outlets' sync epoch so hubs resend what they billed since `since` (default: the copy's newest bill).
+ */
+export async function restoreRestaurant(env: Env, restaurantId: string, sourceUrl: string, mode: 'merge' | 'replace' = 'merge', since?: Date) {
+  return withOwner(env, async (db) => {
+    const id = await startRun(db, 'restore', sourceUrl.replace(/\/\/[^@]*@/, '//'), { restaurantId, mode });
+    try {
+      const src = new pg.Client({ connectionString: sourceUrl });
+      await src.connect();
+      let data;
+      let copyAt: Date | null = null;
+      try {
+        data = await readTenant(src, restaurantId);
+        const r = await src.query(`SELECT max(created_at) AS at FROM bills WHERE restaurant_id = $1`, [restaurantId]);
+        copyAt = r.rows[0].at ? new Date(r.rows[0].at) : null;
+      } finally {
+        await src.end();
+      }
+      await db.query('BEGIN');
+      const counts = await restoreTenant(db, data, mode);
+      const outlets = await bumpSyncEpoch(db, since ?? copyAt ?? new Date(0), restaurantId);
+      await db.query('COMMIT');
+      await finishRun(db, id, { ok: true, details: { counts, outlets } });
+      return { counts, outlets };
+    } catch (e) {
+      await db.query('ROLLBACK').catch(() => {});
+      await finishRun(db, id, { ok: false, error: (e as Error).message });
+      throw e;
+    }
+  });
+}
+
 /** Queue an email to the alert address (or every admin) when the backups need attention. */
 export async function sendAlerts(env: Env, now = new Date()) {
   return withOwner(env, async (db) => {
@@ -226,6 +321,7 @@ export async function nightly(env: Env = process.env, b = backendFor(env), log: 
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const cmd = process.argv[2] ?? 'nightly';
+  const arg = (i: number): string | undefined => process.argv[3 + i];
   const env = process.env;
   const b = backendFor(env);
   const jobs: Record<string, () => Promise<number>> = {
@@ -237,6 +333,29 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       return v.ok ? 0 : 1;
     },
     status: async () => withOwner(env, async (db) => (console.log(JSON.stringify(await backupStatus(db, new Date()), null, 2)), 0)),
+    drill: async () => {
+      const d = await runDrill(env, b);
+      for (const c of d.checks) console.log(`${c.ok ? 'PASS' : 'FAIL'} ${c.name}: ${c.detail}`);
+      console.log(d.ok ? `Restore drill passed in ${d.rtoSeconds} s.` : 'Restore drill FAILED. See the control center > Backups.');
+      return d.ok ? 0 : 1;
+    },
+    // After switching production to a restored copy: hubs resend everything since the restore point.
+    'bump-epoch': async () => {
+      const since = new Date(arg(0) ?? '');
+      if (Number.isNaN(since.getTime())) throw new Error('Usage: db-jobs bump-epoch <restore point, ISO time> [restaurant id]');
+      const n = await withOwner(env, (db) => bumpSyncEpoch(db, since, arg(1)));
+      console.log(`Told ${n} outlet(s) to resend their changes since ${since.toISOString()}.`);
+      return 0;
+    },
+    // restore-restaurant <restaurant id> <source: connection string, or a Cloud SQL instance name on this project> [merge|replace]
+    'restore-restaurant': async () => {
+      const [rid, source, mode = 'merge'] = [arg(0), arg(1), arg(2)];
+      if (!rid || !source || !['merge', 'replace'].includes(mode)) throw new Error('Usage: db-jobs restore-restaurant <restaurant id> <source url or instance> [merge|replace]');
+      const url = source.startsWith('postgres') ? source : env.DATABASE_URL!.replace(/(host=\/cloudsql\/[^:]+:[^:]+:)[^&]+/, `$1${source}`);
+      const out = await restoreRestaurant(env, rid, url, mode as 'merge' | 'replace');
+      console.log(`Restored ${Object.values(out.counts).reduce((a, n) => a + n, 0)} rows (${mode}); ${out.outlets} outlet(s) told to resend.`);
+      return 0;
+    },
   };
   if (!jobs[cmd]) {
     console.error(`Usage: db-jobs <${Object.keys(jobs).join('|')}>`);

@@ -8,6 +8,8 @@ export interface Config {
   region: string;
   adminEmail?: string;
   tag: string;
+  /** Cloud SQL instance in use (default tableos-db); set after switching to a restored instance. */
+  sqlInstance?: string;
   /** Second region for the off-site export bucket (default: asia-south2 for asia-south1, else asia). */
   backupRegion?: string;
 }
@@ -70,7 +72,8 @@ export const SA_ROLES = ['roles/cloudsql.client', 'roles/secretmanager.secretAcc
 
 export const image = (c: Config) => `${c.region}-docker.pkg.dev/${c.project}/${NAMES.repo}/tableos:${c.tag}`;
 export const saEmail = (c: Config) => `${NAMES.serviceAccount}@${c.project}.iam.gserviceaccount.com`;
-export const sqlConnection = (c: Config) => `${c.project}:${c.region}:${NAMES.sql}`;
+export const sqlName = (c: Config) => c.sqlInstance ?? NAMES.sql;
+export const sqlConnection = (c: Config) => `${c.project}:${c.region}:${sqlName(c)}`;
 
 const pw = () => randomBytes(24).toString('hex');
 /** Cloud Run reaches Cloud SQL over the unix socket mounted at /cloudsql. */
@@ -150,20 +153,20 @@ export function createSteps(c: Config): Step[] {
     },
     {
       key: 'sql',
-      title: `Cloud SQL PostgreSQL 16 instance ${NAMES.sql} (db-g1-small, 10 GB SSD, ${c.region})`,
+      title: `Cloud SQL PostgreSQL 16 instance ${sqlName(c)} (db-g1-small, 10 GB SSD, ${c.region})`,
       cost: 'cloudSql',
-      exists: ['sql', 'instances', 'describe', NAMES.sql, ...P],
+      exists: ['sql', 'instances', 'describe', sqlName(c), ...P],
       create: () => [
-        g('sql', 'instances', 'create', NAMES.sql, '--database-version=POSTGRES_16', '--edition=ENTERPRISE', '--tier=db-g1-small',
+        g('sql', 'instances', 'create', sqlName(c), '--database-version=POSTGRES_16', '--edition=ENTERPRISE', '--tier=db-g1-small',
           '--storage-type=SSD', '--storage-size=10', '--storage-auto-increase', ...sqlBackupFlags, ...R, ...P),
       ],
     },
     {
       key: 'sql-backups',
-      title: `Backups on ${NAMES.sql}: daily at 03:00 IST, ${BACKUP.retainedBackups} kept, point-in-time recovery for ${BACKUP.logDays} days`,
+      title: `Backups on ${sqlName(c)}: daily at 03:00 IST, ${BACKUP.retainedBackups} kept, point-in-time recovery for ${BACKUP.logDays} days`,
       cost: 'pitr',
       // No exists check: patching is idempotent, so apply and update always bring an older instance up to these settings.
-      create: () => [g('sql', 'instances', 'patch', NAMES.sql, ...sqlBackupFlags, '--quiet', ...P)],
+      create: () => [g('sql', 'instances', 'patch', sqlName(c), ...sqlBackupFlags, '--quiet', ...P)],
     },
     {
       key: 'backup-bucket',
@@ -177,7 +180,7 @@ export function createSteps(c: Config): Step[] {
       ],
       // Cloud SQL writes exports with its own service agent, which needs write access to the bucket.
       after: (cfg, read) => {
-        const agent = read(['sql', 'instances', 'describe', NAMES.sql, '--format=value(serviceAccountEmailAddress)', ...P]) || '<cloud-sql-service-agent>';
+        const agent = read(['sql', 'instances', 'describe', sqlName(c), '--format=value(serviceAccountEmailAddress)', ...P]) || '<cloud-sql-service-agent>';
         return [
           g('storage', 'buckets', 'add-iam-policy-binding', `gs://${bucketName(cfg)}`, `--member=serviceAccount:${agent}`, '--role=roles/storage.objectAdmin', ...P),
           g('storage', 'buckets', 'add-iam-policy-binding', `gs://${bucketName(cfg)}`, `--member=serviceAccount:${backupSaEmail(cfg)}`, '--role=roles/storage.objectViewer', ...P),
@@ -188,12 +191,12 @@ export function createSteps(c: Config): Step[] {
       key: 'database',
       title: `Cloud SQL database ${NAMES.database}`,
       cost: 'free',
-      exists: ['sql', 'databases', 'describe', NAMES.database, `--instance=${NAMES.sql}`, ...P],
-      create: () => [g('sql', 'databases', 'create', NAMES.database, `--instance=${NAMES.sql}`, ...P)],
+      exists: ['sql', 'databases', 'describe', NAMES.database, `--instance=${sqlName(c)}`, ...P],
+      create: () => [g('sql', 'databases', 'create', NAMES.database, `--instance=${sqlName(c)}`, ...P)],
     },
     secretStep('secret-db', NAMES.secrets.dbUrl, `Cloud SQL user ${NAMES.dbUser} and Secret Manager secret ${NAMES.secrets.dbUrl}`, () => {
       const p = pw();
-      return { pre: [{ args: ['sql', 'users', 'create', NAMES.dbUser, `--instance=${NAMES.sql}`, `--password=${p}`, ...P], secret: [p] }], data: dbUrl(c, NAMES.dbUser, p) };
+      return { pre: [{ args: ['sql', 'users', 'create', NAMES.dbUser, `--instance=${sqlName(c)}`, `--password=${p}`, ...P], secret: [p] }], data: dbUrl(c, NAMES.dbUser, p) };
     }),
     secretStep('secret-app-db', NAMES.secrets.appDbUrl, `Secret Manager secret ${NAMES.secrets.appDbUrl} (app role tableos_app)`, () => ({
       data: dbUrl(c, 'tableos_app', pw()),
@@ -236,7 +239,7 @@ export function createSteps(c: Config): Step[] {
       create: () => [
         g('run', 'jobs', 'deploy', NAMES.backupJob, `--image=${image(c)}`, ...R, ...P, `--service-account=${backupSaEmail(c)}`,
           `--set-cloudsql-instances=${sqlConnection(c)}`, `--set-secrets=DATABASE_URL=${NAMES.secrets.dbUrl}:latest`,
-          `--update-env-vars=NODE_ENV=production,BACKUP_BACKEND=cloudsql,BACKUP_BUCKET=${bucketName(c)},GCP_PROJECT=${c.project},CLOUDSQL_INSTANCE=${NAMES.sql}`,
+          `--update-env-vars=NODE_ENV=production,BACKUP_BACKEND=cloudsql,BACKUP_BUCKET=${bucketName(c)},GCP_PROJECT=${c.project},CLOUDSQL_INSTANCE=${sqlName(c)}`,
           '--command=node', '--args=dist/ops/db-jobs.js,nightly', '--max-retries=1', '--task-timeout=10800s'),
       ],
     },
@@ -278,7 +281,7 @@ export const setUrlCmd = (c: Config, url: string): Cmd =>
 
 /** Before teardown deletes the instance: a full export to the off-site bucket, which is never deleted. */
 export const finalExportCmd = (c: Config, stamp: string): Cmd =>
-  g('sql', 'export', 'sql', NAMES.sql, `gs://${bucketName(c)}/final/${NAMES.database}-${stamp}.sql.gz`, `--database=${NAMES.database}`, '--project', c.project);
+  g('sql', 'export', 'sql', sqlName(c), `gs://${bucketName(c)}/final/${NAMES.database}-${stamp}.sql.gz`, `--database=${NAMES.database}`, '--project', c.project);
 
 /** What teardown removes, in order. The project and the backup bucket are never deleted. */
 export function teardownSteps(c: Config): { title: string; exists: string[]; del: string[] }[] {
@@ -290,9 +293,9 @@ export function teardownSteps(c: Config): { title: string; exists: string[]; del
     { title: `Cloud Scheduler job ${NAMES.backupSchedule}`, exists: ['scheduler', 'jobs', 'describe', NAMES.backupSchedule, `--location=${c.region}`, ...P], del: ['scheduler', 'jobs', 'delete', NAMES.backupSchedule, `--location=${c.region}`, ...P, '--quiet'] },
     { title: `Cloud Run job ${NAMES.backupJob}`, exists: ['run', 'jobs', 'describe', NAMES.backupJob, ...R, ...P], del: ['run', 'jobs', 'delete', NAMES.backupJob, ...R, ...P, '--quiet'] },
     {
-      title: `Cloud SQL instance ${NAMES.sql} (all restaurant data; a final backup is kept ${BACKUP.finalBackupDays} days)`,
-      exists: ['sql', 'instances', 'describe', NAMES.sql, ...P],
-      del: ['sql', 'instances', 'delete', NAMES.sql, '--enable-final-backup', `--final-backup-retention-days=${BACKUP.finalBackupDays}`,
+      title: `Cloud SQL instance ${sqlName(c)} (all restaurant data; a final backup is kept ${BACKUP.finalBackupDays} days)`,
+      exists: ['sql', 'instances', 'describe', sqlName(c), ...P],
+      del: ['sql', 'instances', 'delete', sqlName(c), '--enable-final-backup', `--final-backup-retention-days=${BACKUP.finalBackupDays}`,
         '--final-backup-description=go-live teardown', ...P, '--quiet'],
     },
     ...Object.values(NAMES.secrets).map((s) => ({ title: `Secret ${s}`, exists: ['secrets', 'describe', s, ...P], del: ['secrets', 'delete', s, ...P, '--quiet'] })),

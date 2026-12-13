@@ -2,13 +2,13 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COSTS, usd } from './costs.ts';
-import { createSteps, finalExportCmd, migrateCmd, NAMES, setUrlCmd, teardownSteps, urlCmd, type Cmd, type Config, type Step } from './resources.ts';
+import { createSteps, finalExportCmd, migrateCmd, setUrlCmd, sqlName, teardownSteps, urlCmd, type Cmd, type Config, type Step } from './resources.ts';
 import { gcloudRunner, show, type Runner } from './runner.ts';
 import { smoke } from './smoke.ts';
 
 const USAGE = `Usage:
   go-live --billing-account <ID> --project <ID> [--apply --admin-email <email>] [--region asia-south1]
-  go-live update --project <ID> [--apply]
+  go-live update --project <ID> [--apply] [--sql-instance <name>]
   go-live teardown --project <ID> --apply --confirm <ID>
   go-live smoke --url <https://...>
 
@@ -150,6 +150,7 @@ async function update(io: Io, flags: Flags): Promise<number> {
     project: need(flags, 'project'),
     region: typeof flags.region === 'string' ? flags.region : 'asia-south1',
     tag: typeof flags.tag === 'string' ? flags.tag : `v${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`,
+    sqlInstance: typeof flags['sql-instance'] === 'string' ? flags['sql-instance'] : undefined,
   };
   const steps = createSteps(c);
   const backups = steps.filter((s) => BACKUP_KEYS.includes(s.key));
@@ -175,7 +176,7 @@ async function update(io: Io, flags: Flags): Promise<number> {
 
 function teardown(io: Io, flags: Flags): number {
   const project = need(flags, 'project');
-  const c: Config = { project, region: typeof flags.region === 'string' ? flags.region : 'asia-south1', tag: 'none' };
+  const c: Config = { project, region: typeof flags.region === 'string' ? flags.region : 'asia-south1', tag: 'none', sqlInstance: typeof flags['sql-instance'] === 'string' ? flags['sql-instance'] : undefined };
   if (flags.confirm !== project) throw new UsageError(`This deletes all restaurant data. Add --confirm ${project} to continue.`);
   const steps = teardownSteps(c);
   if (flags.apply !== true) {
@@ -186,7 +187,7 @@ function teardown(io: Io, flags: Flags): number {
     return 0;
   }
   // Never delete the data without a copy outside the instance: refuse if the export fails.
-  if (exists(io, ['sql', 'instances', 'describe', NAMES.sql, '--project', project])) {
+  if (exists(io, ['sql', 'instances', 'describe', sqlName(c), '--project', project])) {
     const cmd = finalExportCmd(c, new Date().toISOString().replace(/\D/g, '').slice(0, 14));
     io.log(`- Final export before deleting the database: ${show(cmd)}`);
     const r = io.run(cmd);
