@@ -26,35 +26,39 @@ export function parseRange(q: { from?: string; to?: string }, now: Date) {
 
 const n = (v: unknown) => Number(v ?? 0);
 
-/** Daily sales, top items, payment mix and tax totals for business dates from..to (inclusive). */
-export async function dailyReport(db: Db, outletId: string, from: string, to: string) {
+/**
+ * Daily sales, top items, payment mix and tax totals for business dates from..to (inclusive),
+ * for one outlet or several outlets added together.
+ */
+export async function dailyReport(db: Db, outlets: string | string[], from: string, to: string) {
+  const outletId = Array.isArray(outlets) ? outlets : [outlets];
   const sales = await db.query(
     `SELECT business_date AS date, count(*)::int AS bills, sum(subtotal_paise) AS subtotal, sum(discount_paise) AS discount,
             sum(taxable_paise) AS taxable, sum(cgst_paise) AS cgst, sum(sgst_paise) AS sgst, sum(round_off_paise) AS round_off, sum(total_paise) AS total
-       FROM bills WHERE outlet_id = $1 AND status <> 'void' AND business_date BETWEEN $2 AND $3 GROUP BY business_date`,
+       FROM bills WHERE outlet_id = ANY($1::uuid[]) AND status <> 'void' AND business_date BETWEEN $2 AND $3 GROUP BY business_date`,
     [outletId, from, to],
   );
   const refunds = await db.query(
     `SELECT business_date AS date, method, sum(amount_paise) AS amount FROM refunds
-      WHERE outlet_id = $1 AND business_date BETWEEN $2 AND $3 GROUP BY business_date, method`,
+      WHERE outlet_id = ANY($1::uuid[]) AND business_date BETWEEN $2 AND $3 GROUP BY business_date, method`,
     [outletId, from, to],
   );
   const payments = await db.query(
-    `SELECT method, sum(amount_paise) AS amount FROM payments WHERE outlet_id = $1 AND business_date BETWEEN $2 AND $3 GROUP BY method`,
+    `SELECT method, sum(amount_paise) AS amount FROM payments WHERE outlet_id = ANY($1::uuid[]) AND business_date BETWEEN $2 AND $3 GROUP BY method`,
     [outletId, from, to],
   );
   const top = await db.query(
     `SELECT CASE WHEN l.variant_name IS NULL OR l.variant_name = '' THEN l.name ELSE l.name || ' (' || l.variant_name || ')' END AS name,
             sum(l.qty)::int AS quantity, sum(l.taxable_paise) AS amount
        FROM bill_lines l JOIN bills b ON b.id = l.bill_id
-      WHERE b.outlet_id = $1 AND b.status <> 'void' AND b.business_date BETWEEN $2 AND $3
+      WHERE b.outlet_id = ANY($1::uuid[]) AND b.status <> 'void' AND b.business_date BETWEEN $2 AND $3
       GROUP BY 1 ORDER BY quantity DESC, amount DESC, name ASC LIMIT 10`,
     [outletId, from, to],
   );
   const taxes = await db.query(
     `SELECT l.gst_rate AS rate, sum(l.taxable_paise) AS taxable, sum(l.cgst_paise) AS cgst, sum(l.sgst_paise) AS sgst
        FROM bill_lines l JOIN bills b ON b.id = l.bill_id
-      WHERE b.outlet_id = $1 AND b.status <> 'void' AND b.business_date BETWEEN $2 AND $3
+      WHERE b.outlet_id = ANY($1::uuid[]) AND b.status <> 'void' AND b.business_date BETWEEN $2 AND $3
       GROUP BY l.gst_rate ORDER BY l.gst_rate`,
     [outletId, from, to],
   );

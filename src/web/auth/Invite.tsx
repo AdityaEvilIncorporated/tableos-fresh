@@ -6,7 +6,7 @@ import { AuthCard, Banner, Field } from '../components/ui.tsx';
 /** Owner accepts the invitation: password and their 4-digit PIN. */
 export function Invite() {
   const { token = '' } = useParams();
-  const [info, setInfo] = useState<{ email: string; restaurant: string } | null>(null);
+  const [info, setInfo] = useState<{ email: string; restaurant: string; existingAccount?: boolean } | null>(null);
   const [linkError, setLinkError] = useState('');
   const [form, setForm] = useState({ password: '', confirmPassword: '', pin: '' });
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -23,8 +23,10 @@ export function Invite() {
     e.preventDefault();
     setError('');
     const f: Record<string, string> = {};
-    if (form.password.length < 10) f.password = 'Use at least 10 characters.';
-    if (form.confirmPassword !== form.password) f.confirmPassword = 'The passwords do not match.';
+    const existing = Boolean(info?.existingAccount);
+    if (existing && !form.password) f.password = 'Enter the password you sign in with.';
+    if (!existing && form.password.length < 10) f.password = 'Use at least 10 characters.';
+    if (!existing && form.confirmPassword !== form.password) f.confirmPassword = 'The passwords do not match.';
     if (!/^\d{4}$/.test(form.pin)) f.pin = 'PIN must be 4 digits.';
     setFields(f);
     if (Object.keys(f).length) return;
@@ -58,13 +60,23 @@ export function Invite() {
         </>
       ) : (
         <form className="stack" onSubmit={submit} noValidate>
-          {info ? (
+          {info?.existingAccount ? (
+            <p style={{ margin: 0 }}>
+              Add <b>{info.restaurant}</b> to your TableOS account ({info.email}). Enter your current password and a PIN for this restaurant.
+            </p>
+          ) : info ? (
             <p style={{ margin: 0 }}>
               Owner account for <b>{info.restaurant}</b> ({info.email})
             </p>
           ) : null}
-          <Field label="Password" type="password" autoComplete="new-password" value={form.password} error={fields.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-          <Field label="Confirm password" type="password" autoComplete="new-password" value={form.confirmPassword} error={fields.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />
+          {info?.existingAccount ? (
+            <Field label="Your current password" type="password" autoComplete="current-password" value={form.password} error={fields.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          ) : (
+            <>
+              <Field label="Password" type="password" autoComplete="new-password" value={form.password} error={fields.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <Field label="Confirm password" type="password" autoComplete="new-password" value={form.confirmPassword} error={fields.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />
+            </>
+          )}
           <Field
             label="PIN (4 digits)"
             type="password"
@@ -76,7 +88,7 @@ export function Invite() {
             hint="You use this PIN to switch to yourself on the till."
             onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '') })}
           />
-          <button className="btn primary">Create account</button>
+          <button className="btn primary">{info?.existingAccount ? 'Add restaurant' : 'Create account'}</button>
           {error ? <Banner kind="error">{error}</Banner> : null}
         </form>
       )}

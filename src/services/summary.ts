@@ -1,3 +1,4 @@
+import { effectiveItemsSql } from './menu.ts';
 import type pg from 'pg';
 import { formatPaise } from '../core/money.ts';
 import { stockMarks } from './audit.ts';
@@ -21,8 +22,8 @@ export interface OutOfStockItem {
 /** Items that cannot be ordered right now, oldest mark first, with who marked them when the log knows. */
 export async function outOfStock(db: Db, outletId: string): Promise<OutOfStockItem[]> {
   const r = await db.query(
-    `SELECT i.id, i.name, c.name AS category FROM menu_items i JOIN menu_categories c ON c.id = i.category_id
-      WHERE i.outlet_id = $1 AND i.out_of_stock AND i.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY c.position, lower(i.name)`,
+    `SELECT e.id, e.name, c.name AS category FROM (${effectiveItemsSql()}) e JOIN menu_categories c ON c.id = e.category_id
+      WHERE e.out_of_stock AND c.deleted_at IS NULL ORDER BY c.position, lower(e.name)`,
     [outletId],
   );
   const marks = await stockMarks(db, outletId, r.rows.map((x) => x.id));

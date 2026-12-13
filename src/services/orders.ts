@@ -1,3 +1,4 @@
+import { effectiveItemsSql } from './menu.ts';
 import type pg from 'pg';
 import { businessDate } from '../core/clock.ts';
 import { AppError, conflict, invalid, notFound } from '../core/errors.ts';
@@ -149,13 +150,11 @@ export async function resolveLine(db: Db, outletId: string, body: Record<string,
   if (note.length > 120) throw invalid({ note: 'Keep the note under 120 characters.' });
   if (!isUuid(body.menuItemId)) throw invalid({ menuItemId: 'Choose an item from the menu.' });
 
-  const it = await db.query(
-    `SELECT id, name, price_paise, gst_rate, out_of_stock FROM menu_items WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`,
-    [body.menuItemId, s.outletId],
-  );
+  // The outlet's own item, or a chain item with this outlet's price, GST rate and stock.
+  const it = await db.query(effectiveItemsSql('AND i.id = $2'), [s.outletId, body.menuItemId]);
   if (!it.rowCount) throw notFound('This item is no longer on the menu. Reload the menu and pick another item.');
   const item = it.rows[0];
-  if (item.out_of_stock) throw conflict(outOfStockMessage(item.name), 'out_of_stock');
+  if (item.out_of_stock === true || item.out_of_stock === 1) throw conflict(outOfStockMessage(item.name), 'out_of_stock');
 
   const variants = (await db.query(`SELECT id, name, price_paise FROM item_variants WHERE item_id = $1 AND deleted_at IS NULL ORDER BY position, name`, [item.id])).rows;
   let variant: { id: string; name: string; price_paise: string } | null = null;

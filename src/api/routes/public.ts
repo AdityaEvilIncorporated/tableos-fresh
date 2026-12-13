@@ -36,10 +36,14 @@ export function publicRoutes() {
         available,
         ...(available ? {} : { unavailableMessage: UNAVAILABLE }),
         // Customers see names, prices and stock only; tax rates stay on the bill.
-        categories: (await readMenu(db, t.outlet_id)).categories.map((cat) => ({
-          ...cat,
-          items: cat.items.map(({ gstRate: _gst, ...item }) => item),
-        })),
+        // Chain prices and overrides are the restaurant's business, not the customer's.
+        categories: (await readMenu(db, t.outlet_id)).categories
+          .map(({ chain: _c, ...cat }) => ({
+            ...cat,
+            items: cat.items.map(({ id, categoryId, name, description, pricePaise, outOfStock, variants, addons }) => ({
+              id, categoryId, name, description, pricePaise, outOfStock, variants, addons,
+            })),
+          })),
       };
     });
     c.header('cache-control', 'no-store');
