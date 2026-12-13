@@ -91,6 +91,15 @@ describe.skipIf(!hasDb)('plans and subscriptions', () => {
     expect(log.body.entries[0]).toMatchObject({ adminEmail: 'support@tableos.test', summary: expect.stringContaining('starter changed to growth') });
   });
 
+  it('Add outlet respects the plan: Starter has 1 outlet, Growth allows more', async () => {
+    const { a, id } = await restaurant();
+    const second = await a.post(`/api/admin/restaurants/${id}/outlets`, { name: 'Second branch', code: rnd(4) });
+    expect(second.status).toBe(403);
+    expect(second.body.error).toMatchObject({ code: 'plan_limit', message: 'Your Starter plan allows 1 outlet. Ask TableOS support to change your plan.' });
+    expect((await a.post(`/api/admin/restaurants/${id}/plan`, { planId: 'growth' })).status).toBe(200);
+    expect((await a.post(`/api/admin/restaurants/${id}/outlets`, { name: 'Second branch', code: rnd(4) })).status).toBe(201);
+  });
+
   it('trial starts at go-live, banners warn, grace, then read only blocks new orders and bills only', async () => {
     const { a, owner, id } = await restaurant();
     expect((await owner.get('/api/plan')).body).toMatchObject({ status: 'trial', banner: null, trialEndsAt: null });

@@ -33,7 +33,7 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 |---|---|---|---|---|---|
 | 0 | v2 spec | feat/v2-spec | merged (PR #6) | docs only | `docs/v2-spec.md` |
 | 1 | Control center v2 | feat/v2-control-center | in review | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
-| 2 | Multi-outlet | feat/v2-multi-outlet | not started | | |
+| 2 | Multi-outlet | feat/v2-multi-outlet | merged (PR #12) | unit 179, acceptance 92, e2e 47, hub 14, Windows job + multi-outlet hub test | Chain menu with outlet prices, outlet switcher, owner dashboard, reports and compare across outlets, copy and share menus, Add outlet, owners with several restaurants. See Multi-outlet below. |
 | 3 | Onboarding v2 | (onboarding track Part B) | in progress | | Built with Part B items 1, 2, 5, 6, 8; see Fast onboarding below |
 | 4 | Plans and subscriptions | feat/v2-plans | not started | | After Part B item 1 |
 | 5 | KDS | feat/v2-kds | not started | | |
@@ -45,7 +45,7 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 
 | # | Piece | Branch | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | in review | unit 174, acceptance 96, e2e 47, hub 14 | See below |
+| B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | merged (PR #13) | unit 188, acceptance 96, e2e 50, hub 14 | See below |
 | 4 | Plans and subscriptions | feat/v2-plans | not started | | |
 | B3 | Fast menu import | feat/v2-menu-import | not started | | |
 | B4 | Bulk setup | feat/v2-bulk-setup | not started | | |
@@ -70,6 +70,16 @@ Built on `feat/v2-control-center` (13 Dec 2026). Spec: docs/v2-spec.md section 1
 - Seed: support admin `support@tableos.test` / `demo-support-pass` (same authenticator key); `admin:create --role support`.
 - Tests: `src/api/admin-v2.test.ts` (12), `tests/acceptance/control-center-v2/api.spec.ts` (5), `tests/e2e/control-center-v2.spec.ts` (5, with axe at 360 and 1366 px). Docs: ADMIN_GUIDE section 8, seed.md.
 - Windows installer job: no change needed (no hub or desktop code changed); it still runs the full browser flow.
+
+## Multi-outlet
+Built on `feat/v2-multi-outlet` (13 Dec 2026). Spec: docs/v2-spec.md section 2 (2.1 rules, 2.2 API, 2.3 screens, 2.4 data).
+- Migration `020_multi_outlet.sql` (this item uses 020–029; control center v2 has 010, database management 030–049): chain menu rows have `outlet_id NULL`; `menu_item_overrides` (price, GST rate, availability, stock per outlet) with RLS; report indexes. SQLite `005_menu_overrides.sql` (empty table so shared SQL runs on the hub).
+- Menu: categories are the outlet's or the chain's; items follow their category. Outlet price, GST rate and "Sell at this outlet" per chain item; stock per outlet. Orders, bills, QR menu, stock alerts and the day summary all read the outlet's view. Customers never see chain prices or overrides.
+- Owner across outlets (`/owner`): Today cards (sales, bills, open tables, last heartbeat, printer), Reports (sales, tax per rate and per outlet with the GSTIN, top items, payment mix, one or all outlets), Compare, Menus (copy menu all-or-nothing with skipped items listed; share an outlet's menu as the chain menu).
+- Outlet switcher in the POS status bar (owners and managers), PIN of an owner or manager at the new outlet, audit on both outlets; owner sign-in asks which outlet when there are several; the Windows app's first run takes an outlet code.
+- Control center: Add outlet on the restaurant page (super admin, admin audit `outlet.added`); the owner's PIN works there at once. Add restaurant can give an existing owner another restaurant ("Owner already uses TableOS"); their invite asks for their current password and a PIN.
+- Tests: `src/api/multi-outlet.test.ts` (13: admin add outlet and roles, PIN isolation per outlet, chain/outlet names, override prices on bills, hidden items, stock per outlet, role refusals on every new route, switch outlet, copy menu, compare and chain report figures, RLS across two restaurants of one owner, share menu, rate limit), `src/hub/multi-outlet-hub.test.ts` (Windows app at the second outlet: outlet code, override prices offline, stock sync to that outlet only, price and availability changes reach the hub; also in the Windows job), `tests/e2e/multi-outlet.spec.ts` (control center Add outlet, Choose outlet, chain category and outlet price, owner tabs, switch outlet at 1366 px; owner tabs and switch dialog at 360 px; axe on each; cashiers do not see the owner view).
+- Local run on a fresh PostgreSQL 16 database: typecheck clean, unit 179, acceptance 92, e2e 47, hub 14.
 
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
@@ -244,6 +254,13 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Onboarding: the create button keeps the v1 label "Create" (browser tests depend on it); labels avoid the word "Name" twice (owner is "Contact person", outlet is "Branch or area").
 - Onboarding: templates are stored as the CSV import format, so a template menu goes through the same checks and the same all-or-nothing save as an import.
 - Testing: e2e `full-flow` reads the 100 newest print jobs, so on a database reused across many local runs it can miss its own ticket (other suites stamp jobs with later test-clock dates). CI uses a fresh database each run; locally, recreate the database before a full run.
+- Multi-outlet: an item belongs where its category does (chain or outlet), so outlet-only extras go in an outlet category; this keeps names unique per category and the hub schema unchanged.
+- Multi-outlet: variant prices are the same at every outlet; outlet prices apply to items without variants.
+- Multi-outlet: the Windows app gets chain rows rewritten as its outlet's own with overrides applied, instead of learning about chains; a hub stock mark on a chain item becomes that outlet's override in the cloud.
+- Multi-outlet: an outlet added in the control center shares the first outlet's PIN key so the owner's PIN works there at once (each staff record is still per outlet).
+- Multi-outlet: giving an existing owner account a second restaurant needs the admin to tick "Owner already uses TableOS"; without it the v1 "email already exists" refusal stands.
+- Multi-outlet: a manager can move a till only with an owner or manager PIN of the target outlet (staff records are not linked across outlets).
+- Multi-outlet: the owner menu screen asks for hidden chain items (`/api/menu?all=1`) only when the restaurant has more than one outlet.
 
 ## Blocked
 Nothing yet.

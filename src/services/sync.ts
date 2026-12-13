@@ -66,28 +66,68 @@ export async function buildSnapshot(db: Db, outletId: string, terminalId: string
   const restaurant = await hubRestaurant(db, (await db.query(`SELECT * FROM restaurants WHERE id = $1`, [outlet.restaurant_id])).rows[0], now);
   const terminal = (await db.query(`SELECT id, restaurant_id, outlet_id, kind, name, token_hash, created_at FROM terminals WHERE id = $1`, [terminalId])).rows[0];
   const rows: Snapshot['rows'] = {};
-  for (const t of [...CATALOG_TABLES, ...OPERATIONAL_TABLES, ...COUNTER_TABLES]) {
+  for (const t of CATALOG_TABLES) rows[t] = await catalogRows(db, t, outletId, outlet.restaurant_id);
+  for (const t of [...OPERATIONAL_TABLES, ...COUNTER_TABLES]) {
     rows[t] = (await db.query(`SELECT * FROM ${t} WHERE outlet_id = $1`, [outletId])).rows;
   }
   return { restaurant, outlet, terminal, rows };
 }
 
 /** A cheap fingerprint of the cloud-owned rows, so an unchanged catalog is not sent every 15 seconds. */
-async function catalogVersion(db: Db, outletId: string) {
+async function catalogVersion(db: Db, outletId: string, restaurantId: string) {
   const parts: string[] = [];
-  for (const t of CATALOG_TABLES) {
-    const r = await db.query(`SELECT count(*) AS n, max(updated_at) AS at FROM ${t} WHERE outlet_id = $1`, [outletId]);
+  for (const t of [...CATALOG_TABLES, 'menu_item_overrides']) {
+    const shared = CHAIN_TABLES.has(t);
+    const r = await db.query(
+      `SELECT count(*) AS n, max(updated_at) AS at FROM ${t} WHERE outlet_id = $1${shared ? ' OR (outlet_id IS NULL AND restaurant_id = $2)' : ''}`,
+      shared ? [outletId, restaurantId] : [outletId],
+    );
     parts.push(`${r.rows[0].n}:${r.rows[0].at ? new Date(r.rows[0].at).toISOString() : ''}`);
   }
   return parts.join('|');
 }
 
+/** Menu tables that hold chain rows (outlet_id NULL) as well as each outlet's own. */
+const CHAIN_TABLES = new Set(['menu_categories', 'menu_items', 'item_variants', 'item_addons']);
+
+/**
+ * The catalog rows an outlet's hub holds. Chain rows arrive as if they were the outlet's own, with
+ * the outlet's overrides applied: its price, GST rate and stock flag, and a chain item it does not
+ * sell arrives deleted. The hub never needs to know about the chain.
+ */
+export async function catalogRows(db: Db, table: string, outletId: string, restaurantId: string) {
+  if (!CHAIN_TABLES.has(table)) return (await db.query(`SELECT * FROM ${table} WHERE outlet_id = $1`, [outletId])).rows;
+  if (table !== 'menu_items') {
+    const r = await db.query(`SELECT * FROM ${table} WHERE outlet_id = $1 OR (outlet_id IS NULL AND restaurant_id = $2)`, [outletId, restaurantId]);
+    return r.rows.map((x) => ({ ...x, outlet_id: outletId }));
+  }
+  const r = await db.query(
+    `SELECT i.*, o.price_paise AS o_price, o.gst_rate AS o_gst, o.available AS o_available, o.out_of_stock AS o_stock, o.updated_at AS o_at
+       FROM menu_items i LEFT JOIN menu_item_overrides o ON o.item_id = i.id AND o.outlet_id = $1
+      WHERE i.outlet_id = $1 OR (i.outlet_id IS NULL AND i.restaurant_id = $2)`,
+    [outletId, restaurantId],
+  );
+  return r.rows.map(({ o_price, o_gst, o_available, o_stock, o_at, ...i }) => {
+    if (i.outlet_id != null) return i;
+    const later = o_at && new Date(o_at) > new Date(i.updated_at) ? o_at : i.updated_at;
+    return {
+      ...i,
+      outlet_id: outletId,
+      price_paise: o_price ?? i.price_paise,
+      gst_rate: o_gst ?? i.gst_rate,
+      out_of_stock: o_stock ?? false,
+      deleted_at: i.deleted_at ?? (o_available === false ? o_at : null),
+      updated_at: later,
+    };
+  });
+}
+
 export async function pullChanges(db: Db, outletId: string, since: string | undefined, now = new Date()) {
   const outlet = (await db.query(`SELECT * FROM outlets WHERE id = $1`, [outletId])).rows[0];
   const restaurant = await hubRestaurant(db, (await db.query(`SELECT * FROM restaurants WHERE id = $1`, [outlet.restaurant_id])).rows[0], now);
-  const version = await catalogVersion(db, outletId);
+  const version = await catalogVersion(db, outletId, outlet.restaurant_id);
   const catalog: Record<string, unknown[]> | null = version === since ? null : {};
-  if (catalog) for (const t of CATALOG_TABLES) catalog[t] = (await db.query(`SELECT * FROM ${t} WHERE outlet_id = $1`, [outletId])).rows;
+  if (catalog) for (const t of CATALOG_TABLES) catalog[t] = await catalogRows(db, t, outletId, outlet.restaurant_id);
   const qrOrders = (await db.query(`SELECT * FROM qr_orders WHERE outlet_id = $1 AND status = 'pending'`, [outletId])).rows;
   const counters: Record<string, unknown[]> = {};
   for (const t of COUNTER_TABLES) counters[t] = (await db.query(`SELECT * FROM ${t} WHERE outlet_id = $1`, [outletId])).rows;
@@ -119,6 +159,19 @@ export async function applyPush(db: Db, hub: { restaurantId: string; outletId: s
     if (partial) {
       const cols = partial.filter((c) => c in row);
       if (!cols.length) continue;
+      if (ch.entity === 'menu_items') {
+        // A chain item's stock flag belongs to this outlet only: it goes in the outlet's override.
+        const it = await db.query(`SELECT outlet_id, restaurant_id FROM menu_items WHERE id = $1`, [row.id]);
+        if (it.rows[0] && it.rows[0].outlet_id == null && it.rows[0].restaurant_id === hub.restaurantId && 'out_of_stock' in row) {
+          await db.query(
+            `INSERT INTO menu_item_overrides(restaurant_id, outlet_id, item_id, out_of_stock) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (outlet_id, item_id) DO UPDATE SET out_of_stock = EXCLUDED.out_of_stock, updated_at = now()`,
+            [hub.restaurantId, hub.outletId, row.id, value(row.out_of_stock) === true || row.out_of_stock === 1],
+          );
+          applied++;
+          continue;
+        }
+      }
       const sets = cols.map((c, i) => `${ident(c)} = $${i + 2}`).join(', ');
       // A printer change made later online wins over an older one from the hub.
       const n = cols.length + 2;

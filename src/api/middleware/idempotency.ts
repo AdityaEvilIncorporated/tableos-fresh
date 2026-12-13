@@ -14,7 +14,7 @@ const KEEP_HOURS = 24;
 const MAX_BODY = 256 * 1024;
 
 /** Sign-in, pairing, hub and sync calls set cookies or are idempotent already; they are never replayed. */
-const SKIP = /^\/api\/(auth|pos\/(switch-user|sign-out-user|terminals|heartbeat)|invites|admin-setup|hub|sync|pair|test)\b/;
+const SKIP = /^\/api\/(auth|pos\/(switch-user|switch-outlet|sign-out-user|terminals|heartbeat)|invites|admin-setup|hub|sync|pair|test)\b/;
 
 /**
  * Safe retries for tills and phones on a weak connection. A change sent again with the same

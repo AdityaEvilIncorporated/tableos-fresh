@@ -4,6 +4,7 @@ import { Icon, Loading as LoadingState } from './components/ui.tsx';
 import { PinDialog } from './pos/PinDialog.tsx';
 import { PosSessionProvider, usePos } from './pos/session.tsx';
 import { OFFLINE_MESSAGE, useOnline } from './pos/online.ts';
+import { OutletSwitchDialog, useSwitchableOutlets } from './pos/OutletSwitch.tsx';
 
 // Pages load on demand, so the QR ordering page stays small on customers' phones.
 const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
@@ -23,6 +24,10 @@ const PrinterSettingsPage = page(() => import('./pos/PrinterSettingsPage.tsx'), 
 const ShiftPage = page(() => import('./pos/ShiftPage.tsx'), 'ShiftPage');
 const ReportsPage = page(() => import('./pos/ReportsPage.tsx'), 'ReportsPage');
 const ActivityPage = page(() => import('./pos/ActivityPage.tsx'), 'ActivityPage');
+const OwnerDashboard = page(() => import('./pos/OwnerPages.tsx'), 'OwnerDashboard');
+const OwnerReports = page(() => import('./pos/OwnerPages.tsx'), 'OwnerReports');
+const OwnerCompare = page(() => import('./pos/OwnerPages.tsx'), 'OwnerCompare');
+const OwnerMenus = page(() => import('./pos/OwnerPages.tsx'), 'OwnerMenus');
 const PairPage = page(() => import('./hub/PairPage.tsx'), 'PairPage');
 const BackupsPage = page(() => import('./hub/BackupsPage.tsx'), 'BackupsPage');
 const CustomerOrder = page(() => import('./qr/CustomerOrder.tsx'), 'CustomerOrder');
@@ -40,7 +45,8 @@ const AdminGateLazy = lazy(async () => {
 const AdminGate = ({ children }: { children: ReactNode }) => <AdminGateLazy>{children}</AdminGateLazy>;
 const Loading = () => <LoadingState label="Loading…" />;
 
-const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly?: boolean }[] = [
+const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly?: boolean; ownerChain?: boolean }[] = [
+  { to: '/owner', label: 'Outlets', icon: 'storefront', ownerChain: true },
   { to: '/tables', label: 'Tables', icon: 'table_restaurant' },
   { to: '/menu', label: 'Menu', icon: 'restaurant_menu' },
   { to: '/qr-orders', label: 'QR orders', icon: 'qr_code_2' },
@@ -56,7 +62,10 @@ const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly
 const ROLE_NAME: Record<string, string> = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter' };
 
 function StatusBar() {
-  const { me, askPin } = usePos();
+  const { me, askPin, refresh } = usePos();
+  const role = me?.staff?.role;
+  const outlets = useSwitchableOutlets(me?.app !== 'hub' && (role === 'owner' || role === 'manager') ? `${me?.outlet?.id}:${me?.staff?.id}` : '');
+  const [switching, setSwitching] = useState(false);
   const browserOnline = useOnline();
   const hub = useHubStatus(me?.app === 'hub');
   const online = hub ? hub.online : browserOnline;
@@ -84,8 +93,14 @@ function StatusBar() {
           <button type="button" className="linkish" onClick={askPin}>
             Switch user <span className="kbd">Ctrl+K</span>
           </button>
+          {outlets.length > 1 ? (
+            <button type="button" className="linkish" onClick={() => setSwitching(true)}>
+              Switch outlet
+            </button>
+          ) : null}
         </span>
       ) : null}
+      {switching ? <OutletSwitchDialog outlets={outlets} onClose={() => setSwitching(false)} onDone={() => { setSwitching(false); void refresh(); }} /> : null}
     </div>
   );
 }
@@ -243,7 +258,13 @@ function PosNav() {
   const waiting = useHeartbeat(Boolean(me));
   return (
     <nav className="nav" aria-label="Main">
-      {POS_NAV.filter((n) => (!me || !n.perm || can(n.perm)) && (!n.hubOnly || me?.app === 'hub')).map((n) => (
+      {POS_NAV.filter(
+        (n) =>
+          (!me || !n.perm || can(n.perm)) &&
+          (!n.hubOnly || me?.app === 'hub') &&
+          // The owner's view across outlets: cloud only, for restaurants with more than one outlet.
+          (!n.ownerChain || (me?.staff?.role === 'owner' && me.app !== 'hub' && (me.outletCount ?? 1) > 1)),
+      ).map((n) => (
         <NavLink key={n.to} to={n.to}>
           <Icon name={n.icon} />
           {n.label}
@@ -376,6 +397,10 @@ export function AppRoutes() {
         <Route path="/shift" element={<ShiftPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/activity" element={<ActivityPage />} />
+        <Route path="/owner" element={<OwnerDashboard />} />
+        <Route path="/owner/reports" element={<OwnerReports />} />
+        <Route path="/owner/compare" element={<OwnerCompare />} />
+        <Route path="/owner/menu" element={<OwnerMenus />} />
         <Route path="/settings/backups" element={<BackupsPage />} />
         <Route path="/settings/printer" element={<PrinterSettingsPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (

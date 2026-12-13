@@ -121,6 +121,7 @@ export function QuickCreateForm({
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [existingOwner, setExistingOwner] = useState(false);
   const { plans, templates } = usePlansAndTemplates();
   const set = (k: keyof QuickForm) => (e: { target: { value: string } }) => {
     const v = e.target.value;
@@ -133,7 +134,7 @@ export function QuickCreateForm({
     setError('');
     setFields({});
     try {
-      const res = draftId ? await patch(`/api/admin/restaurants/${draftId}/draft`, f) : await post('/api/admin/restaurants', { ...f, draft });
+      const res = draftId ? await patch(`/api/admin/restaurants/${draftId}/draft`, f) : await post('/api/admin/restaurants', { ...f, draft, existingOwner });
       await onDone(res);
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
@@ -200,6 +201,11 @@ export function QuickCreateForm({
           hint={tpl ? `${tpl.summary.items} sample items, ${tpl.summary.tables} tables, ${tpl.summary.stations}, ${tpl.summary.printerWidth} mm printer.` : 'A sample menu, tables and stations to start from.'}
         />
       </div>
+      {!draftId && (
+        <label className="radio">
+          <input type="checkbox" checked={existingOwner} onChange={(e) => setExistingOwner(e.target.checked)} /> Owner already uses TableOS (add this restaurant to their account)
+        </label>
+      )}
       <div className="actions">
         {draftId ? (
           <button className="btn primary" type="button" disabled={busy} onClick={() => void submit(true)}>

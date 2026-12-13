@@ -116,3 +116,11 @@ Every message says what to do next. Common ones:
 | `Network printing works only from the TableOS Windows app …` | Switch **Printer** to Virtual, or install the Windows app. |
 | `Ordering is unavailable right now. Please ask the staff.` (guest page) | Open a till for the outlet, or check the Windows app is online. |
 | `This restaurant is suspended …` | Contact TableOS support. Open bills can still be finished. |
+
+## Several outlets
+If your restaurant has more than one outlet (TableOS support adds outlets for you):
+- **Signing in.** After your password, choose the outlet this till is at. Your PIN works at every outlet.
+- **Switch outlet.** Owners and managers see **Switch outlet** in the status bar. Pick the outlet and enter an owner or manager PIN of that outlet. The till then works for that outlet only. The Windows app always stays at its own outlet; when you connect it, enter the outlet code (for example SRK2).
+- **Staff.** Staff belong to one outlet. Someone who works at two outlets gets a PIN at each.
+- **Chain menu.** On Menu, **Add category** asks whether it is for this outlet only or for all outlets. Items in an "All outlets" category are sold everywhere. On another outlet's Menu screen, use **Outlet price** to set that outlet's own price or GST rate, or untick "Sell at this outlet". Stock (out of stock) is always per outlet.
+- **Outlets screen (owner).** **Today** shows each outlet's sales, bills, open tables, till and printer. **Reports** adds outlets together (tax per rate and per outlet, top items, payment mix). **Compare** puts outlets side by side. **Menus** copies one outlet's own menu to another (items already there are skipped) or shares an outlet's menu with all outlets.
