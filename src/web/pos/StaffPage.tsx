@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, get, patch, post, errorText } from '../api.ts';
-import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
+import { Banner, Field, Icon, Loading, TextAreaField } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
 import { PERMISSIONS, PERMISSION_LABEL, STAFF_ROLE_NAMES, can, type StaffRole } from '../../core/permissions.ts';
 
@@ -185,8 +185,78 @@ export function StaffPage() {
           </button>
         </form>
       </section>
+      <BulkStaff onDone={load} />
       <RoleMatrix />
     </div>
+  );
+}
+
+/** Several staff from "Name - role" lines; TableOS makes their PINs and shows them once, with a printable slip. */
+function BulkStaff({ onDone }: { onDone: () => Promise<void> }) {
+  const [lines, setLines] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState<{ staff: { name: string; role: string; pin: string }[]; slip: string; message: string } | null>(null);
+  useEffect(() => () => {
+    if (made) URL.revokeObjectURL(made.slip);
+  }, [made]);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const r = await post<{ staff: { name: string; role: string; pin: string }[]; slipPdf: string; message: string }>('/api/staff/bulk', { lines });
+      const bytes = Uint8Array.from(atob(r.slipPdf), (ch) => ch.charCodeAt(0));
+      setMade({ staff: r.staff, slip: URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), message: r.message });
+      setLines('');
+      await onDone();
+    } catch (err) {
+      setError(errorText(err, 'Could not add the staff.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card stack" style={{ padding: 'var(--s4)' }} aria-label="Several staff at once">
+      <h2 style={{ marginTop: 0, fontSize: 'var(--fs-lg)' }}>Several staff at once</h2>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      {made ? (
+        <div className="stack" role="status">
+          <Banner kind="warn">{made.message}</Banner>
+          <table className="tbl">
+            <thead>
+              <tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">PIN</th></tr>
+            </thead>
+            <tbody>
+              {made.staff.map((x) => (
+                <tr key={x.name + x.pin}><td>{x.name}</td><td>{x.role}</td><td><b>{x.pin}</b></td></tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="actions">
+            <a className="btn primary" href={made.slip} download="staff-pins.pdf">
+              <Icon name="print" /> Download PIN slips (PDF)
+            </a>
+            <button type="button" className="btn" onClick={() => setMade(null)}>I have noted the PINs</button>
+          </div>
+        </div>
+      ) : (
+        <form className="stack" onSubmit={submit} noValidate>
+          <TextAreaField
+            label="Staff list"
+            rows={5}
+            value={lines}
+            onChange={(e) => setLines(e.target.value)}
+            hint={'One person a line, like "Ravi - cashier". Roles: manager, cashier, waiter or kitchen.'}
+          />
+          <div>
+            <button className="btn primary" disabled={busy}>
+              <Icon name="group_add" /> Make PINs
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 

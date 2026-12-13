@@ -37,6 +37,7 @@ export function TablesPage() {
   const [editing, setEditing] = useState<TableRow | null>(null);
   const [find, setFind] = useState('');
   const [managing, setManaging] = useState(false);
+  const [bulk, setBulk] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -56,6 +57,7 @@ export function TablesPage() {
     setNote(msg);
     setError('');
     setAdding(false);
+    setBulk(false);
     setEditing(null);
     await load();
   };
@@ -104,6 +106,21 @@ export function TablesPage() {
       <StockAlert />
       {note ? <Banner kind="ok">{note}</Banner> : null}
       {error ? <Banner kind="error">{error}</Banner> : null}
+      {owner && managing ? (
+        <div className="actions">
+          <button className="btn" aria-expanded={bulk} onClick={() => setBulk(!bulk)}>
+            <Icon name="library_add" />
+            Add many tables
+          </button>
+          {qrDownloads && tables.length ? (
+            <a className="btn" href="/api/tables/qr-sheet.pdf" download="table-qr-codes.pdf">
+              <Icon name="qr_code_2" />
+              Print all QR codes (PDF)
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+      {bulk ? <BulkTablesForm onDone={done} onCancel={() => setBulk(false)} /> : null}
       {adding || editing ? <TableForm table={editing} onDone={done} onCancel={() => { setAdding(false); setEditing(null); }} /> : null}
       {!loaded && !error ? <Loading label="Loading tables…" /> : null}
       {loaded && !tables.length ? (
@@ -134,10 +151,10 @@ export function TablesPage() {
                 <DeleteButton table={t} onDone={done} onError={setError} />
                 {qrDownloads ? (
                   <>
-                    <a className="btn small" href={`/api/tables/${t.id}/qr.svg`} download={`table-${t.code}.svg`} aria-label={`QR code for ${t.label} (SVG)`}>
+                    <a className="btn small" href={`/api/tables/${t.id}/qr.svg`} download={`table-${t.code}.svg`} aria-label={`SVG QR code for ${t.label}`}>
                       <Icon name="qr_code_2" /> SVG
                     </a>
-                    <a className="btn small" href={`/api/tables/${t.id}/qr.png`} download={`table-${t.code}.png`} aria-label={`QR code for ${t.label} (PNG)`}>
+                    <a className="btn small" href={`/api/tables/${t.id}/qr.png`} download={`table-${t.code}.png`} aria-label={`PNG QR code for ${t.label}`}>
                       <Icon name="qr_code_2" /> PNG
                     </a>
                   </>
@@ -213,6 +230,43 @@ function TableForm({ table, onDone, onCancel }: { table: TableRow | null; onDone
       </div>
       <div className="actions">
         <button className="btn primary" type="submit">{table ? 'Save table' : 'Add table'}</button>
+        <button className="btn" type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+/** Many tables at once: "T1-T20, F1, P1-P4" with the seats for all of them. */
+function BulkTablesForm({ onDone, onCancel }: { onDone: (msg: string) => Promise<void>; onCancel: () => void }) {
+  const [ranges, setRanges] = useState('');
+  const [seats, setSeats] = useState('4');
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setFields({});
+    setError('');
+    try {
+      await onDone((await post<{ message: string }>('/api/tables/bulk', { ranges, seats: Number(seats) })).message);
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
+      else setError(message(err, 'Could not add the tables.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="card pad stack" onSubmit={submit} aria-label="Add many tables" noValidate>
+      <b>Add many tables</b>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      <div className="g2">
+        <Field label="Tables" value={ranges} onChange={(e) => setRanges(e.target.value)} error={fields.ranges} hint="Ranges and names, like T1-T20, F1, P1-P4. Up to 200." autoFocus />
+        <Field label="Seats at each" type="number" inputMode="numeric" min={1} max={30} value={seats} onChange={(e) => setSeats(e.target.value)} error={fields.seats} />
+      </div>
+      <div className="actions">
+        <button className="btn primary" type="submit" disabled={busy}>Add tables</button>
         <button className="btn" type="button" onClick={onCancel}>Cancel</button>
       </div>
     </form>

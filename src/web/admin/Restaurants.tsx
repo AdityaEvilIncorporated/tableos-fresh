@@ -5,7 +5,7 @@ import { formatPaise } from '../../shared/money.ts';
 import { ApiError, get, post, type Me, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 import { PlanCard, PlansPage } from './Plans.tsx';
-import { InviteShare, OnboardingCard, QuickCreateForm, TemplatesPage, type InviteShareBody } from './Onboarding.tsx';
+import { CopySetupCard, InviteShare, OnboardingCard, QuickCreateForm, TemplatesPage, type InviteShareBody } from './Onboarding.tsx';
 
 interface ChecklistRow {
   key: string;
@@ -598,6 +598,7 @@ export function RestaurantPage() {
       </section>
       <OnboardingCard id={r.id} canAct={canOnboard(me)} onChanged={load} />
       <PlanCard id={r.id} role={me?.role} />
+      {canOnboard(me) ? <CopySetupCard id={r.id} /> : null}
       <section className="card pad stack" aria-label="Setup checklist">
         <div className="row">
           <h2 className="section-title">Setup checklist</h2>

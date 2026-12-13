@@ -4,7 +4,8 @@ import { forbidden } from '../../core/errors.ts';
 import { getOwnerPool } from '../../db/pg.ts';
 import { withTenant } from '../../db/tenant.ts';
 import { acceptQrOrder, listQrOrders, rejectQrOrder } from '../../services/qr.ts';
-import { getTable } from '../../services/tables.ts';
+import { qrSheet } from '../../services/bulk-setup.ts';
+import { getTable, listTables } from '../../services/tables.ts';
 import type { AppEnv } from '../app.ts';
 import { operational, posOf, requirePos } from '../middleware/pos.ts';
 import { planWritable } from '../middleware/pos.ts';
@@ -49,6 +50,18 @@ export function qrRoutes() {
     const s = scope(c);
     const b = await body(c);
     return c.json(await withTenant(s, (db) => rejectQrOrder(db, s, c.req.param('id'), b)));
+  });
+
+  /** Every table's QR code on A4 sheets, 12 a page, ready to print and cut. */
+  r.get('/tables/qr-sheet.pdf', requirePos(), async (c) => {
+    const p = posOf(c);
+    if (p.staff.role !== 'owner') throw forbidden('Only the owner can download QR codes.', 'permission_denied');
+    const tables = await withTenant(p, (db) => listTables(db, p.outletId));
+    const name = (await getOwnerPool().query(`SELECT name FROM restaurants WHERE id = $1`, [p.restaurantId])).rows[0].name as string;
+    c.header('content-type', 'application/pdf');
+    c.header('content-disposition', `attachment; filename="table-qr-codes.pdf"`);
+    c.header('cache-control', 'no-store');
+    return c.body(new Uint8Array(await qrSheet(tables, name, publicBaseUrl(c))));
   });
 
   for (const ext of ['svg', 'png'] as const) {

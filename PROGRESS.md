@@ -48,7 +48,7 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 | B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | merged (PR #13) | unit 208, acceptance 96, e2e 50, hub 14 | See below |
 | 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 267, acceptance 98, e2e 59, hub 14 | See below |
 | B3 | Fast menu import | feat/v2-menu-import | merged (PR #18) | unit 278, acceptance 98, e2e 62, hub 14 | See below |
-| B4 | Bulk setup | feat/v2-bulk-setup | not started | | |
+| B4 | Bulk setup | feat/v2-bulk-setup | merged (PR #19) | unit 284, acceptance 98, e2e 64, hub 14 | See below |
 | B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
 | B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | not started | | |
 
@@ -73,6 +73,12 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 - Limits: tills, staff and outlets checked when adding one (403 plan_limit with a plain message).
 - No payment gateway: invoices (TOS/<year>/<number>) and Mark paid record a manual payment through the same function a gateway will call later (payment_records.source).
 - Usage snapshot every hour for the usage history.
+
+### B4 Bulk setup (feat/v2-bulk-setup)
+- Tables: "Add many tables" takes ranges like `T1-T20, R1-R5` with seats each; all or nothing when a name already exists. "Print all QR codes (PDF)" gives A4 sheets, 12 a page.
+- Staff: one line per person ("Ravi - cashier"), up to 50; random PINs shown once with a PIN slip PDF. Staff limit of the plan is checked for the whole batch.
+- Copy setup (admin, restaurant page): copy menu, table layout, kitchen stations and printer settings from another restaurant's outlet code. Audited as restaurant.setup_copied.
+- PDFs come from a small built-in writer (src/core/pdf.ts); the rupee sign prints as "Rs".
 
 ## Control center v2
 Built on `feat/v2-control-center` (13 Dec 2026). Spec: docs/v2-spec.md section 1.

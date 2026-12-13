@@ -68,8 +68,8 @@ test('the owner downloads a table QR code from the Tables screen', async ({ page
   await ownerSignIn(page);
   await page.getByRole('button', { name: 'Manage tables' }).click();
   const card = page.getByRole('article', { name: 'Table T1', exact: true });
-  const [svg] = await Promise.all([page.waitForEvent('download'), card.getByRole('link', { name: 'QR code for T1 (SVG)' }).click()]);
+  const [svg] = await Promise.all([page.waitForEvent('download'), card.getByRole('link', { name: 'SVG QR code for T1' }).click()]);
   expect(svg.suggestedFilename()).toBe('table-DEMO-T1.svg');
-  const [png] = await Promise.all([page.waitForEvent('download'), card.getByRole('link', { name: 'QR code for T1 (PNG)' }).click()]);
+  const [png] = await Promise.all([page.waitForEvent('download'), card.getByRole('link', { name: 'PNG QR code for T1' }).click()]);
   expect(png.suggestedFilename()).toBe('table-DEMO-T1.png');
 });
