@@ -320,3 +320,12 @@ label.radio input { width: 20px; height: 20px; }
   .kds-col.on { display: flex; }
   .kds-col-title { display: none; }
 }
+
+/* ---------- onboarding (v2) ---------- */
+.invite-share { display: flex; gap: var(--s4); align-items: flex-start; flex-wrap: wrap; }
+.invite-share .grow { flex: 1 1 260px; min-width: 0; }
+img.qr { display: block; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s4); }
+@media (max-width: 420px) { .tpl-grid { grid-template-columns: 1fr; } }
+.g2 > * { min-width: 0; }
+.field select { max-width: 100%; }

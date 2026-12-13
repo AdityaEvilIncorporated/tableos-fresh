@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 
 export function Icon({ name }: { name: string }) {
   return (
@@ -59,5 +59,47 @@ export function EmptyState({ icon, children }: { icon: string; children: ReactNo
       <Icon name={icon} />
       <p>{children}</p>
     </section>
+  );
+}
+
+/** Labelled select with hint and error, like Field. */
+export function SelectField({
+  label, error, hint, options, ...select
+}: { label: string; error?: string; hint?: ReactNode; options: { value: string; label: string }[] } & SelectHTMLAttributes<HTMLSelectElement>) {
+  const id = useId();
+  return (
+    <div className={`field${error ? ' has-error' : ''}`}>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined} {...select}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      {hint && !error ? <span className="muted hint">{hint}</span> : null}
+      {error ? (
+        <span id={`${id}-err`} className="field-error">
+          <Icon name="error" /> {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** Labelled textarea with hint and error. */
+export function TextAreaField({ label, error, hint, ...area }: { label: string; error?: string; hint?: ReactNode } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = useId();
+  return (
+    <div className={`field${error ? ' has-error' : ''}`}>
+      <label htmlFor={id}>{label}</label>
+      <textarea id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined} {...area} />
+      {hint && !error ? <span className="muted hint">{hint}</span> : null}
+      {error ? (
+        <span id={`${id}-err`} className="field-error">
+          <Icon name="error" /> {error}
+        </span>
+      ) : null}
+    </div>
   );
 }

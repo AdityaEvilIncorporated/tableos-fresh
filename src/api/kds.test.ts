@@ -3,6 +3,7 @@ import { base32Decode, totp } from '../core/totp.ts';
 import { ADMIN_TOTP_BASE32 } from '../db/seed-data.ts';
 import { seed } from '../db/seed.ts';
 import { stationFor, DEFAULT_STATIONS } from '../services/kds.ts';
+import { templateStations } from '../services/templates.ts';
 import { createClient, startTestServer, type TestServer } from '../testing/harness.ts';
 import { resetSignInLimits } from './routes/auth.ts';
 import { kdsTaps } from './routes/kds.ts';
@@ -17,6 +18,10 @@ describe('station choice', () => {
     expect(stationFor(DEFAULT_STATIONS, 'bar').code).toBe('bar');
     expect(stationFor(DEFAULT_STATIONS, 'tandoor').code).toBe('kitchen');
     expect(stationFor(DEFAULT_STATIONS, null).code).toBe('kitchen');
+  });
+  it('turns template station names into stations, kitchen first', () => {
+    expect(templateStations(['Kitchen', 'Tandoor']).map((s) => s.code)).toEqual(['kitchen', 'tandoor']);
+    expect(templateStations(['Bar', 'Cold Pass']).map((s) => [s.code, s.name])).toEqual([['kitchen', 'Kitchen'], ['bar', 'Bar'], ['cold_pass', 'Cold Pass']]);
   });
 });
 
