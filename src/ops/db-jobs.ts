@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -33,6 +33,23 @@ export function withDatabase(url: string, db: string) {
   return u.toString();
 }
 
+/**
+ * Restore a custom-format dump. pg_restore turns it into SQL first, so a newer client can restore into an older
+ * server: settings the server does not know (such as transaction_timeout from client 17) are dropped. Stops at the
+ * first error.
+ */
+export async function restoreDump(location: string, target: string) {
+  const sql = `${location}.restore.sql`;
+  await run('pg_restore', [`--file=${sql}`, location], { maxBuffer: 64 * 1024 * 1024 });
+  const text = readFileSync(sql, 'utf8').replace(/^SET transaction_timeout = .*;$/gm, '');
+  writeFileSync(sql, text);
+  try {
+    await run('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', `--dbname=${target}`, `--file=${sql}`], { maxBuffer: 64 * 1024 * 1024 });
+  } finally {
+    rmSync(sql, { force: true });
+  }
+}
+
 /** pg_dump / pg_restore into BACKUP_DIR: development, CI and staging without Cloud SQL. */
 export function localBackend(env: Env): Backend {
   const url = env.DATABASE_URL!;
@@ -63,7 +80,7 @@ export function localBackend(env: Env): Backend {
       await admin(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
       await admin(`CREATE DATABASE "${dbName}"`);
       const target = withDatabase(url, dbName);
-      await run('pg_restore', ['--exit-on-error', `--dbname=${target}`, location]);
+      await restoreDump(location, target);
       return target;
     },
     async dropScratch(dbName) {
