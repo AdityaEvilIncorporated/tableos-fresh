@@ -100,6 +100,10 @@ export function AdminNav() {
           <Icon name="storefront" />
           Restaurants
         </NavLink>
+        <NavLink className="btn small" to="/admin/backups">
+          <Icon name="backup" />
+          Backups
+        </NavLink>
         {isSuper(me) ? (
           <>
             <NavLink className="btn small" to="/admin/admins">
