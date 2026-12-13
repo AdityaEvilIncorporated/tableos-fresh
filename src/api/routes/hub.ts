@@ -6,7 +6,7 @@ import { asAdmin, withTenant } from '../../db/tenant.ts';
 import { getAuth } from '../../server/auth.ts';
 import { SUSPENDED_SIGN_IN } from '../../services/restaurants.ts';
 import {
-  REPLACED, applyPush, assertConnectable, buildSnapshot, pullChanges, registerHub,
+  REPLACED, applyPush, assertConnectable, buildSnapshot, keepOrphans, parseHubStatus, pullChanges, recordHubStatus, registerHub,
 } from '../../services/sync.ts';
 import type { SyncChange } from '../../db/sync-tables.ts';
 import type { AppEnv } from '../app.ts';
@@ -57,12 +57,12 @@ async function ownerFromLogin(body: Record<string, unknown>) {
   }
   const home = await ownerHome(res.user.id, outletId);
   if (!home) throw new AppError(403, 'no_restaurant', 'Your account is not linked to a restaurant yet. Ask TableOS support.');
-  if (home.status === 'suspended') throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
+  if (home.status !== 'active' && home.status !== 'draft') throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
   return home;
 }
 
 /** The hub terminal behind a bearer token. A replaced PC gets 409 with the spec message and stops syncing. */
-async function hubOf(c: Context<AppEnv>) {
+async function hubOf(c: Context<AppEnv>, allowReplaced = false) {
   const auth = c.req.header('authorization') ?? '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   if (!token) throw unauthorized('This PC is not connected. Connect it again from the TableOS app.', 'no_hub_token');
@@ -73,7 +73,7 @@ async function hubOf(c: Context<AppEnv>) {
   );
   const t = r.rows[0];
   if (!t) throw unauthorized('This PC is not connected. Connect it again from the TableOS app.', 'no_hub_token');
-  if (t.revoked_at || t.hub_terminal_id !== t.id) throw new AppError(409, 'hub_replaced', REPLACED);
+  if (!allowReplaced && (t.revoked_at || t.hub_terminal_id !== t.id)) throw new AppError(409, 'hub_replaced', REPLACED);
   return { terminalId: t.id as string, restaurantId: t.restaurant_id as string, outletId: t.outlet_id as string };
 }
 
@@ -93,16 +93,28 @@ export function hubCloudRoutes() {
     const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 40) : 'Billing PC';
     const now = c.get('clock').now();
     const token = newToken();
+    let oldPc: { name: string; lastSeenAt: string | null; queueSize: number | null } | null = null;
     const terminalId = await asAdmin(async (db) => {
       if (mode === 'connect') {
         await assertConnectable(db, home.outlet_id);
         await assertWithinLimit(db, home.restaurant_id, 'tills', now);
       }
-      else await db.query(`SELECT 1 FROM outlets WHERE id = $1 FOR UPDATE`, [home.outlet_id]);
+      else {
+        await db.query(`SELECT 1 FROM outlets WHERE id = $1 FOR UPDATE`, [home.outlet_id]);
+        const was = await db.query(
+          `SELECT t.name, t.last_seen_at, s.queue_size FROM outlets o JOIN terminals t ON t.id = o.hub_terminal_id
+             LEFT JOIN hub_status s ON s.terminal_id = t.id WHERE o.id = $1`,
+          [home.outlet_id],
+        );
+        const w = was.rows[0];
+        if (w) oldPc = { name: w.name, lastSeenAt: w.last_seen_at ? new Date(w.last_seen_at).toISOString() : null, queueSize: w.queue_size };
+      }
       return registerHub(db, { restaurantId: home.restaurant_id, outletId: home.outlet_id, name, tokenHash: tokenHash(token), now });
     });
     const snapshot = await withTenant({ restaurantId: home.restaurant_id, outletId: home.outlet_id }, (db) => buildSnapshot(db, home.outlet_id, terminalId, c.get('clock').now()));
-    return c.json({ token, terminalId, snapshot, message: mode === 'connect' ? 'This PC is connected.' : 'This outlet is restored on this PC.' }, 201);
+    const old = oldPc as { queueSize: number | null } | null;
+    const unsent = old?.queueSize ? ` The old PC had ${old.queueSize} changes not yet sent. If it can still start, connect it to the internet once: it hands them to TableOS support to check.` : '';
+    return c.json({ token, terminalId, snapshot, oldPc, message: mode === 'connect' ? 'This PC is connected.' : `This outlet is restored on this PC.${unsent}` }, 201);
   }
 
   r.post('/hub/register', (c) => connect(c, 'connect'));
@@ -128,8 +140,22 @@ export function hubCloudRoutes() {
 
   r.get('/sync/pull', async (c) => {
     const hub = await hubOf(c);
-    await seen(hub, c.get('clock').now());
-    return c.json(await withTenant(hub, (db) => pullChanges(db, hub.outletId, c.req.query('version') || undefined, c.get('clock').now())));
+    const now = c.get('clock').now();
+    await seen(hub, now);
+    const status = parseHubStatus(c.req.header('x-tableos-hub-status'));
+    if (status) await withTenant(hub, (db) => recordHubStatus(db, hub, status, now));
+    return c.json(await withTenant(hub, (db) => pullChanges(db, hub.outletId, c.req.query('version') || undefined, now)));
+  });
+
+  // A replaced PC hands over what it never sent. Nothing is applied; support reviews it (C6).
+  r.post('/sync/orphaned', async (c) => {
+    const hub = await hubOf(c, true);
+    const body = await json(c);
+    const changes = body.changes;
+    if (!Array.isArray(changes)) throw badRequest('Send changes as a list.', 'invalid_sync');
+    if (changes.length > MAX_BATCH) throw badRequest(`Send at most ${MAX_BATCH} changes at a time.`, 'batch_too_large');
+    const kept = await withTenant(hub, (db) => keepOrphans(db, hub, changes as SyncChange[]));
+    return c.json({ kept, received: changes.length });
   });
 
   return r;

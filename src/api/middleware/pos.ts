@@ -1,3 +1,4 @@
+import { CLOSED } from '../../services/tenant-lifecycle.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -17,7 +18,7 @@ export interface PosContext {
   terminalId: string;
   restaurantId: string;
   restaurantName: string;
-  restaurantStatus: 'active' | 'suspended';
+  restaurantStatus: 'active' | 'suspended' | 'draft' | 'archived' | 'deleted';
   /** Plan state: null = no plan (unlimited); read_only blocks new orders and bills. */
   planState: 'trial' | 'active' | 'grace' | 'read_only' | null;
   outletId: string;
@@ -93,6 +94,7 @@ export function requirePos(perm?: Permission, opts: { terminalOnly?: boolean } =
       if (hubContext()) throw unauthorized(PAIRING_NEEDED, 'not_paired');
       throw unauthorized('This browser is not set up as a till. Sign in as the owner first.', 'no_terminal');
     }
+    if (pos.restaurantStatus === 'archived' || pos.restaurantStatus === 'deleted') throw forbidden(CLOSED, 'restaurant_closed');
     const hub = hubContext();
     if (!pos.staff && hub && c.req.method === 'GET' && (!perm || perm === 'orders.take') && c.req.header('x-tableos-local-key') === hub.localKey) {
       // The billing PC's own window shows the floor and menu while nobody is signed in; any change still needs a PIN.

@@ -9,6 +9,7 @@ import {
 import type { PosContext } from './middleware/pos.ts';
 import { activityRoutes } from './routes/activity.ts';
 import { adminRoutes } from './routes/admin.ts';
+import { ownerDataRoutes } from './routes/database.ts';
 import { authRoutes } from './routes/auth.ts';
 import { billRoutes } from './routes/bills.ts';
 import { menuRoutes } from './routes/menu.ts';
@@ -88,6 +89,7 @@ export function createApp(opts: AppOptions = {}) {
   app.route('/api/staff', staffRoutes());
   if (cloud) app.route('/api', adminRoutes());
   app.route('/api', ownerRoutes());
+  if (cloud) app.route('/api', ownerDataRoutes());
   if (cloud) app.route('/api', hubCloudRoutes());
   app.route('/api', menuRoutes());
   app.route('/api', tableRoutes());

@@ -91,7 +91,81 @@ describe('go-live', () => {
     expect(await main(['teardown', '--project', 'p1', '--apply', '--confirm', 'other'], t.io)).toBe(2);
     expect(await main(['teardown', '--project', 'p1', '--apply', '--confirm', 'p1'], t.io)).toBe(0);
     const dels = t.calls.filter((c) => c.args.includes('delete')).map((c) => c.args.slice(0, 2).join(' '));
-    expect(dels).toEqual(['run services', 'run jobs', 'sql instances', 'secrets delete', 'secrets delete', 'secrets delete', 'artifacts repositories']);
+    expect(dels).toEqual(['run services', 'run jobs', 'scheduler jobs', 'run jobs', 'sql instances', 'secrets delete', 'secrets delete', 'secrets delete', 'artifacts repositories']);
+    const cmds = t.calls.map((c) => c.args.join(' '));
+    const exportAt = cmds.findIndex((c) => /^sql export sql tableos-db gs:\/\/p1-tableos-backups\/final\/app-\d{14}\.sql\.gz --database=app/.test(c));
+    expect(exportAt).toBeGreaterThan(-1);
+    expect(exportAt).toBeLessThan(cmds.findIndex((c) => c.startsWith('sql instances delete')));
+    expect(cmds.find((c) => c.startsWith('sql instances delete'))).toContain('--enable-final-backup --final-backup-retention-days=365');
+    expect(cmds.some((c) => c.includes('storage buckets delete'))).toBe(false);
+  });
+
+  it('teardown deletes nothing when the final export fails', async () => {
+    const t = io({ exists: true });
+    const run = t.io.run;
+    t.io.run = (cmd: Cmd) => (cmd.args[0] === 'sql' && cmd.args[1] === 'export' ? (t.calls.push(cmd), { code: 1, stdout: '', stderr: 'bucket not found' }) : run(cmd));
+    expect(await main(['teardown', '--project', 'p1', '--apply', '--confirm', 'p1'], t.io)).toBe(1);
+    expect(t.text()).toContain('The final export failed, so nothing was deleted.');
+    expect(t.calls.some((c) => c.args.includes('delete'))).toBe(false);
+  });
+
+  it('creates backups: 30 kept, point-in-time recovery, off-site bucket in a second region, nightly job and schedule', async () => {
+    const t = io();
+    expect(await main([...BASE, '--apply', '--admin-email', 'a@b.co'], t.io)).toBe(0);
+    const cmds = t.calls.map((c) => c.args.join(' '));
+    const sql = cmds.find((c) => c.startsWith('sql instances create'))!;
+    expect(sql).toContain('--retained-backups-count=30 --enable-point-in-time-recovery --retained-transaction-log-days=7');
+    const bucket = t.calls.find((c) => c.args.slice(0, 3).join(' ') === 'storage buckets create')!;
+    expect(bucket.args).toEqual(expect.arrayContaining(['gs://p1-tableos-backups', '--location=asia-south2', '--public-access-prevention', '--retention-period=35d']));
+    expect(JSON.parse(bucket.input!).rule[0].condition).toEqual({ age: 36, matchesPrefix: ['daily/'] });
+    expect(cmds.some((c) => c.startsWith('storage buckets add-iam-policy-binding gs://p1-tableos-backups') && c.includes('roles/storage.objectAdmin'))).toBe(true);
+    const job = cmds.find((c) => c.startsWith('run jobs deploy tableos-backup'))!;
+    expect(job).toContain('--args=dist/ops/db-jobs.js,nightly');
+    expect(job).toContain('BACKUP_BUCKET=p1-tableos-backups');
+    expect(job).not.toMatch(/BETTER_AUTH_SECRET|tableos-auth-secret/);
+    expect(cmds.find((c) => c.startsWith('scheduler jobs create http tableos-nightly-backup'))).toContain('--schedule=30 22 * * *');
+  });
+
+  it('update brings an older deployment\'s backups in line', async () => {
+    const t = io({ exists: true });
+    expect(await main(['update', '--project', 'p1', '--apply'], t.io)).toBe(0);
+    const cmds = t.calls.map((c) => c.args.join(' '));
+    expect(cmds.some((c) => c.startsWith('sql instances patch tableos-db --backup-start-time=21:30 --retained-backups-count=30 --enable-point-in-time-recovery'))).toBe(true);
+    expect(cmds.some((c) => c.startsWith('run jobs deploy tableos-backup'))).toBe(true);
+    expect(cmds.some((c) => c.startsWith('storage buckets create'))).toBe(false);
+  });
+
+  it('creates an email alert channel and the database, error and backup alert policies', async () => {
+    const t = io();
+    expect(await main([...BASE, '--apply', '--admin-email', 'a@b.co'], t.io)).toBe(0);
+    const cmds = t.calls.map((c) => c.args.join(' '));
+    expect(cmds.some((c) => c.startsWith('beta monitoring channels create') && c.includes('email_address=a@b.co'))).toBe(true);
+    const policies = cmds.filter((c) => c.startsWith('alpha monitoring policies create'));
+    expect(policies.map((c) => /"displayName":"TableOS: ([^"]+)"/.exec(c)![1])).toEqual([
+      'database CPU over 80 %', 'database connections over 80 %', 'database storage over 80 %', 'server errors (5xx)', 'nightly backup job failed',
+    ]);
+    // Alerts exist before the service is deployed.
+    expect(cmds.findIndex((c) => c.startsWith('alpha monitoring policies create'))).toBeLessThan(cmds.findIndex((c) => /^run deploy tableos /.test(c)));
+  });
+
+  it('rotates database passwords: plan by default, secrets by stdin, password masked', async () => {
+    const plan = io();
+    expect(await main(['rotate-db-password', '--project', 'p1'], plan.io)).toBe(0);
+    expect(plan.calls).toEqual([]);
+    expect(plan.text()).toContain('--password=****');
+    const t = io();
+    expect(await main(['rotate-db-password', '--project', 'p1', '--apply'], t.io)).toBe(0);
+    const cmds = t.calls.map((c) => c.args.join(' '));
+    const at = (re: RegExp) => cmds.findIndex((c) => re.test(c));
+    expect(at(/^secrets versions add tableos-database-url/)).toBeLessThan(at(/^sql users set-password tableos/));
+    expect(at(/^sql users set-password/)).toBeLessThan(at(/^run jobs execute tableos-migrate/));
+    expect(at(/^run jobs execute/)).toBeLessThan(at(/^run services update tableos /));
+    const owner = t.calls.find((c) => c.args.join(' ').startsWith('secrets versions add tableos-database-url'))!;
+    const pass = /tableos:([0-9a-f]{48})@/.exec(owner.input!)![1];
+    expect(cmds.find((c) => c.startsWith('sql users set-password'))).toContain(`--password=${pass}`);
+    expect(t.text()).not.toContain(pass);
+    const app = t.calls.find((c) => c.args.join(' ').startsWith('secrets versions add tableos-app-database-url'))!;
+    expect(app.input).toMatch(/^postgres:\/\/tableos_app:[0-9a-f]{48}@/);
   });
 
   it('rejects unknown commands with usage', async () => {
