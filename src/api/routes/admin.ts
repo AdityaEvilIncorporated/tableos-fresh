@@ -17,6 +17,7 @@ import {
   checkRestaurant, getRestaurant, issueInvite, resendInvite, suggestCode,
 } from '../../services/restaurants.ts';
 import { finishDraft, onboardingOf, quickCreate, updateDraft } from '../../services/onboarding.ts';
+import { wizardOf } from '../../services/setup-wizard.ts';
 import { createTemplate, getTemplate, listTemplates, updateTemplate } from '../../services/templates.ts';
 import {
   assertWithinLimit, changePlan, createInvoice, currentUsage, extendTrial, listInvoices, listPlans, markPaid, savePlan, subscriptionOf, usageHistory,
@@ -179,7 +180,12 @@ export function adminRoutes() {
   r.get('/admin/restaurants/:id/onboarding', async (c) => {
     const restaurant = await getRestaurant(getOwnerPool(), c.req.param('id'));
     c.header('cache-control', 'no-store');
-    return c.json({ restaurant, onboarding: await onboardingOf(getOwnerPool(), restaurant.id) });
+    const onboarding = await onboardingOf(getOwnerPool(), restaurant.id);
+    // Go-live checks the owner's setup wizard uses (docs/onboarding-plan.md 9), shown to agents until the restaurant is live.
+    const gate = onboarding && !['live', 'confirmed'].includes(onboarding.stage) && restaurant.status !== 'draft'
+      ? (await wizardOf(getOwnerPool(), restaurant.id, restaurant.outletId)).gate
+      : null;
+    return c.json({ restaurant, onboarding, gate });
   });
 
   // ---------- templates ----------

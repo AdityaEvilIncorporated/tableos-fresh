@@ -376,3 +376,20 @@ img.qr { display: block; }
 .plain-list > li { border-bottom: 1px solid var(--border); padding-bottom: var(--s3); }
 .plain-list .row { flex-wrap: wrap; gap: var(--s2); }
 .scroll-x { position: relative; }
+
+/* Owner setup wizard */
+.setup-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--s2); }
+.step-btn {
+  width: 100%; min-height: var(--tap); display: flex; gap: var(--s2); align-items: center; text-align: left; padding: var(--s2);
+  border: 1.5px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: var(--fs-md) var(--font); cursor: pointer;
+}
+.step-btn.done .ms { color: var(--free-fg); }
+.step-btn.current { border-color: var(--text); font-weight: var(--fw-med); }
+.gate-list li { display: flex; gap: var(--s2); align-items: flex-start; }
+.gate-list li.ok > .ms { color: var(--free-fg); }
+.gate-list li.missing > .ms { color: var(--danger); }
+.gate-list li.warn > .ms { color: var(--busy-fg); }
+.qr-test { background: #fff; border-radius: var(--r-md); }
+@media (max-width: 760px) {
+  .setup-steps { grid-template-columns: 1fr 1fr; }
+}

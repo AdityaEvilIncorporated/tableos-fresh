@@ -16,6 +16,7 @@ export interface BillLike {
   roundOff: number;
   total: number;
   payments: { method: string; amount: number }[];
+  isTest?: boolean;
 }
 
 /** The printable bill document for a stored bill (screen preview and print jobs use the same lines). */
@@ -35,6 +36,8 @@ export function billToDoc(b: BillLike): BillDoc {
     roundOff: b.roundOff,
     total: b.total,
     payments: b.payments.map((p) => ({ method: p.method === 'upi' ? 'UPI' : p.method, amount: p.amount })),
-    void: b.status === 'void',
+    // A training bill is closed as void but prints only the TEST heading.
+    void: b.status === 'void' && !b.isTest,
+    test: Boolean(b.isTest),
   };
 }

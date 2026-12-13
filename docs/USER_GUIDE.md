@@ -26,6 +26,22 @@ To try everything without real data, load the sample restaurant in docs/DEMO.md.
    - **Printer** (`/settings/printer`): `Virtual` (on-screen preview only, the default) or `Network` (the printer's IP address and
      port 9100). Network printing works only from the Windows app on the restaurant's network. Press `Test print` to check.
 5. The control center's setup checklist turns **Done** for Menu, Tables, Staff, Printer and First bill as you go.
+6. **Setup wizard** (`/setup`, owner only; a yellow line on every screen says `Setup is not finished` with `Continue setup`).
+   Eight steps, saved after each one, so you can stop and carry on later on any device:
+   1. **Restaurant details**: name, address printed on bills, GSTIN (or tick `Not registered for GST`), FSSAI licence number (14 digits).
+   2. **Tax**: how GST is worked out (menu prices are before GST). Press `This is right`.
+   3. **Menu**: items that need a look (like a price of 0) are listed first. `Open the menu` to fix them, then `Menu checked`.
+   4. **Tables**: `Open tables`, `Download QR sheet (PDF)`, then `Tables checked`.
+   5. **Staff**: `Open staff`, then `Staff checked`.
+   6. **Printer**: `Printer settings and test print`, or `Use virtual printer for now` (bills show on the screen).
+      `Check printer, phone and network` (`/setup/ready`) runs a test print with tips if it fails, shows a test QR code to scan
+      with a phone (it opens a page that says `QR works`), checks the browser and screen, and gives the Windows app installer and
+      the server address to type in it.
+   7. **Test bill**: `Make a test bill` puts one or two menu items on a free table and bills them as `TEST-000001`. It prints
+      `TEST - NOT A TAX INVOICE`, frees the table straight away, and is left out of reports, shifts and the daily summary.
+   8. **Go live**: the list shows what is still `Needed` (details, GSTIN or not registered, a priced item, a table, owner PIN,
+      printer, test bill) and what is `Optional` (other staff, the Windows app). `Go live` works once nothing is Needed. It removes
+      the test bills, so your first real bill is number 1, and starts your free trial.
 
 ## 2. Switching user
 Several people share a till. Press `Ctrl+K` (or `Switch user`) and enter your PIN. Everything you do is recorded under your name.

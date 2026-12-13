@@ -49,7 +49,7 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 | 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 267, acceptance 98, e2e 59, hub 14 | See below |
 | B3 | Fast menu import | feat/v2-menu-import | merged (PR #18) | unit 278, acceptance 98, e2e 62, hub 14 | See below |
 | B4 | Bulk setup | feat/v2-bulk-setup | merged (PR #19) | unit 284, acceptance 98, e2e 64, hub 14 | See below |
-| B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
+| B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | merged (PR #20) | unit 289, acceptance 98, e2e 67, hub 14 | See below |
 | B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | not started | | |
 
 ### B3 (feat/v2-menu-import)
@@ -79,6 +79,13 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 - Staff: one line per person ("Ravi - cashier"), up to 50; random PINs shown once with a PIN slip PDF. Staff limit of the plan is checked for the whole batch.
 - Copy setup (admin, restaurant page): copy menu, table layout, kitchen stations and printer settings from another restaurant's outlet code. Audited as restaurant.setup_copied.
 - PDFs come from a small built-in writer (src/core/pdf.ts); the rupee sign prints as "Rs".
+
+### B5 and B7 Owner wizard, go-live gate, readiness page (feat/v2-owner-wizard)
+- `/setup` (owner, browser POS): 8 steps saved in `onboarding.steps`; first save moves the stage to `setup`. A `Setup is not finished` line shows on POS screens until live.
+- Training bill: `POST /api/setup/test-bill` bills one or two priced items on a free table as `TEST-000001` (fy `0000`, `is_test`), prints `TEST - NOT A TAX INVOICE`, then closes it (bill status void, order closed) so nothing is owed and no report, shift or summary counts it. Stage `test_bill_done`.
+- Go live: refused (409 `not_ready`) until every required gate row passes; deletes the training orders, bills and their print jobs (so the first real bill is 1), sets stage `live` and starts the trial. Audited (`setup.details_saved`, `setup.virtual_printer`, `setup.test_bill`, `setup.went_live`).
+- Control center: the restaurant page shows the same Go-live checks until live.
+- Readiness page `/setup/ready`: test print with tips, test QR (`/api/setup/qr-test.svg` opens `/qr-ok`), phone to billing PC note (shows `Connected to billing PC` in the Windows app), browser and screen check, installer link (`INSTALLER_URL`) and server address.
 
 ## Control center v2
 Built on `feat/v2-control-center` (13 Dec 2026). Spec: docs/v2-spec.md section 1.
@@ -325,6 +332,10 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - KDS: the role table on Staff keeps its four columns; kitchen staff are explained in a line under it.
 - Menu import: .xlsx is read and the sample written by a small built-in reader (src/core/xlsx.ts), no new parsing dependency. Old .xls files are not read; save as .xlsx or CSV. The photo reader uses the official Anthropic SDK (loaded only on the cloud server when a photo is sent) with model claude-opus-5-5 (MENU_EXTRACT_MODEL overrides) and server-side refusal fallback. Column matches are remembered in the browser (per agent's device), not on the server. A list line without a price is a category heading only if it ends with a colon or the next line has a price; otherwise it is an item to price.
 - The hourly usage meter runs only in production (or with USAGE_METER=on): on a test server it wrote rows while the seed idempotency test compared row counts.
+- Setup wizard: the wizard's Tax step explains GST and does not offer service charge or packaging charge, because bills do not add them yet (the columns from 011 stay unused). Add both to bills (cloud and Windows app) before offering them.
+- Setup wizard: the training bill is made in one step on a free table (not typed through the order screen), is numbered from a separate TEST- series stored with year 0000, and is closed as void at once; go-live deletes it as the admin role (bills are append-only to the app role). Only the browser POS runs the wizard.
+- Setup wizard: restaurants without an onboarding row (v1 and seeded) count as live and see no wizard or setup line.
+- Readiness page: the phone check is a note plus "Connected to billing PC" when the page is opened from the Windows app; the installer link comes from INSTALLER_URL (optional).
 
 ## Blocked
 Nothing yet.

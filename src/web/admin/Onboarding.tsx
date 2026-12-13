@@ -229,6 +229,34 @@ export function QuickCreateForm({
   );
 }
 
+export interface GateRow {
+  key: string;
+  label: string;
+  required: boolean;
+  ok: boolean;
+  hint: string;
+}
+
+/** Go-live checks: required rows must pass; the others are warnings. Shared by the control center and the owner's wizard. */
+export function GateList({ rows, title }: { rows: GateRow[]; title: string }) {
+  return (
+    <section className="stack" aria-label={title}>
+      <h3 className="section-title">{title}</h3>
+      <ul className="plain-list gate-list">
+        {rows.map((g) => (
+          <li key={g.key} className={g.ok ? 'ok' : g.required ? 'missing' : 'warn'}>
+            <Icon name={g.ok ? 'check_circle' : g.required ? 'cancel' : 'warning'} />
+            <span>
+              <strong>{g.label}</strong>
+              <span className="muted"> {g.ok ? 'Done' : g.required ? `Needed. ${g.hint}` : `Optional. ${g.hint}`}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export interface OnboardingInfo {
   stage: string;
   stageName: string;
@@ -257,7 +285,7 @@ interface OnboardingRestaurant {
 
 /** Onboarding stage, template and plan on the restaurant page, with draft and invite actions. */
 export function OnboardingCard({ id, canAct, onChanged }: { id: string; canAct: boolean; onChanged: () => Promise<void> | void }) {
-  const [data, setData] = useState<{ restaurant: OnboardingRestaurant; onboarding: OnboardingInfo | null } | null>(null);
+  const [data, setData] = useState<{ restaurant: OnboardingRestaurant; onboarding: OnboardingInfo | null; gate?: GateRow[] | null } | null>(null);
   const [invite, setInvite] = useState<InviteShareBody | null>(null);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
@@ -320,6 +348,7 @@ export function OnboardingCard({ id, canAct, onChanged }: { id: string; canAct: 
       ) : (
         <p className="muted">This restaurant was set up before onboarding tracking.</p>
       )}
+      {data.gate ? <GateList rows={data.gate} title="Go-live checks" /> : null}
       {r.status === 'draft' ? (
         <Banner kind="warn">This is a draft. Nothing has been sent to the owner. Prepare the menu, tables and staff, then press Create restaurant on the day.</Banner>
       ) : null}

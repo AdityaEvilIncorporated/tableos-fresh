@@ -41,7 +41,7 @@ export async function daySummary(db: Db, outletId: string, date: string) {
   const to = istStart(addDays(date, 1)).toISOString();
 
   const voids = (await db.query(
-    `SELECT count(*) AS n, coalesce(sum(total_paise), 0) AS amount FROM bills WHERE outlet_id = $1 AND business_date = $2 AND status = 'void'`,
+    `SELECT count(*) AS n, coalesce(sum(total_paise), 0) AS amount FROM bills WHERE outlet_id = $1 AND business_date = $2 AND status = 'void' AND NOT is_test`,
     [outletId, date],
   )).rows[0];
   const unpaid = (await db.query(
