@@ -16,6 +16,7 @@ import {
 } from '../../services/restaurants.ts';
 import { finishDraft, onboardingOf, quickCreate, updateDraft } from '../../services/onboarding.ts';
 import { createTemplate, getTemplate, listTemplates, updateTemplate } from '../../services/templates.ts';
+import { addOutlet } from '../../services/outlets.ts';
 import type { AppEnv } from '../app.ts';
 import { sessionUser } from './pos.ts';
 
@@ -243,6 +244,20 @@ export function adminRoutes() {
       return c.json({ restaurant, message: status === 'suspended' ? `${restaurant.name} is suspended.` : `${restaurant.name} is active again.` });
     });
   }
+
+  /** Add an outlet (multi-outlet). Owners get their owner record there with the same PIN. */
+  r.post('/admin/restaurants/:id/outlets', superOnly, async (c) => {
+    const body = await json(c);
+    const out = await tx(async (db) => {
+      const added = await addOutlet(db, c.req.param('id'), body);
+      await recordAdminAudit(db, {
+        actor: actor(c), action: 'outlet.added', restaurantId: added.restaurant.id, target: added.restaurant.name,
+        summary: `Outlet ${added.outlet.name} (${added.outlet.code}) added.`, details: { code: added.outlet.code }, at: now(c),
+      });
+      return added;
+    });
+    return c.json({ ...out, message: `Outlet ${out.outlet.name} (${out.outlet.code}) added to ${out.restaurant.name}.` }, 201);
+  });
 
   /** A new owner invite link, for when the first one expired or got lost. */
   r.post('/admin/restaurants/:id/invites', async (c) => {

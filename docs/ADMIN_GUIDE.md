@@ -116,3 +116,7 @@ change your own account, and the last active super admin cannot be turned off or
 note, view as owner, admin added, role changed, turned off/on, setup link. Filter by admin email, action and dates (IST). Entries
 cannot be changed or removed. Admin changes are limited to 60 a minute per admin.
 
+
+## Outlets and owners with several restaurants
+- **Add outlet** (super admin): open the restaurant, then **Add outlet** in Outlets. Give a name and a 1–4 character code (printed on bills and table codes). The owner can open a till there at once with their usual PIN; they add tables and staff themselves. The action is in the admin audit log.
+- **An owner who already uses TableOS** and opens another restaurant: when adding the restaurant, tick **Owner already uses TableOS**. The invite link asks for their current password and a PIN for the new restaurant. Without the tick the control center refuses an email that already has an account.

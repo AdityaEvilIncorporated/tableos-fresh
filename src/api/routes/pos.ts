@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { AppError, forbidden, unauthorized } from '../../core/errors.ts';
+import { AppError, forbidden, invalid, unauthorized } from '../../core/errors.ts';
 import { ROLE_PERMISSIONS } from '../../core/permissions.ts';
 import { hubContext } from '../../db/context.ts';
 import { getOwnerPool } from '../../db/pg.ts';
@@ -18,19 +18,36 @@ export async function sessionUser(headers: Headers) {
   return s?.user as { id: string; email: string; name: string; role: 'admin' | 'owner' } | undefined;
 }
 
-/** The owner's restaurant, outlet and owner staff record. */
-export async function ownerHome(userId: string) {
+/**
+ * The owner's restaurant, outlet and owner staff record: the given outlet, or the first outlet of
+ * the first active restaurant the account belongs to.
+ */
+export async function ownerHome(userId: string, outletId?: string) {
   const r = await getOwnerPool().query(
     `SELECT r.id AS restaurant_id, r.name AS restaurant_name, r.status, o.id AS outlet_id, o.code, o.name AS outlet_name,
             s.id AS staff_id, s.name AS staff_name
        FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id JOIN outlets o ON o.restaurant_id = r.id
        LEFT JOIN staff s ON s.outlet_id = o.id AND s.user_id = m.user_id AND s.role = 'owner' AND s.deleted_at IS NULL
-      WHERE m.user_id = $1 ORDER BY o.created_at LIMIT 1`,
-    [userId],
+      WHERE m.user_id = $1 AND ($2::uuid IS NULL OR o.id = $2::uuid)
+      ORDER BY (r.status = 'active') DESC, m.created_at, o.created_at LIMIT 1`,
+    [userId, outletId ?? null],
   );
   return r.rows[0] as
     | { restaurant_id: string; restaurant_name: string; status: string; outlet_id: string; code: string; outlet_name: string; staff_id: string | null; staff_name: string | null }
     | undefined;
+}
+
+/** Every outlet the owner account can open a till at (active restaurants, with an owner record there). */
+export async function ownerOutlets(userId: string) {
+  const r = await getOwnerPool().query(
+    `SELECT o.id, o.code, o.name, r.id AS restaurant_id, r.name AS restaurant_name
+       FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id JOIN outlets o ON o.restaurant_id = r.id
+      WHERE m.user_id = $1 AND r.status = 'active'
+        AND EXISTS (SELECT 1 FROM staff s WHERE s.outlet_id = o.id AND s.user_id = m.user_id AND s.role = 'owner' AND s.deleted_at IS NULL)
+      ORDER BY lower(r.name), o.created_at, o.code`,
+    [userId],
+  );
+  return r.rows.map((o) => ({ id: o.id as string, code: o.code as string, name: o.name as string, restaurantId: o.restaurant_id as string, restaurantName: o.restaurant_name as string }));
 }
 
 function startStaffSession(c: Parameters<typeof setPosCookie>[0], db: { query: (q: string, v: unknown[]) => Promise<unknown> }, p: { restaurantId: string; outletId: string; terminalId: string; staffId: string; now: Date }) {
@@ -49,6 +66,7 @@ export function meBody(pos: PosContext) {
     staff: pos.staff,
     restaurant: { id: pos.restaurantId, name: pos.restaurantName, status: pos.restaurantStatus },
     outlet: { id: pos.outletId, code: pos.outletCode, name: pos.outletName, windowsApp: Boolean(pos.hubTerminalId) },
+    outletCount: pos.outletCount,
     terminal: { id: pos.terminalId },
     app: hubContext() ? ('hub' as const) : ('cloud' as const),
     permissions: pos.staff ? ROLE_PERMISSIONS[pos.staff.role] : [],
@@ -63,10 +81,16 @@ export function posRoutes() {
     const user = await sessionUser(c.req.raw.headers);
     if (!user) throw unauthorized('Sign in as the restaurant owner to set up this till.', 'not_signed_in');
     if (user.role !== 'owner') throw forbidden('Only a restaurant owner can set up a till.', 'not_owner');
-    const home = await ownerHome(user.id);
+    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; outletId?: unknown };
+    let outletId: string | undefined;
+    if (body.outletId !== undefined) {
+      const mine = await ownerOutlets(user.id);
+      if (!mine.some((o) => o.id === body.outletId)) throw invalid({ outletId: 'Choose one of your outlets.' }, 'Choose one of your outlets.');
+      outletId = body.outletId as string;
+    }
+    const home = await ownerHome(user.id, outletId);
     if (!home?.staff_id) throw forbidden('Your account is not linked to a restaurant yet. Ask TableOS support.', 'no_restaurant');
     if (home.status === 'suspended') throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
-    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
     const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 40) : 'Browser';
     const now = c.get('clock').now();
     const token = newToken();
@@ -89,6 +113,14 @@ export function posRoutes() {
       },
       201,
     );
+  });
+
+  /** Outlets the signed-in owner can open a till at, for the choice after sign-in. */
+  r.get('/pos/owner-outlets', async (c) => {
+    const user = await sessionUser(c.req.raw.headers);
+    if (!user) throw unauthorized('Sign in as the restaurant owner to continue.', 'not_signed_in');
+    if (user.role !== 'owner') throw forbidden('Only a restaurant owner can set up a till.', 'not_owner');
+    return c.json({ outlets: await ownerOutlets(user.id) });
   });
 
   r.post('/pos/switch-user', requirePos(undefined, { terminalOnly: true }), async (c) => {

@@ -32,6 +32,7 @@ input{font:inherit;padding:10px 12px;border:1px solid #c5cbd6;border-radius:8px}
 <label>Server address<input name="serverUrl" value="${esc(serverUrl)}" placeholder="https://your-tableos-server" required></label>
 <label>Owner email<input name="email" type="email" autocomplete="username" required></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<label>Outlet code (only if you run several outlets)<input name="outletCode" autocomplete="off" maxlength="4" placeholder="For example SRK2"></label>
 <p id="msg" role="alert"></p>
 <div class="row">
 <button class="primary" type="submit" data-mode="connect">Connect this PC</button>
@@ -87,7 +88,7 @@ export async function startDesktopHub(o: { dataDir: string; localKey: string; po
         setupServer = null;
         // Stop listening now; this request's own connection finishes on its own.
         s?.server.close();
-        hub = await createHub({ dataDir: o.dataDir, mode, serverUrl: b.serverUrl, email: b.email, password: b.password, localKey: o.localKey, port, webDir: o.webDir });
+        hub = await createHub({ dataDir: o.dataDir, mode, serverUrl: b.serverUrl, email: b.email, password: b.password, outletCode: b.outletCode, localKey: o.localKey, port, webDir: o.webDir });
         return c.json({ message: mode === 'connect' ? 'This PC is connected.' : 'This outlet is restored on this PC.' });
       } catch (e) {
         setupServer ??= await listen(getRequestListener(app.fetch), port);

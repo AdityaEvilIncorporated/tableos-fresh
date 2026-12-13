@@ -18,6 +18,7 @@ import { printRoutes } from './routes/printing.ts';
 import { shiftRoutes } from './routes/shifts.ts';
 import { hubCloudRoutes } from './routes/hub.ts';
 import { onboardingRoutes } from './routes/onboarding.ts';
+import { ownerRoutes } from './routes/owner.ts';
 import { posRoutes } from './routes/pos.ts';
 import { publicRoutes } from './routes/public.ts';
 import { staffRoutes } from './routes/staff.ts';
@@ -85,6 +86,7 @@ export function createApp(opts: AppOptions = {}) {
   if (cloud) app.route('/api', onboardingRoutes());
   app.route('/api/staff', staffRoutes());
   if (cloud) app.route('/api', adminRoutes());
+  app.route('/api', ownerRoutes());
   if (cloud) app.route('/api', hubCloudRoutes());
   app.route('/api', menuRoutes());
   app.route('/api', tableRoutes());

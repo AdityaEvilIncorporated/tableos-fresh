@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
-import { Hono } from 'hono';
-import { hashPassword, symmetricEncrypt } from 'better-auth/crypto';
+import { Hono, type Context } from 'hono';
+import { hashPassword, symmetricEncrypt, verifyPassword } from 'better-auth/crypto';
 import { AppError, invalid } from '../../core/errors.ts';
 import { PIN_PATTERN, hashPin, pinLookup } from '../../core/pin.ts';
 import { base32Encode, verifyTotp } from '../../core/totp.ts';
@@ -52,10 +52,46 @@ export function onboardingRoutes() {
     return inv;
   }
 
+
+  /** An owner who already runs another restaurant: check their password, then add this restaurant and its outlets. */
+  async function acceptAsExistingOwner(
+    c: Context<AppEnv>,
+    token: string,
+    now: Date,
+    owner: { id: string; name: string; password: string | null },
+    body: { password?: unknown; pin?: unknown },
+  ) {
+    const f: Record<string, string> = {};
+    const ok = typeof body.password === 'string' && owner.password ? await verifyPassword({ hash: owner.password, password: body.password }) : false;
+    if (!ok) f.password = 'That is not the password of your TableOS account. Enter the password you sign in with.';
+    if (typeof body.pin !== 'string' || !PIN_PATTERN.test(body.pin)) f.pin = 'PIN must be 4 digits.';
+    fail(f);
+    const pinHash = await hashPin(body.pin as string);
+    await asAdmin(async (db) => {
+      const inv = await loadInvite(token, now, true, db);
+      await db.query(`INSERT INTO restaurant_members(user_id, restaurant_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [owner.id, inv.restaurant_id]);
+      const outlets = (await db.query(`SELECT id, pin_key FROM outlets WHERE restaurant_id = $1 ORDER BY created_at`, [inv.restaurant_id])).rows;
+      for (const o of outlets) {
+        try {
+          await db.query(
+            `INSERT INTO staff(restaurant_id, outlet_id, name, role, pin_hash, pin_lookup, user_id) VALUES ($1, $2, $3, 'owner', $4, $5, $6)`,
+            [inv.restaurant_id, o.id, owner.name, pinHash, pinLookup(body.pin as string, o.pin_key), owner.id],
+          );
+        } catch (e) {
+          if ((e as { code?: string }).code === '23505') throw invalid({ pin: 'This PIN is already used by another staff member. Choose a different PIN.' }, 'This PIN is already used by another staff member. Choose a different PIN.');
+          throw e;
+        }
+      }
+      await db.query('UPDATE invitations SET accepted_at = $2 WHERE id = $1', [inv.id, now]);
+    });
+    return c.json({ message: `The restaurant is added to your account. Sign in to continue.` }, 201);
+  }
+
   r.get('/invites/:token', async (c) => {
     const inv = await loadInvite(c.req.param('token'), c.get('clock').now());
-    // An owner invited by WhatsApp only (no email yet) types their email on the invite page.
-    return c.json({ email: inv.email || null, needsEmail: !inv.email, restaurant: inv.restaurant, outletCode: inv.code });
+    const existing = inv.email ? await asAdmin((d) => d.query(`SELECT 1 FROM "user" WHERE lower(email) = lower($1) AND role = 'owner'`, [inv.email])) : { rowCount: 0 };
+    // needsEmail: invited by WhatsApp only, the owner types their email. existingAccount: they already run another restaurant.
+    return c.json({ email: inv.email || null, needsEmail: !inv.email, restaurant: inv.restaurant, outletCode: inv.code, existingAccount: Boolean(existing.rowCount) });
   });
 
   r.post('/invites/:token/accept', async (c) => {
@@ -63,6 +99,16 @@ export function onboardingRoutes() {
     const now = c.get('clock').now();
     const token = c.req.param('token');
     const first = await loadInvite(token, now); // clear 404/409 before validating fields
+    const owner = (
+      await asAdmin((d) =>
+        d.query(
+          `SELECT u.id, u.name, a.password FROM "user" u LEFT JOIN account a ON a."userId" = u.id AND a."providerId" = 'credential'
+            WHERE lower(u.email) = lower($1) AND u.role = 'owner'`,
+          [first.email || ''],
+        ),
+      )
+    ).rows[0] as { id: string; name: string; password: string | null } | undefined;
+    if (owner && first.email) return acceptAsExistingOwner(c, token, now, owner, body);
     const f = passwordFields(body);
     if (typeof body.pin !== 'string' || !PIN_PATTERN.test(body.pin)) f.pin = 'PIN must be 4 digits.';
     const typedEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
