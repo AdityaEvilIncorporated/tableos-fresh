@@ -35,7 +35,7 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 | 1 | Control center v2 | feat/v2-control-center | in review | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
 | 2 | Multi-outlet | feat/v2-multi-outlet | merged (PR #12) | unit 179, acceptance 92, e2e 47, hub 14, Windows job + multi-outlet hub test | Chain menu with outlet prices, outlet switcher, owner dashboard, reports and compare across outlets, copy and share menus, Add outlet, owners with several restaurants. See Multi-outlet below. |
 | 3 | Onboarding v2 | (onboarding track Part B) | in progress | | Built with Part B items 1, 2, 5, 6, 8; see Fast onboarding below |
-| 4 | Plans and subscriptions | feat/v2-plans | in review | unit 215, acceptance 96, e2e 52, hub 14 | See Plans and subscriptions below |
+| 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 227, acceptance 96, e2e 55, hub 14 | See Plans and subscriptions below |
 | 5 | KDS | feat/v2-kds | done, PR #15 | unit 220, acceptance 96, e2e 53, hub 14, Windows job + KDS hub test | Stations per outlet, one KOT per station, board New/Preparing/Ready/Served with timers, Late, sound, live updates (SSE), kitchen staff role, waiters see Ready, works on the Windows app offline. See KDS below. |
 | 6 | Support and usage health | feat/v2-support | not started | | |
 | 7 | Extra POS features | feat/v2-pos-extras | not started | | |
@@ -46,7 +46,7 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 | # | Piece | Branch | Status | Tests | Notes |
 |---|---|---|---|---|---|
 | B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | merged (PR #13) | unit 208, acceptance 96, e2e 50, hub 14 | See below |
-| 4 | Plans and subscriptions | feat/v2-plans | in review | unit 215, acceptance 96, e2e 52, hub 14 | See below |
+| 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 227, acceptance 96, e2e 55, hub 14 | See below |
 | B3 | Fast menu import | feat/v2-menu-import | not started | | |
 | B4 | Bulk setup | feat/v2-bulk-setup | not started | | |
 | B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
