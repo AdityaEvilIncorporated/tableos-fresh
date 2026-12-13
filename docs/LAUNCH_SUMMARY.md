@@ -1,7 +1,7 @@
 # TableOS launch summary
 
-Status on 13 Dec 2026: the full scope in the brief and spec is built and tested. Nothing is deployed. The work sits in
-four stacked pull requests; once you merge them, one workflow run publishes GitHub Release v1.0.0.
+Status on 13 Dec 2026: the full scope in the brief and spec is built, tested and released as
+[v1.0.0](https://github.com/AdityaEvilIncorporated/tableos-fresh/releases/tag/v1.0.0). Nothing is deployed.
 
 ## What is built
 | Area | What it does |
@@ -44,12 +44,12 @@ Counts from the last CI runs on the stacked branches (Linux CI with PostgreSQL 1
 
 ## Your steps
 
-### 1. Merge the pull requests (GitHub, about 5 minutes)
+### 1. Merge the pull requests (done 13 Dec 2026)
 Merge in this order: #2 Hardening, #3 Testing, #4 Demo data and guides, #5 Launch summary and release. Each is stacked on the
 one before. After merging one, click **Delete branch**; GitHub then moves the next PR onto `main`. Wait for its checks to go
 green before merging it.
 
-### 2. Publish Release v1.0.0 (one click, about 25 minutes of build time)
+### 2. Publish Release v1.0.0 (done 13 Dec 2026; for later versions add `docs/releases/vX.Y.Z.md` and run it again)
 GitHub → Actions → **Release** → Run workflow → branch `main`, tag `v1.0.0` → Run. It checks the commit is on `main`, builds
 `TableOS-Setup-1.0.0.exe` on windows-latest (installs and uninstalls it as a check), zips the source, and creates the release
 with the notes in `docs/releases/v1.0.0.md` and `.sha256` checksums.
