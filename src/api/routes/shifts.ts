@@ -31,7 +31,7 @@ export function shiftRoutes() {
     const b = await body(c);
     const out = await withTenant(s, (db) => closeShift(db, s, b));
     const f = await posFeatures(c);
-    if (!f || isOn(f, 'email_summary')) await queueDaySummary(s.outletId, out.businessDate);
+    if (isOn(f, 'email_summary')) await queueDaySummary(s.outletId, out.businessDate);
     return c.json({ shift: out, message: 'Shift closed' });
   });
   r.get('/reports/daily', requirePos('reports.view'), requireFeature('daily_sales_summary'), async (c) => {

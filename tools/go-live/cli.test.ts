@@ -49,6 +49,10 @@ describe('go-live', () => {
     const secret = t.calls.find((c) => c.args[0] === 'secrets' && c.args[1] === 'create')!;
     expect(secret.input).toMatch(/^postgres:\/\/tableos:[0-9a-f]{48}@localhost\/app\?host=\/cloudsql\/p1:asia-south1:tableos-db$/);
     expect(t.text()).not.toContain(secret.input!.split(':')[2].split('@')[0]);
+    // The key that signs the Windows apps' feature snapshots is generated like the auth secret and given to the service.
+    const featureKey = t.calls.find((c) => c.args.slice(0, 3).join(' ') === 'secrets create tableos-feature-signing-key')!;
+    expect(featureKey.input).toMatch(/^[0-9a-f]{64}$/);
+    expect(t.calls.map((c) => c.args.join(' ')).find((c) => /^run deploy tableos /.test(c))).toContain('FEATURE_SIGNING_KEY=tableos-feature-signing-key:latest');
   });
 
   it('update keeps settings added by hand (SMTP_URL, MAIL_FROM) on the service', async () => {
@@ -91,7 +95,7 @@ describe('go-live', () => {
     expect(await main(['teardown', '--project', 'p1', '--apply', '--confirm', 'other'], t.io)).toBe(2);
     expect(await main(['teardown', '--project', 'p1', '--apply', '--confirm', 'p1'], t.io)).toBe(0);
     const dels = t.calls.filter((c) => c.args.includes('delete')).map((c) => c.args.slice(0, 2).join(' '));
-    expect(dels).toEqual(['run services', 'run jobs', 'scheduler jobs', 'run jobs', 'sql instances', 'secrets delete', 'secrets delete', 'secrets delete', 'artifacts repositories']);
+    expect(dels).toEqual(['run services', 'run jobs', 'scheduler jobs', 'run jobs', 'sql instances', 'secrets delete', 'secrets delete', 'secrets delete', 'secrets delete', 'artifacts repositories']);
     const cmds = t.calls.map((c) => c.args.join(' '));
     const exportAt = cmds.findIndex((c) => /^sql export sql tableos-db gs:\/\/p1-tableos-backups\/final\/app-\d{14}\.sql\.gz --database=app/.test(c));
     expect(exportAt).toBeGreaterThan(-1);

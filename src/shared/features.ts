@@ -81,7 +81,11 @@ export const GRANDFATHERED = FEATURES.filter((f) => f.built).map((f) => f.key);
 
 // ---------- resolution ----------
 
-export type Reason = 'kill_switch' | 'not_entitled' | 'switched_off' | `needs:${string}`;
+/**
+ * Why a feature is off. needs_internet and offline_expired only come from the Windows app: a feature that needs the
+ * internet while the PC is offline, and a feature above Basic after the PC's entitlement snapshot ran out.
+ */
+export type Reason = 'kill_switch' | 'not_entitled' | 'switched_off' | 'needs_internet' | 'offline_expired' | `needs:${string}`;
 
 /** Everything that decides one outlet's features, read from the database (or a hub snapshot). */
 export interface FeatureInputs {
@@ -152,6 +156,8 @@ export function explain(resolved: Record<string, FeatureState>, key: string, whe
   const r = s.reason!;
   if (r === 'kill_switch') return { on: false, reason: r, code: 'feature_off', message: `${f.name} is paused by TableOS for now. Try again later or ask TableOS support.` };
   if (r === 'not_entitled') return { on: false, reason: r, code: 'plan_feature', message: `${f.name} is not part of your plan. Ask TableOS support to add it.` };
+  if (r === 'needs_internet') return { on: false, reason: r, code: 'feature_off', message: `${f.name} needs the internet. It works again when this PC is back online.` };
+  if (r === 'offline_expired') return { on: false, reason: r, code: 'feature_off', message: `${f.name} is paused until this PC reconnects to the internet to renew your features.` };
   if (r === 'switched_off') return { on: false, reason: r, code: 'feature_off', message: `${f.name} is not switched on for ${scope}. Ask TableOS support to turn it on.` };
   const dep = featureDef(r.slice('needs:'.length));
   return { on: false, reason: r, code: 'feature_off', message: `${f.name} needs ${dep.name}, which is off for ${scope}. Ask TableOS support to turn it on.` };

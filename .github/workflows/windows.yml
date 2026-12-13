@@ -73,6 +73,8 @@ jobs:
           npx vitest run src/hub/multi-outlet-hub.test.ts src/hub/hub-health.test.ts src/hub/hub.test.ts
           # Kitchen display: KOTs split per station, a paired kitchen tablet moves them offline, states sync back.
           npx vitest run src/hub/kds-hub.test.ts
+          # Feature snapshot: signed at connect, renewed by sync, a switch-off reaches the PC, offline bills still sync.
+          npx vitest run src/hub/hub-entitlements.test.ts
 
       - name: Bake in the server address
         shell: bash

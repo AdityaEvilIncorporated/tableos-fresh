@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Transport } from '../escpos/transports.ts';
 import type { SqliteStore } from './sqlite-adapter.ts';
+import type { HubEntitlements } from '../shared/entitlements.ts';
 
 /**
  * Set for every request the outlet hub serves. Several hubs can run in one process (tests do),
@@ -12,6 +13,8 @@ export interface HubContext {
   transport: Transport;
   /** True while a restore from backup waits for its first sync. */
   billingBlocked: () => boolean;
+  /** Features from the signed entitlement snapshot (src/hub/entitlements.ts). */
+  features: (now: Date) => HubEntitlements;
 }
 
 const als = new AsyncLocalStorage<HubContext>();

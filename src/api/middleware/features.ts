@@ -11,11 +11,12 @@ export const GUARDED_FEATURES = new Set<string>();
 const CACHE = new WeakMap<Context, Promise<Record<string, FeatureState>>>();
 
 /**
- * The resolved features of the signed-in outlet, once per request. The outlet hub honours every feature
- * until it receives a signed entitlement snapshot (Wave 0 task 0.3).
+ * The resolved features of the signed-in outlet, once per request. On the Windows app they come from the signed
+ * entitlement snapshot (src/hub/entitlements.ts): Basic after it runs out, needs-internet features off while offline.
  */
-export async function posFeatures(c: Context<AppEnv>): Promise<Record<string, FeatureState> | null> {
-  if (hubContext()) return null;
+export async function posFeatures(c: Context<AppEnv>): Promise<Record<string, FeatureState>> {
+  const hub = hubContext();
+  if (hub) return hub.features(c.get('clock').now()).resolved;
   const pos = c.get('pos');
   if (!pos) throw new Error('posFeatures needs requirePos first');
   let p = CACHE.get(c);
@@ -29,8 +30,7 @@ export async function posFeatures(c: Context<AppEnv>): Promise<Record<string, Fe
 /** Refuse inside a handler when the feature is off (for checks that depend on the request body). */
 export async function assertFeature(c: Context<AppEnv>, key: string) {
   featureDef(key);
-  const f = await posFeatures(c);
-  if (f) assertOn(f, key);
+  assertOn(await posFeatures(c), key);
 }
 
 /** Route guard, after requirePos: 403 feature_off or plan_feature with a plain message when the feature is off. */
