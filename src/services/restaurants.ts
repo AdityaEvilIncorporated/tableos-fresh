@@ -86,7 +86,7 @@ function view(row: Record<string, unknown>) {
     fssai: row.fssai as string,
     outletCode: row.outlet_code as string,
     outletId: row.outlet_id as string,
-    status: row.status as 'active' | 'suspended',
+    status: row.status as 'active' | 'suspended' | 'draft' | 'archived' | 'deleted',
     ownerEmail: (row.owner_email ?? row.invited_email ?? null) as string | null,
     ownerJoined: Boolean(row.owner_email),
     checklist,
@@ -180,10 +180,10 @@ export async function setStatus(db: Db, id: string, status: 'active' | 'suspende
   return getRestaurant(db, id);
 }
 
-/** Whether the owner account's restaurant is suspended (for sign-in and till setup). */
+/** Whether the owner account's restaurant is suspended, archived or deleted (for sign-in and till setup). */
 export async function ownerRestaurantSuspended(db: Db, userId: string): Promise<boolean> {
   const r = await db.query(
-    `SELECT 1 FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id WHERE m.user_id = $1 AND r.status = 'suspended'`,
+    `SELECT 1 FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id WHERE m.user_id = $1 AND r.status IN ('suspended', 'archived', 'deleted')`,
     [userId],
   );
   return Boolean(r.rowCount);

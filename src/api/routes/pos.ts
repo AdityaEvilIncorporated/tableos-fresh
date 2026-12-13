@@ -65,7 +65,7 @@ export function posRoutes() {
     if (user.role !== 'owner') throw forbidden('Only a restaurant owner can set up a till.', 'not_owner');
     const home = await ownerHome(user.id);
     if (!home?.staff_id) throw forbidden('Your account is not linked to a restaurant yet. Ask TableOS support.', 'no_restaurant');
-    if (home.status === 'suspended') throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
+    if (home.status !== 'active' && home.status !== 'draft') throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
     const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 40) : 'Browser';
     const now = c.get('clock').now();

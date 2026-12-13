@@ -1,3 +1,4 @@
+import { RestaurantData } from './DataPages.tsx';
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router';
 import { formatPaise } from '../../shared/money.ts';
@@ -802,7 +803,8 @@ export function RestaurantPage() {
           <p className="muted">Nothing yet.</p>
         )}
       </section>
-      {isSuper(me) ? (
+      {isSuper(me) ? <RestaurantData id={r.id} onChanged={() => void load()} /> : null}
+      {isSuper(me) && (r.status as string) !== 'archived' && (r.status as string) !== 'deleted' ? (
         <section className="card pad stack" aria-label="Status">
           {r.status === 'active' ? (
             confirming ? (

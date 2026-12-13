@@ -104,7 +104,9 @@ async function insertRows(db: Db, t: TableInfo, rows: Row[], onConflict: 'nothin
   for (let i = 0; i < rows.length; i += 200) {
     const chunk = rows.slice(i, i + 200);
     const params: unknown[] = [];
+    // A column the copy does not have (older export) takes its default.
     const values = chunk.map((row) => `(${cols.map((c) => {
+      if (!(c in row) && !late.has(c)) return 'DEFAULT';
       params.push(late.has(c) ? null : jsonish(row[c] ?? null));
       return `$${params.length}`;
     }).join(', ')})`);
@@ -165,7 +167,8 @@ export async function restoreTenant(db: Db, data: TenantData, mode: 'merge' | 'r
   const rid = data.restaurant.id as string;
   const exists = await db.query(`SELECT 1 FROM restaurants WHERE id = $1`, [rid]);
   if (!exists.rowCount) {
-    const rcols = Object.keys(data.restaurant);
+    const known = new Set((await db.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'restaurants'`)).rows.map((r) => r.column_name));
+    const rcols = Object.keys(data.restaurant).filter((c) => known.has(c));
     await db.query(`INSERT INTO restaurants (${rcols.map(q).join(', ')}) VALUES (${rcols.map((_c, i) => `$${i + 1}`).join(', ')})`, rcols.map((c) => jsonish(data.restaurant[c])));
   } else if (mode === 'replace') {
     const rcols = Object.keys(data.restaurant).filter((c) => c !== 'id');

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { get, errorText } from '../api.ts';
-import { Banner, EmptyState, Icon, Loading } from '../components/ui.tsx';
-import { AdminNav, ago, istTime } from './Restaurants.tsx';
+import { get, post, errorText } from '../api.ts';
+import { Banner, EmptyState, Field, Icon, Loading } from '../components/ui.tsx';
+import { AdminNav, ago, istTime, isSuper, useAdmin } from './Restaurants.tsx';
 
 // ---------- shared ----------
 
@@ -105,6 +105,7 @@ function RunCard({ title, run, empty, children }: { title: string; run: Run | nu
 }
 
 export function BackupsPage() {
+  const me = useAdmin();
   const [data, setData] = useState<Backups | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
@@ -204,8 +205,254 @@ export function BackupsPage() {
           ) : (
             <EmptyState icon="backup">No backup runs recorded yet. The nightly job adds them.</EmptyState>
           )}
+          {isSuper(me) ? <ImportRestaurant /> : null}
         </>
       )}
     </div>
+  );
+}
+
+// ---------- restaurant data: export, archive, delete (restaurant detail page, super admins) ----------
+
+interface ExportRow {
+  id: string;
+  requestedBy: string;
+  kind: string;
+  createdAt: string;
+  expiresAt: string;
+  sizeBytes: number;
+  sha256: string;
+  downloads: number;
+  available: boolean;
+}
+interface DataState {
+  name: string;
+  status: string;
+  archivedAt: string | null;
+  deletedAt: string | null;
+  deleteAfter: string | null;
+  exports: ExportRow[];
+  deleteWindowDays: number;
+  gstNote: string;
+}
+
+export function RestaurantData({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const [d, setD] = useState<DataState | null>(null);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<'' | 'archive' | 'delete' | 'purge'>('');
+  const [typed, setTyped] = useState('');
+  const load = useCallback(async () => {
+    try {
+      setD(await get<DataState>(`/api/admin/restaurants/${id}/data`));
+    } catch (e) {
+      setError(errorText(e, 'Could not load the data section.'));
+    }
+  }, [id]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function run(path: string, body: unknown = {}) {
+    setBusy(true);
+    setError('');
+    try {
+      const out = await post<{ message: string }>(`/api/admin/restaurants/${id}/${path}`, body);
+      setNote(out.message);
+      setConfirm('');
+      setTyped('');
+      await load();
+      onChanged();
+    } catch (e) {
+      setError(errorText(e, 'That did not work.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!d) return error ? <Banner kind="error">{error}</Banner> : <Loading label="Loading data…" />;
+  const closed = d.status === 'archived' || d.status === 'deleted';
+  const canPurge = d.status === 'deleted' && d.deleteAfter !== null && new Date(d.deleteAfter) <= new Date();
+  return (
+    <section className="card pad stack" aria-label="Restaurant data">
+      <h2 className="section-title">Data</h2>
+      <p className="muted">Exports hold every table as CSV and JSON plus a GST summary, without PINs or device keys. Each download is logged.</p>
+      {note ? <Banner kind="ok">{note}</Banner> : null}
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      <div className="actions">
+        <button className="btn" disabled={busy} onClick={() => run('exports')}>
+          <Icon name="download" />
+          Make export
+        </button>
+      </div>
+      {d.exports.length ? (
+        <ul className="data-checks" aria-label="Exports">
+          {d.exports.map((x) => (
+            <li key={x.id}>
+              <Icon name="folder_zip" />
+              <span>
+                {istTime(x.createdAt)} · {bytes(x.sizeBytes)} · {x.kind === 'owner' ? 'by owner' : x.requestedBy} ·{' '}
+                {x.available && new Date(x.expiresAt) > new Date() ? (
+                  <a href={`/api/admin/restaurants/${id}/exports/${x.id}/download`}>Download</a>
+                ) : (
+                  <span className="muted">expired</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No exports yet.</p>
+      )}
+
+      <h3 className="section-title">Close or remove</h3>
+      {d.status === 'archived' ? <Banner kind="warn">Archived {d.archivedAt ? istTime(d.archivedAt) : ''}. Nobody can sign in, tills and QR codes are off; data is kept.</Banner> : null}
+      {d.status === 'deleted' ? (
+        <Banner kind="warn">
+          Deleted {d.deletedAt ? istTime(d.deletedAt) : ''}. It can be restored until {d.deleteAfter ? istTime(d.deleteAfter) : ''}; after that it can be removed for good.
+        </Banner>
+      ) : null}
+      {confirm === 'archive' ? (
+        <div className="stack">
+          <Banner kind="warn">Archive {d.name}? Owners and staff cannot sign in, tills stop and QR codes stop working. Data is kept and can be exported.</Banner>
+          <div className="actions">
+            <button className="btn danger" disabled={busy} onClick={() => run('archive')}>Yes, archive</button>
+            <button className="btn" onClick={() => setConfirm('')}>Cancel</button>
+          </div>
+        </div>
+      ) : confirm === 'delete' ? (
+        <div className="stack">
+          <Banner kind="warn">
+            Delete {d.name}? It closes like an archive and is removed for good after {d.deleteWindowDays} days unless restored. Make an export for the owner first.
+          </Banner>
+          <div className="actions">
+            <button className="btn danger" disabled={busy} onClick={() => run('delete')}>Yes, delete</button>
+            <button className="btn" onClick={() => setConfirm('')}>Cancel</button>
+          </div>
+        </div>
+      ) : confirm === 'purge' ? (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run('purge', { confirmName: typed });
+          }}
+        >
+          <Banner kind="error">This removes every order, bill and setting of {d.name} for good. It cannot be undone. {d.gstNote}</Banner>
+          <Field label={`Type ${d.name} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+          <div className="actions">
+            <button className="btn danger" type="submit" disabled={busy || typed.trim() !== d.name}>Remove for good</button>
+            <button className="btn" type="button" onClick={() => setConfirm('')}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <div className="actions">
+          {closed ? (
+            <button className="btn primary" disabled={busy} onClick={() => run('restore')}>
+              <Icon name="restore" />
+              Restore to active
+            </button>
+          ) : (
+            <button className="btn" onClick={() => setConfirm('archive')}>
+              <Icon name="archive" />
+              Archive
+            </button>
+          )}
+          {d.status !== 'deleted' ? (
+            <button className="btn danger" onClick={() => setConfirm('delete')}>
+              <Icon name="delete" />
+              Delete
+            </button>
+          ) : null}
+          {canPurge ? (
+            <button className="btn danger" onClick={() => setConfirm('purge')}>
+              <Icon name="delete_forever" />
+              Remove for good
+            </button>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ---------- import a restaurant from an export (Backups page, super admins) ----------
+
+export function ImportRestaurant() {
+  const [mode, setMode] = useState<'clone' | 'move'>('clone');
+  const [file, setFile] = useState<File | null>(null);
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [name, setName] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [codes, setCodes] = useState('');
+  const [error, setError] = useState('');
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [done, setDone] = useState<{ name: string; restaurantId: string; inviteLink: string; message: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) return setFields({ file: 'Choose the export zip to upload.' });
+    setBusy(true);
+    setError('');
+    setFields({});
+    const q = new URLSearchParams({ mode, ownerEmail, ...(mode === 'clone' ? { name, gstin, codes } : {}) });
+    try {
+      const res = await fetch(`/api/admin/imports?${q}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/zip' }, body: file });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(body?.error?.message ?? 'The import did not work. Try again in a moment.');
+        setFields(body?.error?.fields ?? {});
+      } else setDone(body);
+    } catch {
+      setError('Could not reach TableOS. Check the internet connection, then try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card pad stack" aria-label="Import a restaurant">
+      <h2 className="section-title">Import a restaurant</h2>
+      <p className="muted">
+        From a TableOS export. Clone sets up a new restaurant with the same menu and tables (new codes). Move brings the whole restaurant, with its
+        bills, from another TableOS server. Staff set new PINs; the owner gets a new invite.
+      </p>
+      {done ? (
+        <Banner kind="ok">
+          {done.message} <a href={`/restaurants/${done.restaurantId}`}>Open {done.name}</a>. Invite link: <span className="data-loc">{done.inviteLink}</span>
+        </Banner>
+      ) : null}
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      <form className="stack" onSubmit={submit}>
+        <div className="field">
+          <label htmlFor="imp-mode">How</label>
+          <select id="imp-mode" value={mode} onChange={(e) => setMode(e.target.value as 'clone' | 'move')}>
+            <option value="clone">Clone (new restaurant, menu and tables)</option>
+            <option value="move">Move (whole restaurant, same codes)</option>
+          </select>
+        </div>
+        <div className={`field${fields.file ? ' has-error' : ''}`}>
+          <label htmlFor="imp-file">Export file (.zip)</label>
+          <input id="imp-file" type="file" accept=".zip,application/zip" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          {fields.file ? <p className="field-error">{fields.file}</p> : null}
+        </div>
+        <Field label="Owner email (gets a new invite)" type="email" value={ownerEmail} error={fields.ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} />
+        {mode === 'clone' ? (
+          <>
+            <Field label="New restaurant name" value={name} error={fields.name} onChange={(e) => setName(e.target.value)} />
+            <Field label="GSTIN" value={gstin} error={fields.gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} />
+            <Field label="New outlet code(s), comma separated" value={codes} error={fields.outletCodes} onChange={(e) => setCodes(e.target.value.toUpperCase())} />
+          </>
+        ) : null}
+        <div className="actions">
+          <button className="btn primary" type="submit" disabled={busy}>
+            <Icon name="upload" />
+            Import
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
