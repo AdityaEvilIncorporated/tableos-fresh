@@ -91,6 +91,8 @@ export async function startServer(opts: AppOptions & { port?: number; host?: str
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { migrate } = await import('../db/migrate.ts');
+  // Refuse to start in production without the key that signs the Windows apps' feature snapshots.
+  (await import('../core/feature-signing.ts')).signingKey();
   if (process.env.DATABASE_URL) await migrate();
   const { port, close } = await startServer();
   const { startOutbox } = await import('./mailer.ts');

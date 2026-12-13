@@ -16,6 +16,7 @@ import { WRONG_LOGIN, assertSignInAllowed, noteSignInFailure } from './auth.ts';
 import { ownerHome, ownerOutlets } from './pos.ts';
 import { assertOn, featuresFor } from '../../services/features.ts';
 import { guardedInHandler } from '../middleware/features.ts';
+import { issueEntitlements, noteAppliedAfterOff } from '../../services/entitlements.ts';
 
 const MAX_BATCH = 500;
 
@@ -116,6 +117,7 @@ export function hubCloudRoutes() {
       return registerHub(db, { restaurantId: home.restaurant_id, outletId: home.outlet_id, name, tokenHash: tokenHash(token), now });
     });
     const snapshot = await withTenant({ restaurantId: home.restaurant_id, outletId: home.outlet_id }, (db) => buildSnapshot(db, home.outlet_id, terminalId, c.get('clock').now()));
+    snapshot.entitlements = await issueEntitlements(getOwnerPool(), { restaurantId: home.restaurant_id, outletId: home.outlet_id, terminalId }, now);
     const old = oldPc as { queueSize: number | null } | null;
     const unsent = old?.queueSize ? ` The old PC had ${old.queueSize} changes not yet sent. If it can still start, connect it to the internet once: it hands them to TableOS support to check.` : '';
     return c.json({ token, terminalId, snapshot, oldPc, message: mode === 'connect' ? 'This PC is connected.' : `This outlet is restored on this PC.${unsent}` }, 201);
@@ -127,8 +129,11 @@ export function hubCloudRoutes() {
 
   r.get('/hub/snapshot', async (c) => {
     const hub = await hubOf(c);
-    await seen(hub, c.get('clock').now());
-    return c.json(await withTenant(hub, (db) => buildSnapshot(db, hub.outletId, hub.terminalId, c.get('clock').now())));
+    const now = c.get('clock').now();
+    await seen(hub, now);
+    const snapshot = await withTenant(hub, (db) => buildSnapshot(db, hub.outletId, hub.terminalId, now));
+    snapshot.entitlements = await issueEntitlements(getOwnerPool(), hub, now);
+    return c.json(snapshot);
   });
 
   r.post('/sync/push', async (c) => {
@@ -137,8 +142,12 @@ export function hubCloudRoutes() {
     const changes = body.changes;
     if (!Array.isArray(changes)) throw badRequest('Send changes as a list.', 'invalid_sync');
     if (changes.length > MAX_BATCH) throw badRequest(`Send at most ${MAX_BATCH} changes at a time.`, 'batch_too_large');
-    const { closedShifts, ...out } = await withTenant(hub, (db) => applyPush(db, hub, changes as SyncChange[]));
-    await seen(hub, c.get('clock').now());
+    const now = c.get('clock').now();
+    // Never refused because a switch changed meanwhile: applied, and noted in the activity log (spec section 4).
+    const features = await featuresFor(getOwnerPool(), { restaurantId: hub.restaurantId, outletId: hub.outletId }, now);
+    const { closedShifts, offUses, ...out } = await withTenant(hub, (db) => applyPush(db, hub, changes as SyncChange[], features));
+    if (offUses.length) await noteAppliedAfterOff(getOwnerPool(), hub, offUses, now);
+    await seen(hub, now);
     for (const s of closedShifts) await queueDaySummary(hub.outletId, s.businessDate);
     return c.json(out);
   });
@@ -149,7 +158,8 @@ export function hubCloudRoutes() {
     await seen(hub, now);
     const status = parseHubStatus(c.req.header('x-tableos-hub-status'));
     if (status) await withTenant(hub, (db) => recordHubStatus(db, hub, status, now));
-    return c.json(await withTenant(hub, (db) => pullChanges(db, hub.outletId, c.req.query('version') || undefined, now)));
+    const pull = await withTenant(hub, (db) => pullChanges(db, hub.outletId, c.req.query('version') || undefined, now));
+    return c.json({ ...pull, entitlements: await issueEntitlements(getOwnerPool(), hub, now) });
   });
 
   // A replaced PC hands over what it never sent. Nothing is applied; support reviews it (C6).

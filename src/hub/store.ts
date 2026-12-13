@@ -1,4 +1,5 @@
 import type { SqliteDb } from '../db/sqlite.ts';
+import type { SignedEntitlements } from '../shared/entitlements.ts';
 import {
   CATALOG_TABLES, CONFLICT_KEY, COUNTER_COLUMN, COUNTER_TABLES, OPERATIONAL_TABLES, PARTIAL_PUSH, PUSH_TABLES, type Snapshot,
 } from '../db/sync-tables.ts';
@@ -6,7 +7,8 @@ import {
 /** Settings the hub keeps in its own database, so a backup carries them too. */
 export type MetaKey =
   | 'server_url' | 'token' | 'terminal_id' | 'restaurant_id' | 'outlet_id' | 'pairing_code'
-  | 'catalog_version' | 'needs_resync' | 'replaced' | 'applying' | 'last_sync_at' | 'sync_epoch' | 'orphans_sent';
+  | 'catalog_version' | 'needs_resync' | 'replaced' | 'applying' | 'last_sync_at' | 'sync_epoch' | 'orphans_sent'
+  | 'entitlements' | 'entitlements_received_at' | 'entitlements_seen' | 'clock_high_water';
 
 export function getMeta(db: SqliteDb, key: MetaKey): string | null {
   const r = db.prepare('SELECT value FROM hub_meta WHERE key = ?').get(key) as { value: string | null } | undefined;
@@ -121,6 +123,7 @@ export interface Pull {
   catalog: Record<string, Record<string, unknown>[]> | null;
   qrOrders: Record<string, unknown>[];
   counters: Record<string, Record<string, unknown>[]>;
+  entitlements?: SignedEntitlements;
 }
 
 /** Apply what the cloud owns: restaurant status, printer settings when newer, catalog, new QR orders and counters. */
