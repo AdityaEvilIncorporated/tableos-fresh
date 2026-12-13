@@ -7,6 +7,7 @@ Ids are derived from stable keys (`src/db/seed-data.ts`), so the SQLite hub
 | What | Value |
 |---|---|
 | Admin | `admin@tableos.test` / `demo-admin-pass`, role admin, TOTP on. Authenticator key (base32): `ADMIN_TOTP_BASE32` in `src/db/seed-data.ts` (SHA-1, 6 digits, 30 s) |
+| Support admin | `support@tableos.test` / `demo-support-pass`, admin role Support, same authenticator key. Seeding again turns both admins on and puts their roles back (super admin, support). |
 | Demo Dhaba (DEMO) | 12 MG Road, Bengaluru 560001 · GSTIN 29ABCDE1234F1Z5 · FSSAI 11223344556677 · printer virtual, no hub |
 | DEMO owner | `owner@demo.test` / `demo-owner-pass`, staff Priya PIN 9999 |
 | DEMO staff | Arjun cashier 1111 · Meera manager 2222 · Ravi waiter 3333 |
