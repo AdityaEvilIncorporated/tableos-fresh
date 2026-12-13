@@ -42,7 +42,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
         method,
         credentials: 'same-origin',
         headers: Object.keys(headers).length ? headers : undefined,
-        body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+        body: body === undefined ? undefined : typeof body === 'string' || body instanceof Blob ? body : JSON.stringify(body),
       });
     } catch {
       res = undefined;
@@ -72,6 +72,8 @@ export const patch = <T = any>(p: string, b: unknown = {}) => api<T>('PATCH', p,
 export const put = <T = any>(p: string, b: unknown = {}) => api<T>('PUT', p, b);
 export const del = <T = any>(p: string) => api<T>('DELETE', p);
 export const postCsv = <T = any>(p: string, text: string) => api<T>('POST', p, text, 'text/csv');
+/** Send a file as it is (an Excel file, a menu photo). */
+export const postFile = <T = any>(p: string, file: Blob, type = file.type || 'application/octet-stream') => api<T>('POST', p, file, type);
 
 export interface Me {
   kind: 'staff' | 'user';
