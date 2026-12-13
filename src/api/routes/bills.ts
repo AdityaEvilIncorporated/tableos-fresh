@@ -5,6 +5,7 @@ import { withTenant } from '../../db/tenant.ts';
 import { issueBill, listApprovals, listBills, previewBill, readBill, recordPayment, refundBill, voidBill } from '../../services/billing.ts';
 import type { AppEnv } from '../app.ts';
 import { operational, requirePos } from '../middleware/pos.ts';
+import { planWritable } from '../middleware/pos.ts';
 import { scope } from './orders.ts';
 
 export const body = async (c: Context) => {
@@ -32,7 +33,7 @@ export function billRoutes() {
     const b = await body(c);
     return c.json(await withTenant(s, (db) => previewBill(db, s, c.req.param('id'), b)));
   });
-  r.post('/tables/:id/bill', issue, operational, async (c) => {
+  r.post('/tables/:id/bill', issue, operational, planWritable, async (c) => {
     const s = scope(c);
     if (hubContext()?.billingBlocked()) throw new AppError(409, 'resync_needed', RESYNC_NEEDED);
     const b = await body(c);

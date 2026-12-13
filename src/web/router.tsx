@@ -42,6 +42,7 @@ const AuditPage = page(() => import('./admin/AdminPages.tsx'), 'AuditPage');
 const AdminBackupsPage = page(() => import('./admin/DataPages.tsx'), 'BackupsPage');
 const AdminHealthPage = page(() => import('./admin/DataPages.tsx'), 'HealthPage');
 const TemplatesRoute = page(() => import('./admin/Restaurants.tsx'), 'TemplatesRoute');
+const PlansRoute = page(() => import('./admin/Restaurants.tsx'), 'PlansRoute');
 const AdminGateLazy = lazy(async () => {
   const m = await import('./admin/Restaurants.tsx');
   return { default: m.AdminGate as ComponentType<{ children: ReactNode }> };
@@ -129,6 +130,7 @@ function PosShell() {
               </div>
             ) : null}
             {session.me?.app === 'hub' ? <OnlineOnlyNote /> : null}
+            <PlanBanner enabled={Boolean(session.me?.staff)} />
             {session.me?.app !== 'hub' && session.me?.outlet?.windowsApp ? (
               <div className="ban wn" role="note">
                 <Icon name="desktop_windows" /> {VIEW_ONLY_MESSAGE}
@@ -145,6 +147,29 @@ function PosShell() {
         );
       }}
     </PosSessionProvider>
+  );
+}
+
+/** Trial ending, grace or read only (docs/v2-spec.md section 4). Read again on every screen change. */
+function PlanBanner({ enabled }: { enabled: boolean }) {
+  const { pathname } = useLocation();
+  const [b, setB] = useState<{ kind: 'warn' | 'error'; text: string } | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let stop = false;
+    fetch('/api/plan', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((x) => !stop && setB(x?.banner ?? null))
+      .catch(() => {});
+    return () => {
+      stop = true;
+    };
+  }, [enabled, pathname]);
+  if (!b) return null;
+  return (
+    <div className={`ban ${b.kind === 'error' ? 'er' : 'wn'}`} role={b.kind === 'error' ? 'alert' : 'note'} aria-label="Plan">
+      <Icon name={b.kind === 'error' ? 'lock' : 'event'} /> {b.text}
+    </div>
   );
 }
 
@@ -392,6 +417,7 @@ export function AppRoutes() {
         <Route path="/admin/backups" element={<AdminGate><AdminBackupsPage /></AdminGate>} />
         <Route path="/admin/health" element={<AdminGate><AdminHealthPage /></AdminGate>} />
         <Route path="/admin/templates" element={<AdminGate><TemplatesRoute /></AdminGate>} />
+        <Route path="/admin/plans" element={<AdminGate><PlansRoute /></AdminGate>} />
       </Route>
       <Route element={<KdsShell />}>
         <Route path="/kds" element={<KdsPage />} />

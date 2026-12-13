@@ -65,7 +65,7 @@ export function checkRestaurant(body: Record<string, unknown>): NewRestaurant {
     ownerPhone: phoneRaw ? normalisePhone(phoneRaw) : null,
     city: s('city') || null,
     outletName: s('outletName'),
-    planId: s('planId') || 'starter',
+    planId: s('planId') || 'growth',
     templateKey: s('templateKey') || null,
     draft: body.draft === true,
     existingOwner: body.existingOwner === true,

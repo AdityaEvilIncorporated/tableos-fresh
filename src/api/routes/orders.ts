@@ -6,6 +6,7 @@ import {
 } from '../../services/orders.ts';
 import type { AppEnv } from '../app.ts';
 import { operational, posOf, requirePos } from '../middleware/pos.ts';
+import { planWritable } from '../middleware/pos.ts';
 
 const body = async (c: Context) => {
   const text = await c.req.text();
@@ -42,7 +43,7 @@ export function orderRoutes() {
     const s = scope(c);
     return c.json(await withTenant(s, (db) => readOrder(db, s.outletId, c.req.param('id'))));
   });
-  r.post('/tables/:id/items', take, operational, async (c) => {
+  r.post('/tables/:id/items', take, operational, planWritable, async (c) => {
     const s = scope(c);
     const b = await body(c);
     const out = await withTenant(s, (db) => addItem(db, s, c.req.param('id'), b));

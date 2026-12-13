@@ -8,6 +8,7 @@ import { withTenant } from '../../db/tenant.ts';
 import { getAuth } from '../../server/auth.ts';
 import { SUSPENDED_SIGN_IN } from '../../services/restaurants.ts';
 import { checkPin } from '../../services/staff.ts';
+import { READ_ONLY_MESSAGE, assertWithinLimit, subscriptionOf } from '../../services/plans.ts';
 import type { AppEnv } from '../app.ts';
 import {
   PAIRING_NEEDED, STAFF_COOKIE, STAFF_SESSION_HOURS, TERMINAL_COOKIE, clearPosCookie, newToken, requirePos, resolvePos, setPosCookie, tokenHash, type PosContext,
@@ -93,6 +94,7 @@ export function posRoutes() {
     if (home.status !== 'active' && home.status !== 'draft') throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
     const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 40) : 'Browser';
     const now = c.get('clock').now();
+    await assertWithinLimit(getOwnerPool(), home.restaurant_id, 'tills', now);
     const token = newToken();
     const tenant = { restaurantId: home.restaurant_id, outletId: home.outlet_id };
     const terminalId = await withTenant(tenant, async (db) => {
@@ -113,6 +115,21 @@ export function posRoutes() {
       },
       201,
     );
+  });
+
+  /** The restaurant's plan for the POS banner (null = no plan, nothing to show). */
+  r.get('/plan', requirePos(undefined, { terminalOnly: true }), async (c) => {
+    const pos = c.get('pos')!;
+    c.header('cache-control', 'no-store');
+    if (hubContext()) {
+      // The Windows app knows only the state the cloud sent at the last sync.
+      const ro = pos.planState === 'read_only';
+      return c.json({ plan: null, status: ro ? 'read_only' : null, banner: ro ? { kind: 'error', text: READ_ONLY_MESSAGE } : null });
+    }
+    const sub = await subscriptionOf(getOwnerPool(), pos.restaurantId, c.get('clock').now());
+    c.header('cache-control', 'no-store');
+    if (!sub) return c.json({ plan: null, status: null, banner: null });
+    return c.json({ plan: { id: sub.plan.id, name: sub.plan.name }, status: sub.status, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd, banner: sub.banner });
   });
 
   /** Outlets the signed-in owner can open a till at, for the choice after sign-in. */

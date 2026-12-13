@@ -10,6 +10,7 @@ import {
 } from '../../services/sync.ts';
 import type { SyncChange } from '../../db/sync-tables.ts';
 import type { AppEnv } from '../app.ts';
+import { assertWithinLimit } from '../../services/plans.ts';
 import { newToken, tokenHash } from '../middleware/pos.ts';
 import { WRONG_LOGIN, assertSignInAllowed, noteSignInFailure } from './auth.ts';
 import { ownerHome, ownerOutlets } from './pos.ts';
@@ -94,7 +95,10 @@ export function hubCloudRoutes() {
     const token = newToken();
     let oldPc: { name: string; lastSeenAt: string | null; queueSize: number | null } | null = null;
     const terminalId = await asAdmin(async (db) => {
-      if (mode === 'connect') await assertConnectable(db, home.outlet_id);
+      if (mode === 'connect') {
+        await assertConnectable(db, home.outlet_id);
+        await assertWithinLimit(db, home.restaurant_id, 'tills', now);
+      }
       else {
         await db.query(`SELECT 1 FROM outlets WHERE id = $1 FOR UPDATE`, [home.outlet_id]);
         const was = await db.query(
@@ -107,7 +111,7 @@ export function hubCloudRoutes() {
       }
       return registerHub(db, { restaurantId: home.restaurant_id, outletId: home.outlet_id, name, tokenHash: tokenHash(token), now });
     });
-    const snapshot = await withTenant({ restaurantId: home.restaurant_id, outletId: home.outlet_id }, (db) => buildSnapshot(db, home.outlet_id, terminalId));
+    const snapshot = await withTenant({ restaurantId: home.restaurant_id, outletId: home.outlet_id }, (db) => buildSnapshot(db, home.outlet_id, terminalId, c.get('clock').now()));
     const old = oldPc as { queueSize: number | null } | null;
     const unsent = old?.queueSize ? ` The old PC had ${old.queueSize} changes not yet sent. If it can still start, connect it to the internet once: it hands them to TableOS support to check.` : '';
     return c.json({ token, terminalId, snapshot, oldPc, message: mode === 'connect' ? 'This PC is connected.' : `This outlet is restored on this PC.${unsent}` }, 201);
@@ -119,7 +123,7 @@ export function hubCloudRoutes() {
   r.get('/hub/snapshot', async (c) => {
     const hub = await hubOf(c);
     await seen(hub, c.get('clock').now());
-    return c.json(await withTenant(hub, (db) => buildSnapshot(db, hub.outletId, hub.terminalId)));
+    return c.json(await withTenant(hub, (db) => buildSnapshot(db, hub.outletId, hub.terminalId, c.get('clock').now())));
   });
 
   r.post('/sync/push', async (c) => {
@@ -140,7 +144,7 @@ export function hubCloudRoutes() {
     await seen(hub, now);
     const status = parseHubStatus(c.req.header('x-tableos-hub-status'));
     if (status) await withTenant(hub, (db) => recordHubStatus(db, hub, status, now));
-    return c.json(await withTenant(hub, (db) => pullChanges(db, hub.outletId, c.req.query('version') || undefined)));
+    return c.json(await withTenant(hub, (db) => pullChanges(db, hub.outletId, c.req.query('version') || undefined, now)));
   });
 
   // A replaced PC hands over what it never sent. Nothing is applied; support reviews it (C6).

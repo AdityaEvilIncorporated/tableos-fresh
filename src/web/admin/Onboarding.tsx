@@ -105,7 +105,7 @@ export function usePlansAndTemplates() {
 
 const EMPTY = {
   name: '', ownerName: '', ownerPhone: '', ownerEmail: '', city: '', address: '', gstin: '', fssai: '', outletName: '', outletCode: '',
-  planId: 'starter', templateKey: '',
+  planId: 'growth', templateKey: '',
 };
 export type QuickForm = typeof EMPTY;
 

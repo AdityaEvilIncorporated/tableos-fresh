@@ -35,7 +35,7 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 | 1 | Control center v2 | feat/v2-control-center | in review | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
 | 2 | Multi-outlet | feat/v2-multi-outlet | merged (PR #12) | unit 179, acceptance 92, e2e 47, hub 14, Windows job + multi-outlet hub test | Chain menu with outlet prices, outlet switcher, owner dashboard, reports and compare across outlets, copy and share menus, Add outlet, owners with several restaurants. See Multi-outlet below. |
 | 3 | Onboarding v2 | (onboarding track Part B) | in progress | | Built with Part B items 1, 2, 5, 6, 8; see Fast onboarding below |
-| 4 | Plans and subscriptions | feat/v2-plans | not started | | After Part B item 1 |
+| 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 267, acceptance 98, e2e 59, hub 14 | See Plans and subscriptions below |
 | 5 | KDS | feat/v2-kds | done, PR #15 | unit 220, acceptance 96, e2e 53, hub 14, Windows job + KDS hub test | Stations per outlet, one KOT per station, board New/Preparing/Ready/Served with timers, Late, sound, live updates (SSE), kitchen staff role, waiters see Ready, works on the Windows app offline. See KDS below. |
 | 6 | Support and usage health | feat/v2-support | not started | | |
 | 7 | Extra POS features | feat/v2-pos-extras | not started | | |
@@ -46,8 +46,8 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 | # | Piece | Branch | Status | Tests | Notes |
 |---|---|---|---|---|---|
 | B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | merged (PR #13) | unit 208, acceptance 96, e2e 50, hub 14 | See below |
-| 4 | Plans and subscriptions | feat/v2-plans | not started | | |
-| B3 | Fast menu import | feat/v2-menu-import | in review | unit 231, acceptance 96, e2e 56, hub 14 | See below |
+| 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 267, acceptance 98, e2e 59, hub 14 | See below |
+| B3 | Fast menu import | feat/v2-menu-import | merged (PR #18) | unit 271, acceptance 98, e2e 60, hub 14 | See below |
 | B4 | Bulk setup | feat/v2-bulk-setup | not started | | |
 | B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
 | B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | not started | | |
@@ -66,6 +66,13 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 - Roles: super admin and onboarding agent create; support gets the v2 refusal; agents only view as owner on restaurants assigned to them. Seed adds `agent@tableos.test` / `demo-agent-pass`.
 - Screens: Add restaurant form (desktop and 360 px), invite card with QR and WhatsApp, Onboarding card on the restaurant page (draft actions, send invite again), Templates screen.
 - Tests: `src/api/onboarding-v2.test.ts`, `tests/acceptance/onboarding-v2/create.spec.ts`, `tests/e2e/onboarding-v2.spec.ts` (axe at 360 and 1366 px). Windows job: hub schema change only (columns), covered by the existing hub tests.
+
+### Plans and subscriptions (feat/v2-plans)
+- Plans page (/admin/plans): Starter, Growth, Chain with limits and price; super admins edit. Plan card on each restaurant: status, usage against limits, change plan, extend trial, invoices.
+- Trial (14 days) starts at go-live; then grace (7 days, banner on the POS), then read only: new orders, bills and QR accepts are refused (403 plan_read_only); viewing, reprints and closing shifts still work. The Windows app gets the state at each sync.
+- Limits: tills, staff and outlets checked when adding one (403 plan_limit with a plain message).
+- No payment gateway: invoices (TOS/<year>/<number>) and Mark paid record a manual payment through the same function a gateway will call later (payment_records.source).
+- Usage snapshot every hour for the usage history.
 
 ## Control center v2
 Built on `feat/v2-control-center` (13 Dec 2026). Spec: docs/v2-spec.md section 1.
@@ -292,6 +299,7 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Multi-outlet: giving an existing owner account a second restaurant needs the admin to tick "Owner already uses TableOS"; without it the v1 "email already exists" refusal stands.
 - Multi-outlet: a manager can move a till only with an owner or manager PIN of the target outlet (staff records are not linked across outlets).
 - Multi-outlet: the owner menu screen asks for hidden chain items (`/api/menu?all=1`) only when the restaurant has more than one outlet.
+- Plans: a restaurant with no subscription row (created before plans) has no limits and never goes read only; changing its plan creates one. Limits count tills seen in the last 30 days, not revoked ones. Agents may change plan or extend trial only before go-live; invoices are for super admin and support; Mark paid is super admin only.
 - Database: one PR for C2–C4 (they share the run log, restore code and admin screens).
 - Database: `migrate-copy` runs acceptance on a second database without demo data because a locked print test depends on order of data.
 - Database: a clone import brings menu and tables only; a move brings everything, staff come inactive without PINs and the owner gets a new invite.
@@ -310,6 +318,7 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - KDS: ticket taps are not written to the activity log (like sends); station settings are. On an outlet with the Windows app, the cloud board is view-only like orders.
 - KDS: the role table on Staff keeps its four columns; kitchen staff are explained in a line under it.
 - Menu import: .xlsx is read and the sample written by a small built-in reader (src/core/xlsx.ts), no new parsing dependency. Old .xls files are not read; save as .xlsx or CSV. The photo reader uses the official Anthropic SDK (loaded only on the cloud server when a photo is sent) with model claude-opus-5-5 (MENU_EXTRACT_MODEL overrides) and server-side refusal fallback. Column matches are remembered in the browser (per agent's device), not on the server. A list line without a price is a category heading only if it ends with a colon or the next line has a price; otherwise it is an item to price.
+- The hourly usage meter runs only in production (or with USAGE_METER=on): on a test server it wrote rows while the seed idempotency test compared row counts.
 
 ## Blocked
 Nothing yet.
