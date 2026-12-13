@@ -22,6 +22,7 @@ export const ADMIN_TOTP_BASE32 = base32Encode(Buffer.from(ADMIN_TOTP_RAW, 'utf8'
 export const SEED_ADMIN = { email: 'admin@tableos.test', password: 'demo-admin-pass', name: 'TableOS Admin' };
 /** A support admin (control center v2): same authenticator key as the super admin. */
 export const SEED_SUPPORT_ADMIN = { email: 'support@tableos.test', password: 'demo-support-pass', name: 'TableOS Support' };
+export const SEED_AGENT_ADMIN = { email: 'agent@tableos.test', password: 'demo-agent-pass', name: 'TableOS Onboarding' };
 
 export type Role = 'owner' | 'manager' | 'cashier' | 'waiter';
 

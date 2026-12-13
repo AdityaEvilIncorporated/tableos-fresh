@@ -8,9 +8,9 @@ import { sha256 } from '../db/seed-data.ts';
  * Create an admin without a password and return a one-time setup link (valid 24 hours).
  * If the admin exists, a fresh link is issued. Pass `token` to choose the token (go-live does).
  */
-export async function createAdmin(opts: { email: string; baseUrl: string; token?: string; databaseUrl?: string; now?: Date; role?: 'super_admin' | 'support' }) {
+export async function createAdmin(opts: { email: string; baseUrl: string; token?: string; databaseUrl?: string; now?: Date; role?: 'super_admin' | 'support' | 'agent' }) {
   const role = opts.role ?? 'super_admin';
-  if (role !== 'super_admin' && role !== 'support') throw new Error(`Role must be super_admin or support, not "${String(role)}".`);
+  if (role !== 'super_admin' && role !== 'support' && role !== 'agent') throw new Error(`Role must be super_admin, support or agent, not "${String(role)}".`);
   const email = opts.email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error(`"${opts.email}" is not an email address. Pass --email name@example.com.`);
   const token = opts.token ?? randomBytes(24).toString('base64url');
@@ -59,7 +59,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(2);
   }
   const baseUrl = process.env.PUBLIC_BASE_URL ?? process.env.BETTER_AUTH_URL ?? `http://localhost:${process.env.PORT ?? 3000}`;
-  createAdmin({ email, baseUrl, token: arg('token') ?? process.env.ADMIN_SETUP_TOKEN, role: (arg('role') ?? 'super_admin') as 'super_admin' | 'support' })
+  createAdmin({ email, baseUrl, token: arg('token') ?? process.env.ADMIN_SETUP_TOKEN, role: (arg('role') ?? 'super_admin') as 'super_admin' | 'support' | 'agent' })
     .then((r) => console.log(r.message))
     .catch((e) => {
       console.error(e.message);
