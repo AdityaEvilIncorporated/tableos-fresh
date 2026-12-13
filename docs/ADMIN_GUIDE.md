@@ -44,7 +44,7 @@ accounts and looking after the server. Setting up the server for the first time 
 ## 4. Helping an owner
 | Owner says | What to do |
 |---|---|
-| Forgot password | There is no password reset in 0.1.0 (known limit). Until it is added, a developer has to set a new password hash for the owner's account. Tills already signed in keep working, and staff still switch by PIN. |
+| Forgot password | There is no password reset in this version (known limit). Until it is added, a developer has to set a new password hash for the owner's account. Tills already signed in keep working, and staff still switch by PIN. |
 | Forgot their PIN | The owner changes any PIN on **Staff**, including their own while signed in with email and password. |
 | Staff member locked out | Wait 5 minutes after 5 wrong PINs; the owner can set a new PIN on **Staff**. |
 | QR ordering says unavailable | A till for the outlet must be open in a browser (it checks in every 30 seconds), or the Windows app must be online. |

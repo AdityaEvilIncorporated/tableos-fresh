@@ -16,7 +16,7 @@ Never put them in the repository, a `.env` file you commit, or a chat.**
 | Optional: an **SMTP email account** (for example Google Workspace or Gmail with an app password, Zoho Mail, Brevo, Amazon SES) | Emailing owner invite links and the owner's day summary at shift close. Without it, you copy invite links by hand and no summaries are emailed. | Usually free at this volume. |
 | Optional: a **Windows 10/11 PC** at each outlet that needs offline billing, and an **80 mm network (LAN/Wi-Fi) ESC/POS printer** | The TableOS Windows app and printed KOTs and bills. Without the app, use the virtual printer (on-screen previews). | Hardware only. |
 
-No payment gateway, SMS or WhatsApp account is needed in 0.1.0.
+No payment gateway, SMS or WhatsApp account is needed in this version.
 
 ## 2. Every setting, and who sets it
 | Setting | What it is | Who sets it | Where |
@@ -87,8 +87,8 @@ Cloud Run → `tableos` → Logs.
 1. GitHub → this repository → Settings → Secrets and variables → Actions → **Variables** → New repository variable:
    name `TABLEOS_DEFAULT_SERVER_URL`, value your `TableOS is live at` address.
 2. Actions → **Windows app** → Run workflow (branch `main`). When it finishes, download the `TableOS-Setup` artifact
-   (`TableOS-Setup-<version>.exe`) from the run page. A GitHub release also carries the installer, but only one built after step 1
-   has your address filled in; with an older one, type the address on the first-run screen.
+   (`TableOS-Setup-<version>.exe`) from the run page. A GitHub release (Actions → **Release**) also carries the installer, but only
+   one built after step 1 has your address filled in; with an older one, type the address on the first-run screen.
 3. On the billing PC run the installer. It is not code-signed, so Windows SmartScreen shows "Windows protected your PC":
    choose **More info → Run anyway**.
 4. First run: server address (pre-filled), owner email and password → `Connect this PC`. Allow TableOS through the Windows

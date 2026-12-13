@@ -49,7 +49,7 @@ The installer's first-run screen is prefilled from the GitHub repository variabl
 
 1. In GitHub: Settings > Secrets and variables > Actions > Variables > New repository variable.
    Name `TABLEOS_DEFAULT_SERVER_URL`, value the `TableOS is live at` URL.
-2. Actions > "Windows app" > Run workflow. Download `TableOS-Setup-0.1.0.exe` from the run's artifacts.
+2. Actions > "Windows app" > Run workflow. Download `TableOS-Setup-<version>.exe` from the run's artifacts.
 
 An installer built before that step still works: type the live URL into the first-run screen's Server address.
 
