@@ -23,7 +23,7 @@ export const SEED_ADMIN = { email: 'admin@tableos.test', password: 'demo-admin-p
 /** A support admin (control center v2): same authenticator key as the super admin. */
 export const SEED_SUPPORT_ADMIN = { email: 'support@tableos.test', password: 'demo-support-pass', name: 'TableOS Support' };
 
-export type Role = 'owner' | 'manager' | 'cashier' | 'waiter';
+export type Role = 'owner' | 'manager' | 'cashier' | 'waiter' | 'kitchen';
 
 export interface SeedItem {
   name: string;
