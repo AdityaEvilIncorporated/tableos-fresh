@@ -135,6 +135,11 @@ Use it when billing must continue without internet.
   6-digit pairing code once, then switch user by PIN. This works with the internet down as long as the router is on.
 - **While the Windows app is connected**, the browser POS shows orders, bills and shifts as view-only. Menu, tables, staff and
   printer settings are still changed in the browser POS while online.
+- **Your features offline**: each sync gives the PC a signed list of the features your plan includes, good for 14 days without
+  internet. With 3 days or less left a yellow note asks you to connect. After 14 days offline the PC runs the Basic level and
+  shows `Reconnect to the internet to renew your features`: open bills can still be paid, voided and printed and the open shift
+  closed, but anything above Basic (like opening a new shift or a discount) waits until the PC syncs once. Changing the PC's
+  clock does not change this. QR ordering needs the internet and pauses while the PC is offline.
 - **Backups** are made on start, every 30 minutes and on close (the last 14 are kept). `Restore from backup` replaces the PC's data
   with the chosen backup; connect to the internet once afterwards so invoice numbers continue correctly.
 
@@ -149,6 +154,8 @@ Every message says what to do next. Common ones:
 | `No shift is open. Open a shift first.` | Open a shift on **Shift**. |
 | `Network printing works only from the TableOS Windows app …` | Switch **Printer** to Virtual, or install the Windows app. |
 | `Ordering is unavailable right now. Please ask the staff.` (guest page) | Open a till for the outlet, or check the Windows app is online. |
+| `Reconnect to the internet to renew your features …` (Windows app) | Connect the billing PC to the internet; features come back at the next sync (within 15 seconds). |
+| `… is paused until this PC reconnects to the internet to renew your features.` | Same: connect the billing PC to the internet once. |
 | `This restaurant is suspended …` | Contact TableOS support. Open bills can still be finished. |
 
 ## Several outlets

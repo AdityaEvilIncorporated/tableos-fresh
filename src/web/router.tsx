@@ -136,6 +136,7 @@ function PosShell() {
             ) : null}
             {session.me?.app === 'hub' ? <OnlineOnlyNote /> : null}
             <PlanBanner enabled={Boolean(session.me?.staff)} />
+            <HubFeaturesBanner enabled={session.me?.app === 'hub' && Boolean(session.me?.staff)} />
             {session.me?.staff?.role === 'owner' && session.me?.app !== 'hub' ? (
               <Suspense fallback={null}>
                 <SetupBanner />
@@ -179,6 +180,36 @@ function PlanBanner({ enabled }: { enabled: boolean }) {
   return (
     <div className={`ban ${b.kind === 'error' ? 'er' : 'wn'}`} role={b.kind === 'error' ? 'alert' : 'note'} aria-label="Plan">
       <Icon name={b.kind === 'error' ? 'lock' : 'event'} /> {b.text}
+    </div>
+  );
+}
+
+/**
+ * Windows app only: the signed feature snapshot ran out (Basic until it reconnects) or runs out within a few days.
+ * Read again on every screen change and every minute.
+ */
+function HubFeaturesBanner({ enabled }: { enabled: boolean }) {
+  const { pathname } = useLocation();
+  const [b, setB] = useState<{ kind: 'warning' | 'error'; text: string } | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let stop = false;
+    const load = () =>
+      fetch('/api/hub/status', { credentials: 'same-origin' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((x) => !stop && x && setB(x.features?.banner ?? null))
+        .catch(() => {});
+    void load();
+    const t = window.setInterval(load, 60_000);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+    };
+  }, [enabled, pathname]);
+  if (!enabled || !b) return null;
+  return (
+    <div className={`ban ${b.kind === 'error' ? 'er' : 'wn'}`} role={b.kind === 'error' ? 'alert' : 'note'} aria-label="Features">
+      <Icon name={b.kind === 'error' ? 'cloud_off' : 'event'} /> {b.text}
     </div>
   );
 }

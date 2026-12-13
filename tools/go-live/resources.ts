@@ -27,7 +27,7 @@ export const NAMES = {
   backupJob: 'tableos-backup',
   backupSchedule: 'tableos-nightly-backup',
   backupServiceAccount: 'tableos-backup',
-  secrets: { dbUrl: 'tableos-database-url', appDbUrl: 'tableos-app-database-url', auth: 'tableos-auth-secret' },
+  secrets: { dbUrl: 'tableos-database-url', appDbUrl: 'tableos-app-database-url', auth: 'tableos-auth-secret', featureKey: 'tableos-feature-signing-key' },
 } as const;
 
 export const APIS = [
@@ -111,7 +111,7 @@ const g = (...args: string[]): Cmd => ({ args });
 export function createSteps(c: Config): Step[] {
   const P = ['--project', c.project];
   const R = ['--region', c.region];
-  const secretsFlags = `DATABASE_URL=${NAMES.secrets.dbUrl}:latest,APP_DATABASE_URL=${NAMES.secrets.appDbUrl}:latest,BETTER_AUTH_SECRET=${NAMES.secrets.auth}:latest`;
+  const secretsFlags = `DATABASE_URL=${NAMES.secrets.dbUrl}:latest,APP_DATABASE_URL=${NAMES.secrets.appDbUrl}:latest,BETTER_AUTH_SECRET=${NAMES.secrets.auth}:latest,FEATURE_SIGNING_KEY=${NAMES.secrets.featureKey}:latest`;
   const secretStep = (key: string, name: string, title: string, value: () => { pre?: Cmd[]; data: string }): Step => ({
     key,
     title,
@@ -204,6 +204,8 @@ export function createSteps(c: Config): Step[] {
       data: dbUrl(c, 'tableos_app', pw()),
     })),
     secretStep('secret-auth', NAMES.secrets.auth, `Secret Manager secret ${NAMES.secrets.auth}`, () => ({ data: randomBytes(32).toString('hex') })),
+    // Signs the Windows app's feature snapshot. Changing it later makes every PC fetch a new snapshot at its next sync.
+    secretStep('secret-feature-key', NAMES.secrets.featureKey, `Secret Manager secret ${NAMES.secrets.featureKey}`, () => ({ data: randomBytes(32).toString('hex') })),
     {
       key: 'service-account',
       title: `Runtime service account ${saEmail(c)} with roles ${SA_ROLES.join(', ')}`,

@@ -19,11 +19,14 @@ import { createTransport } from '../escpos/transports.ts';
 import { buildApp, listen, type Running } from '../server/index.ts';
 import { backupLabel, backupNow, listBackups, restoreWarning } from './backups.ts';
 import { applySnapshot, ensureSyncTriggers, getMeta, setMeta } from './store.ts';
+import { hubEntitlements, noteClock, storeEntitlements } from './entitlements.ts';
+import { featureStatus } from '../shared/entitlements.ts';
 import { SyncClient, cloudFetch } from './sync-client.ts';
 
 export const HUB_PORT = 8787;
 export const SYNC_EVERY_MS = 15_000;
 export const BACKUP_EVERY_MS = 30 * 60_000;
+export const CLOCK_TICK_MS = 60_000;
 /** Compare pairing codes in constant time. */
 const sameCode = (a: string, b: string) => a.length === b.length && b.length > 0 && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -83,7 +86,7 @@ export function lanAddress(port: number) {
 }
 
 /** First run: ask the cloud for this outlet and load its snapshot. Rejects with the cloud's message when refused. */
-async function setUp(db: SqliteDb, o: HubOptions) {
+async function setUp(db: SqliteDb, o: HubOptions, now: () => Date) {
   if (!o.serverUrl) throw new Error('Enter the TableOS server address.');
   const res = await cloudFetch<{ token: string; terminalId: string; snapshot: Snapshot }>(o.serverUrl, o.mode === 'restore' ? '/api/hub/restore' : '/api/hub/register', {
     method: 'POST',
@@ -96,6 +99,9 @@ async function setUp(db: SqliteDb, o: HubOptions) {
     setMeta(db, 'terminal_id', res.terminalId);
     setMeta(db, 'restaurant_id', String(res.snapshot.restaurant.id));
     setMeta(db, 'outlet_id', String(res.snapshot.outlet.id));
+    // Connect and restore always start from the snapshot that came with them.
+    setMeta(db, 'entitlements', null);
+    storeEntitlements(db, res.snapshot.entitlements, now());
     setMeta(db, 'replaced', null);
     setMeta(db, 'needs_resync', null);
     if (!getMeta(db, 'pairing_code')) setMeta(db, 'pairing_code', String(randomInt(0, 1_000_000)).padStart(6, '0'));
@@ -105,9 +111,10 @@ async function setUp(db: SqliteDb, o: HubOptions) {
 /** The outlet hub: the TableOS Windows app's local server over SQLite. */
 export async function createHub(o: HubOptions): Promise<Hub> {
   const store = new SqliteStore(openStore(o.dataDir));
+  const clock = o.clock ?? createClock();
   if (o.mode !== 'existing') {
     try {
-      await setUp(store.db, o);
+      await setUp(store.db, o, () => clock.now());
     } catch (e) {
       store.db.close();
       throw e;
@@ -120,12 +127,13 @@ export async function createHub(o: HubOptions): Promise<Hub> {
   if (o.mode === 'existing' && o.serverUrl) setMeta(store.db, 'server_url', o.serverUrl);
 
   const localKey = o.localKey ?? randomBytes(24).toString('base64url');
-  const sync = new SyncClient(store, { appVersion: APP_VERSION, dataDir: o.dataDir });
+  const sync = new SyncClient(store, { appVersion: APP_VERSION, dataDir: o.dataDir, now: () => clock.now() });
   const ctx: HubContext = {
     store,
     localKey,
     transport: createTransport({ allowNetwork: true, virtualDir: path.join(o.dataDir, 'prints'), timeoutMs: 5000 }),
     billingBlocked: () => Boolean(getMeta(store.db, 'needs_resync')),
+    features: (now) => hubEntitlements(store.db, now, !sync.isOffline),
   };
   const pairingCode = () => getMeta(store.db, 'pairing_code') ?? '';
 
@@ -169,6 +177,7 @@ export async function createHub(o: HubOptions): Promise<Hub> {
       address: running ? lanAddress(running.port) : null,
       pairingCode: own ? pairingCode() : undefined,
       billingBlocked: ctx.billingBlocked(),
+      features: featureStatus(ctx.features(clock.now())),
     });
   });
   local.get('/hub/backups', (c) => {
@@ -182,7 +191,7 @@ export async function createHub(o: HubOptions): Promise<Hub> {
     return c.json({ message: 'Restored from backup. Connect to the internet once so invoice numbers continue correctly.' });
   });
 
-  const app = buildApp({ mode: 'hub', clock: o.clock ?? createClock(), extraRoutes: local, webDir: o.webDir, testClock: false });
+  const app = buildApp({ mode: 'hub', clock, extraRoutes: local, webDir: o.webDir, testClock: false });
   const handler = getRequestListener((req) => runInHub(ctx, () => app.fetch(req)));
   const port = o.port ?? Number(process.env.HUB_PORT ?? HUB_PORT);
   let running: Running | null = await listen(handler, port, o.host);
@@ -204,8 +213,12 @@ export async function createHub(o: HubOptions): Promise<Hub> {
     setMeta(store.db, 'needs_resync', '1');
   }
 
+  // The clock's high-water mark, so winding the PC clock back cannot stretch the entitlement snapshot.
+  const tick = () => void store.tx(async () => noteClock(store.db, clock.now())).catch(() => {});
+  tick();
   const timers = [
     setInterval(() => void sync.sync(), o.syncIntervalMs ?? SYNC_EVERY_MS),
+    setInterval(tick, CLOCK_TICK_MS),
     setInterval(() => void backup().catch(() => {}), BACKUP_EVERY_MS),
   ];
   timers.forEach((t) => t.unref());
@@ -222,6 +235,7 @@ export async function createHub(o: HubOptions): Promise<Hub> {
     r?.server.closeAllConnections?.();
     await r?.close().catch(() => {});
     if (hard) return; // power loss: no checkpoint, no backup, the handle is simply abandoned
+    await store.tx(async () => noteClock(store.db, clock.now())).catch(() => {});
     await store.drain().catch(() => {});
     await backup().catch(() => {});
     store.db.close();

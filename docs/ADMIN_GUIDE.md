@@ -158,3 +158,16 @@ cannot be changed or removed. Admin changes are limited to 60 a minute per admin
   fresh export and the restaurant's name typed). **Check data** runs the data checks for that restaurant now.
 - **Owners** export their own data from Outlets → Data.
 - What to do when something is red: docs/DB_RUNBOOK.md.
+
+## 10. Windows app features (entitlement snapshot)
+- Each Windows app gets a **signed feature snapshot** for its outlet at Connect, at Restore, and with every sync (about every
+  15 seconds while online). It lists the outlet's resolved features (kill switches, plan level and packs, overrides, switches),
+  the limits and the plan state. It is signed with `FEATURE_SIGNING_KEY` (Ed25519; the PC only holds the public half), and the
+  PC refuses a snapshot that was edited or is for another outlet.
+- A change you make on the Features tab reaches the PC at its next sync. The PC honours its snapshot for
+  `FEATURE_SNAPSHOT_DAYS` (default 14) without internet, counted from when it arrived; setting the PC clock back does not extend it.
+  After that the PC drops to the Basic level with a banner until it syncs; open bills and the open shift can always be finished.
+- Features that need the internet (QR ordering, photo menu import, email summary) are off on the PC only while it is offline.
+- Never refused at sync: a bill or shift the PC made offline that used a feature you switched off meanwhile is kept as made,
+  and the outlet's activity log gets a `feature.applied_after_off` entry saying what and which feature.
+- The last 50 snapshots per PC are kept in `feature_snapshots` (with the exact signed text) for support.
