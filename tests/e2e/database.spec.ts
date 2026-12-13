@@ -53,3 +53,41 @@ test('backups page shows the last export, the check results and alerts, at deskt
   await checkPage(page, '/admin/backups', 1366);
   await checkPage(page, '/admin/backups', 360);
 });
+
+test('restaurant data: make an export, archive and restore, at desktop and 360 px', async ({ page }) => {
+  await signInAdmin(page);
+  const c = Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z]/g, 'Q');
+  const rd = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+  const r = await page.request.post('/api/admin/restaurants', {
+    data: { name: `Data ${c} Cafe`, address: '5 Park Street, Kolkata 700016', gstin: `19${c}A${rd(4)}F1Z${rd(1)}`, fssai: rd(14), ownerEmail: `data-${c.toLowerCase()}${rd(3)}@example.test`, outletCode: c },
+  });
+  expect(r.status(), await r.text()).toBe(201);
+  const id = (await r.json()).restaurant.id as string;
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await page.goto(`/restaurants/${id}`);
+  const data = page.getByRole('region', { name: 'Restaurant data' });
+  await data.getByRole('button', { name: 'Make export' }).click();
+  await expect(data.getByRole('status')).toContainText('Export ready');
+  await expect(data.getByRole('link', { name: 'Download' })).toBeVisible();
+  await data.getByRole('button', { name: 'Archive' }).click();
+  await data.getByRole('button', { name: 'Yes, archive' }).click();
+  await expect(data).toContainText('Archived');
+  await expect(page.getByRole('region', { name: 'Status' })).toHaveCount(0);
+  await checkPage(page, `/restaurants/${id}`, 1366);
+  await checkPage(page, `/restaurants/${id}`, 360);
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await page.goto(`/restaurants/${id}`);
+  await page.getByRole('region', { name: 'Restaurant data' }).getByRole('button', { name: 'Restore to active' }).click();
+  await expect(page.getByRole('region', { name: 'Restaurant data' }).getByRole('status')).toContainText('restored to active');
+  await page.getByRole('region', { name: 'Restaurant data' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('region', { name: 'Restaurant data' })).toContainText('removed for good after 30 days');
+});
+
+test('import a restaurant form on Backups at 360 px', async ({ page }) => {
+  await signInAdmin(page);
+  await checkPage(page, '/admin/backups', 360);
+  const imp = page.getByRole('region', { name: 'Import a restaurant' });
+  await expect(imp.getByLabel('New outlet code(s), comma separated')).toBeVisible();
+  await imp.getByRole('button', { name: 'Import' }).click();
+  await expect(imp).toContainText('Choose the export zip to upload.');
+});
