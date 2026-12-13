@@ -38,6 +38,8 @@ export interface KotDoc {
   date: string;
   time: string;
   staff: string;
+  /** Printed when the outlet has more than one station (kitchen, bar, ...). */
+  station?: string | null;
   lines: TicketLine[];
 }
 
@@ -157,6 +159,7 @@ function kotLines(d: KotDoc | CancelDoc): PrintLine[] {
     T(`KOT #${d.number}   Table ${toPrintable(d.table)}`, { bold: true }),
     T(lr(d.date, d.time)),
     T(`Staff: ${toPrintable(d.staff)}`),
+    ...(d.station ? [T(`Station: ${toPrintable(d.station)}`, { bold: true })] : []),
     T(rule()),
   );
   for (const l of d.lines) out.push(...ticketItem(l));

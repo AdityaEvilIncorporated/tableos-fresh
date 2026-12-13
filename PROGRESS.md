@@ -36,7 +36,7 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 | 2 | Multi-outlet | feat/v2-multi-outlet | merged (PR #12) | unit 179, acceptance 92, e2e 47, hub 14, Windows job + multi-outlet hub test | Chain menu with outlet prices, outlet switcher, owner dashboard, reports and compare across outlets, copy and share menus, Add outlet, owners with several restaurants. See Multi-outlet below. |
 | 3 | Onboarding v2 | (onboarding track Part B) | in progress | | Built with Part B items 1, 2, 5, 6, 8; see Fast onboarding below |
 | 4 | Plans and subscriptions | feat/v2-plans | in review | unit 215, acceptance 96, e2e 52, hub 14 | See Plans and subscriptions below |
-| 5 | KDS | feat/v2-kds | not started | | |
+| 5 | KDS | feat/v2-kds | done, PR #15 | unit 220, acceptance 96, e2e 53, hub 14, Windows job + KDS hub test | Stations per outlet, one KOT per station, board New/Preparing/Ready/Served with timers, Late, sound, live updates (SSE), kitchen staff role, waiters see Ready, works on the Windows app offline. See KDS below. |
 | 6 | Support and usage health | feat/v2-support | not started | | |
 | 7 | Extra POS features | feat/v2-pos-extras | not started | | |
 
@@ -101,6 +101,16 @@ Plan: `docs/database-plan.md` (build order in section 15). Runbooks: `docs/runbo
 | C6 | Hub sync management | feat/db-c6-hub-sync | not started | | |
 | C7 | Audit and compliance | feat/db-c7-audit | not started | | |
 | C8 | Environments and load test | feat/db-c8-staging-load | not started | | |
+
+## KDS
+Built on `feat/v2-kds` (13 Dec 2026). Spec: docs/v2-spec.md section 5.
+- Migrations `050_kds.sql` (PostgreSQL; KDS uses 050–059) and SQLite `050_kds.sql`: `kitchen_stations` (RLS, catalog table synced to the hub), `menu_categories.station`, `kitchen_tickets.station/kds_status/preparing_at/ready_at/served_at` (older tickets marked served), staff role `kitchen`. The SQLite file rebuilds `staff` with foreign keys off for that file only (`-- sqlite: foreign_keys off` header in the runner, checked with `foreign_key_check` before commit) and drops the `kitchen_tickets` sync triggers so they are rebuilt with the new columns.
+- Send to kitchen makes one KOT per station in station order (`tickets` in the answer, `ticket` is the first); prints show `Station: Bar` when the outlet has more than one station; cancel tickets go to the item's station.
+- API (`src/api/routes/kds.ts`, `src/services/kds.ts`): board, SSE stream (checks every second, pings every 15 s, max 20 per outlet), advance/undo with the expected state (stale tap 409), station settings and category station (owner, online; audit `kds.stations_changed`, `menu.category_station`), 120 taps a minute per staff member.
+- Screens: `/kds` full screen (station tabs, live state, clock, sound, three columns or a 360 px switch, whole-card tap, Undo, Late chip with `--accent`), `/kds/stations` (owner). Kitchen staff are sent to `/kds` after their PIN; POS nav has **Kitchen** for roles with `kds.use`; order lines show Preparing/Ready/Served.
+- Tests: `src/api/kds.test.ts` (10), `src/hub/kds-hub.test.ts` (offline tablet flow and sync; also in the Windows job), `tests/e2e/kds.spec.ts` (3, axe at 1366 and 360 px).
+- Onboarding templates now create the template's stations (Kitchen first) when a restaurant is created from a template.
+- Local run on a fresh PostgreSQL 16 database after merging main (fast onboarding B1-B2): typecheck clean, unit 220, acceptance 96, e2e 53, hub 14.
 
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
@@ -284,6 +294,11 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Multi-outlet: a manager can move a till only with an owner or manager PIN of the target outlet (staff records are not linked across outlets).
 - Multi-outlet: the owner menu screen asks for hidden chain items (`/api/menu?all=1`) only when the restaurant has more than one outlet.
 - Plans: a restaurant with no subscription row (created before plans) has no limits and never goes read only; changing its plan creates one. Limits count tills seen in the last 30 days, not revoked ones. Agents may change plan or extend trial only before go-live; invoices are for super admin and support; Mark paid is super admin only.
+
+- KDS: stations are kept by code (kitchen, bar, ...) and a category stores the code, so a chain category maps to the same station at every outlet; an outlet without saved stations uses Kitchen and Bar (15 minutes).
+- KDS: the live board uses Server-Sent Events that re-check the board every second (works the same on the cloud and the hub, and picks up changes synced from a hub); the screen falls back to a 5-second refresh while the stream is down.
+- KDS: ticket taps are not written to the activity log (like sends); station settings are. On an outlet with the Windows app, the cloud board is view-only like orders.
+- KDS: the role table on Staff keeps its four columns; kitchen staff are explained in a line under it.
 
 ## Blocked
 Nothing yet.

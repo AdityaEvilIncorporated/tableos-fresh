@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { saveStations } from './kds.ts';
 import { invalid, notFound } from '../core/errors.ts';
 import { parseRanges } from '../core/ranges.ts';
 import { applyImport } from './catalog.ts';
@@ -127,7 +128,7 @@ export async function updateTemplate(db: Db, key: string, body: Record<string, u
   return view(r.rows[0]);
 }
 
-/** Fill a new outlet from a template: the sample menu and the tables. Stations, printer width and roles are kept on the onboarding row. */
+/** Fill a new outlet from a template: the sample menu, the tables and the kitchen display stations. Printer width and roles are kept on the onboarding row. */
 export async function applyTemplate(db: Db, scope: { restaurantId: string; outletId: string; outletCode: string }, t: TemplateView) {
   const plan = planImport(t.data.menuCsv);
   if (plan.ok) await applyImport(db, scope, plan);
@@ -139,5 +140,17 @@ export async function applyTemplate(db: Db, scope: { restaurantId: string; outle
       tables++;
     }
   }
+  await saveStations(db, scope, { stations: templateStations(t.data.stations) }, new Date());
   return { items: plan.ok ? plan.items.length : 0, tables };
+}
+
+/** A template's station names as kitchen display stations (Kitchen always first). */
+export function templateStations(names: string[]) {
+  const out: { code: string; name: string; lateMinutes: number }[] = [{ code: 'kitchen', name: 'Kitchen', lateMinutes: 15 }];
+  for (const name of names) {
+    const code = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 12);
+    if (code.length < 2 || out.some((x) => x.code === code)) continue;
+    out.push({ code, name: name.trim().slice(0, 30), lateMinutes: 15 });
+  }
+  return out.slice(0, 8);
 }

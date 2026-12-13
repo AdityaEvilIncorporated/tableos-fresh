@@ -2,16 +2,16 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, get, patch, post, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 import { usePos } from './session.tsx';
-import { PERMISSIONS, PERMISSION_LABEL, can, type StaffRole } from '../../core/permissions.ts';
+import { PERMISSIONS, PERMISSION_LABEL, STAFF_ROLE_NAMES, can, type StaffRole } from '../../core/permissions.ts';
 
 interface Staff {
   id: string;
   name: string;
-  role: 'owner' | 'manager' | 'cashier' | 'waiter';
+  role: StaffRole;
   active: boolean;
 }
 
-const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter' };
+const ROLE_LABEL = STAFF_ROLE_NAMES;
 
 export function StaffPage() {
   const { can } = usePos();
@@ -112,6 +112,7 @@ export function StaffPage() {
                             <option value="manager">Manager</option>
                             <option value="cashier">Cashier</option>
                             <option value="waiter">Waiter</option>
+                            <option value="kitchen">Kitchen</option>
                           </select>
                         </div>
                       ) : null}
@@ -175,6 +176,7 @@ export function StaffPage() {
               <option value="manager">Manager</option>
               <option value="cashier">Cashier</option>
               <option value="waiter">Waiter</option>
+              <option value="kitchen">Kitchen</option>
             </select>
           </div>
           <Field label="PIN (4 digits)" type="password" inputMode="numeric" maxLength={4} value={form.pin} error={fields.pin} onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '') })} />
@@ -216,6 +218,7 @@ export function RoleMatrix() {
         </tbody>
       </table>
       <p className="muted" style={{ marginBottom: 0 }}>A cashier can still give a discount, void or refund when a manager or the owner enters their PIN to approve it.</p>
+      <p className="muted" style={{ marginBottom: 0 }}>Kitchen staff only use the kitchen display: they start KOTs and mark them ready and served.</p>
     </section>
   );
 }

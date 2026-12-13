@@ -34,10 +34,23 @@ export function migrateSqlite(db: SqliteDb, dir = SQLITE_MIGRATIONS): { applied:
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
     if (done.has(f)) continue;
     const sql = readFileSync(path.join(dir, f), 'utf8');
-    db.transaction(() => {
-      db.exec(sql);
-      db.prepare('INSERT INTO schema_migrations(name) VALUES (?)').run(f);
-    }).immediate();
+    // A file that rebuilds a table (SQLite cannot change a CHECK) asks for foreign keys off, as
+    // SQLite's documented procedure does; every reference is checked again before it commits.
+    const fkOff = /^-- sqlite: foreign_keys off$/m.test(sql);
+    const fkWas = db.pragma('foreign_keys', { simple: true });
+    if (fkOff) db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        db.exec(sql);
+        if (fkOff) {
+          const bad = db.pragma('foreign_key_check') as unknown[];
+          if (bad.length) throw new Error(`Migration ${f} left ${bad.length} broken references.`);
+        }
+        db.prepare('INSERT INTO schema_migrations(name) VALUES (?)').run(f);
+      }).immediate();
+    } finally {
+      if (fkOff) db.pragma(`foreign_keys = ${fkWas ? 'ON' : 'OFF'}`);
+    }
     applied.push(f);
   }
   return { applied };

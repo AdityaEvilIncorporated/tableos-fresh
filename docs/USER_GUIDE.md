@@ -124,3 +124,12 @@ If your restaurant has more than one outlet (TableOS support adds outlets for yo
 - **Staff.** Staff belong to one outlet. Someone who works at two outlets gets a PIN at each.
 - **Chain menu.** On Menu, **Add category** asks whether it is for this outlet only or for all outlets. Items in an "All outlets" category are sold everywhere. On another outlet's Menu screen, use **Outlet price** to set that outlet's own price or GST rate, or untick "Sell at this outlet". Stock (out of stock) is always per outlet.
 - **Outlets screen (owner).** **Today** shows each outlet's sales, bills, open tables, till and printer. **Reports** adds outlets together (tax per rate and per outlet, top items, payment mix). **Compare** puts outlets side by side. **Menus** copies one outlet's own menu to another (items already there are skipped) or shares an outlet's menu with all outlets.
+
+## Kitchen display (KDS)
+- **Stations.** Each outlet has stations, Kitchen and Bar to start. The owner opens **Kitchen** in the menu, then **Stations**, to rename them, add one (such as Tandoor), set "Late after" minutes, and choose which station each menu category goes to. Do this in the browser while online.
+- **Sending.** Send to kitchen makes one KOT per station, so drinks print and show at the bar and food in the kitchen.
+- **Kitchen screen.** Open TableOS on a kitchen tablet or screen (on the Windows app, pair it with the code like a waiter phone) and enter a kitchen PIN. Add kitchen staff on **Staff** with the role **Kitchen**; they only see the board. Tap a card to move it: **Start** (Preparing), **Mark ready**, **Mark served**. **Undo** moves it back one step. A cancel ticket shows in red; tap **Got it**.
+- **Late.** A card gets an orange border and a **Late** tag when it waits longer than the station's target.
+- **Sound.** Tap **Turn on sound** once on each screen; it chimes for every new KOT. **Mute** turns it off.
+- **Waiters.** On the order screen, sent items show **Preparing**, **Ready** or **Served**.
+- **No internet.** With the Windows app, the kitchen screen keeps working on the outlet Wi-Fi; the states reach the cloud when the internet is back.
