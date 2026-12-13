@@ -93,7 +93,7 @@ describe.skipIf(!hasDb)('database health and integrity (C5)', () => {
     const o = '00000000-0000-0000-0000-000000000000';
     expect(await plan(`SELECT id FROM orders WHERE outlet_id = $1 AND business_date = $2`, [o, '2026-12-13'])).toMatch(/orders_outlet_date_idx/);
     expect(await plan(`SELECT id FROM menu_items WHERE restaurant_id = $1 AND deleted_at IS NULL`, [o])).toMatch(/menu_items_restaurant_live_idx/);
-    expect(await plan(`SELECT id FROM tables WHERE outlet_id = $1 AND deleted_at IS NULL`, [o])).toMatch(/tables_outlet_live_idx/);
+    expect(await plan(`SELECT id FROM tables WHERE outlet_id = $1 AND deleted_at IS NULL`, [o])).toMatch(/tables_label_unique/);
     expect(await plan(`SELECT id FROM staff WHERE outlet_id = $1 AND deleted_at IS NULL`, [o])).toMatch(/staff_outlet_live_idx/);
     const own = await getOwnerPool().connect();
     try {

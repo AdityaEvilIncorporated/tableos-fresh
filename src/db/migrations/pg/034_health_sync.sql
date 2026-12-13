@@ -1,12 +1,12 @@
 -- Database management C5 and C6: hot-path indexes, hub status reports and sync conflict reports.
--- rollback: DROP TABLE sync_conflicts; DROP TABLE hub_status; DROP INDEX orders_outlet_date_idx, menu_items_restaurant_live_idx, tables_outlet_live_idx, staff_outlet_live_idx, sync_receipts_terminal_applied_idx, sync_receipts_applied_idx, print_jobs_created_idx, email_outbox_created_idx;
+-- rollback: DROP TABLE sync_conflicts; DROP TABLE hub_status; DROP INDEX orders_outlet_date_idx, menu_items_restaurant_live_idx, staff_outlet_live_idx, sync_receipts_terminal_applied_idx, sync_receipts_applied_idx, print_jobs_created_idx, email_outbox_created_idx;
 -- safe-with-previous-app: yes (new indexes and tables; older hubs send no status and still sync)
 
 -- Indexes from docs/database-plan.md section 5. Tables are small at this stage, so a plain CREATE INDEX
 -- inside the migration is fine; later indexes on big tables use the no-transaction marker and CONCURRENTLY.
 CREATE INDEX IF NOT EXISTS orders_outlet_date_idx ON orders(outlet_id, business_date);
 CREATE INDEX IF NOT EXISTS menu_items_restaurant_live_idx ON menu_items(restaurant_id) WHERE deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS tables_outlet_live_idx ON tables(outlet_id) WHERE deleted_at IS NULL;
+-- Tables by outlet: tables_label_unique (outlet_id, lower(label)) WHERE deleted_at IS NULL already serves it.
 CREATE INDEX IF NOT EXISTS staff_outlet_live_idx ON staff(outlet_id) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS sync_receipts_terminal_applied_idx ON sync_receipts(terminal_id, applied_at);
 -- Retention deletes by age across all restaurants.
