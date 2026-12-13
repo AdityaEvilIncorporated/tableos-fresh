@@ -1,6 +1,6 @@
+-- Phase 2 item 5: kitchen display screen (stations, a station per category, one KOT per station, KOT states, kitchen staff role).
 -- rollback: DROP TABLE kitchen_stations; ALTER TABLE kitchen_tickets DROP COLUMN station, DROP COLUMN kds_status, DROP COLUMN preparing_at, DROP COLUMN ready_at, DROP COLUMN served_at; ALTER TABLE menu_categories DROP COLUMN station; move kitchen staff to another role, then restore staff_role_check without 'kitchen'.
--- Phase 2 item 5: kitchen display screen. Stations per outlet, a station per menu category,
--- one KOT per station, and each KOT's state on the board (new, preparing, ready, served).
+-- safe-with-previous-app: yes (adds a table and columns with defaults; widens the staff role CHECK; old app never writes 'kitchen')
 
 CREATE TABLE IF NOT EXISTS kitchen_stations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

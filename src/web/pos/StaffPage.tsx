@@ -190,7 +190,7 @@ export function StaffPage() {
   );
 }
 
-const ROLES: StaffRole[] = ['kitchen', 'waiter', 'cashier', 'manager', 'owner'];
+const ROLES: StaffRole[] = ['waiter', 'cashier', 'manager', 'owner'];
 
 /** What each role can do (fixed by TableOS; shown so the owner picks the right role). */
 export function RoleMatrix() {
@@ -218,6 +218,7 @@ export function RoleMatrix() {
         </tbody>
       </table>
       <p className="muted" style={{ marginBottom: 0 }}>A cashier can still give a discount, void or refund when a manager or the owner enters their PIN to approve it.</p>
+      <p className="muted" style={{ marginBottom: 0 }}>Kitchen staff only use the kitchen display: they start KOTs and mark them ready and served.</p>
     </section>
   );
 }

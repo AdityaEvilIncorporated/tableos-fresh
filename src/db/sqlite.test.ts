@@ -14,8 +14,11 @@ const count = (db: ReturnType<typeof openSqlite>, t: string) => (db.prepare(`sel
 describe('SQLite hub database', () => {
   it('creates every outlet table and seeds DEMO idempotently', async () => {
     const db = fresh();
-    expect(migrateSqlite(db).applied).toEqual(['001_init.sql', '002_cancel_tickets.sql', '003_live_orders.sql', '004_audit_idempotency.sql', '005_menu_overrides.sql']);
+    expect(migrateSqlite(db).applied).toEqual(['001_init.sql', '002_cancel_tickets.sql', '003_live_orders.sql', '004_audit_idempotency.sql', '005_menu_overrides.sql', '050_kds.sql']);
     expect(migrateSqlite(db).applied).toEqual([]);
+    // 050 rebuilds staff with foreign keys off for that file only.
+    expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+    expect(db.pragma('foreign_key_check')).toEqual([]);
     for (const t of OUTLET_TABLES) expect(count(db, `sqlite_master where type = 'table' and name = '${t}'`), t).toBe(1);
     expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
 
