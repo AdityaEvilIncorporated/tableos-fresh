@@ -6,9 +6,9 @@ import type { AdminActor } from './admin-audit.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
 
-export type AdminRole = 'super_admin' | 'support';
-export const ADMIN_ROLES: AdminRole[] = ['super_admin', 'support'];
-export const ROLE_NAMES: Record<AdminRole, string> = { super_admin: 'Super admin', support: 'Support' };
+export type AdminRole = 'super_admin' | 'support' | 'agent';
+export const ADMIN_ROLES: AdminRole[] = ['super_admin', 'support', 'agent'];
+export const ROLE_NAMES: Record<AdminRole, string> = { super_admin: 'Super admin', support: 'Support', agent: 'Onboarding agent' };
 export const SETUP_HOURS = 24;
 
 export const SUPER_ONLY = 'Only super admins can do this. Ask a super admin.';
@@ -76,7 +76,7 @@ export async function getAdmin(db: Db, id: string): Promise<AdminView> {
 }
 
 function checkRole(v: unknown): AdminRole {
-  if (typeof v !== 'string' || !ADMIN_ROLES.includes(v as AdminRole)) throw invalid({ role: 'Choose Super admin or Support.' });
+  if (typeof v !== 'string' || !ADMIN_ROLES.includes(v as AdminRole)) throw invalid({ role: 'Choose Super admin, Support or Onboarding agent.' });
   return v as AdminRole;
 }
 
@@ -99,7 +99,7 @@ export async function createAdminAccount(db: Db, body: Record<string, unknown>, 
   try {
     role = checkRole(body.role ?? 'super_admin');
   } catch {
-    fields.role = 'Choose Super admin or Support.';
+    fields.role = 'Choose Super admin, Support or Onboarding agent.';
   }
   if (Object.keys(fields).length) throw invalid(fields);
   const existing = await db.query(`SELECT id, role FROM "user" WHERE lower(email) = $1`, [email]);

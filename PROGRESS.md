@@ -33,12 +33,33 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 |---|---|---|---|---|---|
 | 0 | v2 spec | feat/v2-spec | merged (PR #6) | docs only | `docs/v2-spec.md` |
 | 1 | Control center v2 | feat/v2-control-center | in review | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
-| 2 | Multi-outlet | feat/v2-multi-outlet | done, PR open | unit 179, acceptance 92, e2e 47, hub 14, Windows job + multi-outlet hub test | Chain menu with outlet prices, outlet switcher, owner dashboard, reports and compare across outlets, copy and share menus, Add outlet, owners with several restaurants. See Multi-outlet below. |
-| 3 | Onboarding v2 | (onboarding track Part B) | not started | | Built with Part B items 1, 2, 5, 6, 8 |
+| 2 | Multi-outlet | feat/v2-multi-outlet | merged (PR #12) | unit 179, acceptance 92, e2e 47, hub 14, Windows job + multi-outlet hub test | Chain menu with outlet prices, outlet switcher, owner dashboard, reports and compare across outlets, copy and share menus, Add outlet, owners with several restaurants. See Multi-outlet below. |
+| 3 | Onboarding v2 | (onboarding track Part B) | in progress | | Built with Part B items 1, 2, 5, 6, 8; see Fast onboarding below |
 | 4 | Plans and subscriptions | feat/v2-plans | not started | | After Part B item 1 |
 | 5 | KDS | feat/v2-kds | not started | | |
 | 6 | Support and usage health | feat/v2-support | not started | | |
 | 7 | Extra POS features | feat/v2-pos-extras | not started | | |
+
+## Fast onboarding (Part B)
+Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 items 3 and 4.
+
+| # | Piece | Branch | Status | Tests | Notes |
+|---|---|---|---|---|---|
+| B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | merged (PR #13) | unit 208, acceptance 96, e2e 50, hub 14 | See below |
+| 4 | Plans and subscriptions | feat/v2-plans | not started | | |
+| B3 | Fast menu import | feat/v2-menu-import | not started | | |
+| B4 | Bulk setup | feat/v2-bulk-setup | not started | | |
+| B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
+| B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | not started | | |
+
+### B1 and B2 (feat/v2-onboarding-create)
+- Migration `011_onboarding_plans.sql` (rollback notes at the top): drafts (`restaurants.status = 'draft'`), optional GSTIN/FSSAI until go-live, owner name/phone/email and charges on `restaurants`, `invitations.token_enc` (so an invite can be sent again unchanged), `agent` admin role, `is_test` on orders and bills (training mode), `onboarding_templates`, `plans` (Starter 1/10/2, Growth 3/40/8, Chain unlimited), and under RLS: `onboarding`, `subscriptions`, `usage_snapshots`, `invoices`, `payment_records`. Hub SQLite `010_onboarding.sql` adds the same columns.
+- `POST /api/admin/restaurants` is now the one-click create: name, contact person, mobile and/or email, city, address, GSTIN and FSSAI (optional), branch, outlet code (suggested when empty), plan, template, `draft`. It creates restaurant, outlet, subscription (trial clock starts at go-live), onboarding row, the template's menu and tables, and the invite with a QR code (SVG) and a WhatsApp share link. v1 payloads and messages still work.
+- Drafts: `PATCH /restaurants/:id/draft`, `POST /restaurants/:id/create`. Invites: `POST /restaurants/:id/invites/resend` (same link) and `/invites` (new link; older unused links stop). Phone-only owners type their email on the invite page.
+- Templates: five built in (cafe, dhaba, fine dining, QSR/counter, bar); `/admin/templates` screen; super admins add and edit (each save is a new version, restaurants keep the version they came from). `GET /api/admin/plans` for the form.
+- Roles: super admin and onboarding agent create; support gets the v2 refusal; agents only view as owner on restaurants assigned to them. Seed adds `agent@tableos.test` / `demo-agent-pass`.
+- Screens: Add restaurant form (desktop and 360 px), invite card with QR and WhatsApp, Onboarding card on the restaurant page (draft actions, send invite again), Templates screen.
+- Tests: `src/api/onboarding-v2.test.ts`, `tests/acceptance/onboarding-v2/create.spec.ts`, `tests/e2e/onboarding-v2.spec.ts` (axe at 360 and 1366 px). Windows job: hub schema change only (columns), covered by the existing hub tests.
 
 ## Control center v2
 Built on `feat/v2-control-center` (13 Dec 2026). Spec: docs/v2-spec.md section 1.
@@ -242,6 +263,11 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Control center v2: health is worked out on every request (no stored score); "errors" are failed prints plus PIN lockouts in 24 h. The usage health score of item 6 will build on this.
 - Control center v2: dashboard filtering and sorting run on the server in memory after one query; fine for hundreds of restaurants. Move to SQL paging if the list passes about 2,000.
 - Control center v2: support admins may create owner invite links (common support task) but not restaurants.
+- Onboarding: v1 restaurants and seeded ones have no `subscriptions` row and are treated as unlimited and active, so plan limits never touch the seed contract or the locked tests.
+- Onboarding: the v1 5-row setup checklist stays as is (locked tests read "0 of 5 done"); "First bill" now ignores training-mode test bills. The wizard's go-live checklist is separate.
+- Onboarding: GSTIN/FSSAI are optional at create and checked at the go-live gate. A restaurant not registered for GST prints "BILL OF SUPPLY" and no GSTIN line; the hub gets empty text for the missing values (its SQLite columns stay NOT NULL).
+- Onboarding: the create button keeps the v1 label "Create" (browser tests depend on it); labels avoid the word "Name" twice (owner is "Contact person", outlet is "Branch or area").
+- Onboarding: templates are stored as the CSV import format, so a template menu goes through the same checks and the same all-or-nothing save as an import.
 - Testing: e2e `full-flow` reads the 100 newest print jobs, so on a database reused across many local runs it can miss its own ticket (other suites stamp jobs with later test-clock dates). CI uses a fresh database each run; locally, recreate the database before a full run.
 - Multi-outlet: an item belongs where its category does (chain or outlet), so outlet-only extras go in an outlet category; this keeps names unique per category and the hub schema unchanged.
 - Multi-outlet: variant prices are the same at every outlet; outlet prices apply to items without variants.
