@@ -94,6 +94,7 @@ export async function verifyRestored(db: Db, expect: VerifyExpect = {}): Promise
   const counters = await db.query(
     `SELECT b.outlet_id, b.fy, max(b.seq) AS max_seq, c.last_seq
        FROM bills b LEFT JOIN invoice_counters c ON c.outlet_id = b.outlet_id AND c.fy = b.fy
+      WHERE b.fy <> '0000' -- setup-wizard training bills (TEST-) have no counter
       GROUP BY b.outlet_id, b.fy, c.last_seq
      HAVING c.last_seq IS NULL OR c.last_seq < max(b.seq)`,
   );

@@ -81,7 +81,8 @@ export async function checkRestaurant(db: Db, restaurantId: string): Promise<Int
     `SELECT b.outlet_id, o.code, b.fy, count(*)::int AS n, max(b.seq)::int AS max, c.last_seq
        FROM bills b JOIN outlets o ON o.id = b.outlet_id
        LEFT JOIN invoice_counters c ON c.outlet_id = b.outlet_id AND c.fy = b.fy
-      WHERE b.restaurant_id = $1 GROUP BY b.outlet_id, o.code, b.fy, c.last_seq ORDER BY o.code, b.fy`,
+      WHERE b.restaurant_id = $1 AND b.fy <> '0000' -- setup-wizard training bills (TEST-) have no counter
+      GROUP BY b.outlet_id, o.code, b.fy, c.last_seq ORDER BY o.code, b.fy`,
     [restaurantId],
   );
   const gaps: unknown[] = [];
