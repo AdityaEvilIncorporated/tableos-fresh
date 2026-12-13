@@ -25,6 +25,20 @@ Plan: `build-kit/plan/tasks.md`. Reference behaviour checks: `build-kit/referenc
 | demo-docs | feat/demo-docs | done, waiting on PR #4 | unit 153, acceptance 87, e2e 39, hub 14 | `npm run db:demo` (Spice Route Kitchen with a week of trade), docs/DEMO.md, USER_GUIDE.md, ADMIN_GUIDE.md, DEPLOY.md. go-live update now keeps SMTP_URL and MAIL_FROM. See Demo data and docs below. |
 | release | claude/project-thread-lgj9tk | done, waiting on PR #5; tag after merge | unit 153, acceptance 87, e2e 39, hub 14, Windows job and Release dry run green on PR #5 | docs/LAUNCH_SUMMARY.md, release notes `docs/releases/v1.0.0.md`, `.github/workflows/release.yml` (Actions > Release > Run workflow on main publishes v1.0.0 with the installer and source zip). Not tagged: main does not contain PRs #2 to #5 yet. See Release below. |
 
+## Phase 2 (v2)
+Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with the fast-onboarding track (Part B), not twice.
+
+| # | Item | Branch | Status | Tests | Notes / blockers |
+|---|---|---|---|---|---|
+| 0 | v2 spec | feat/v2-spec | in review | docs only | `docs/v2-spec.md` |
+| 1 | Control center v2 | feat/v2-control-center | not started | | |
+| 2 | Multi-outlet | feat/v2-multi-outlet | not started | | |
+| 3 | Onboarding v2 | (onboarding track Part B) | not started | | Built with Part B items 1, 2, 5, 6, 8 |
+| 4 | Plans and subscriptions | feat/v2-plans | not started | | After Part B item 1 |
+| 5 | KDS | feat/v2-kds | not started | | |
+| 6 | Support and usage health | feat/v2-support | not started | | |
+| 7 | Extra POS features | feat/v2-pos-extras | not started | | |
+
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
 - Test files resolve repo paths from their own location (`tests/acceptance/paths.ts`), never from the working directory.
@@ -181,6 +195,10 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Release: the release workflow only publishes from commits on `main`, and refuses to overwrite an existing release.
 - Release: our own `tableos-<version>-source.zip` (from `git archive`, tracked files only) is attached in addition to GitHub's automatic source archives, with SHA-256 checksums for it and the installer.
 - Release: the release installer uses `TABLEOS_DEFAULT_SERVER_URL` if it is set when the workflow runs; nothing is deployed, so it is empty now and owners type the address once.
+
+- v2 spec: onboarding v2 (item 3) and plans (item 4) overlap the fast-onboarding track Part B; the spec lists their requirements as acceptance criteria for Part B so they are built once.
+- v2 spec: admin roles are kept in a new `admin_accounts` table rather than a Better Auth user field, so the auth schema stays generated; existing admins become super admins.
+- v2 spec: "view as owner" is read-only admin endpoints gated by a logged start (30 min window), with no owner session, so it cannot be used to act as the owner.
 
 ## Blocked
 Nothing yet.
