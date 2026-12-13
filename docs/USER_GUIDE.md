@@ -14,12 +14,15 @@ To try everything without real data, load the sample restaurant in docs/DEMO.md.
    the current user.
 4. Set up, in this order (each is owner only):
    - **Staff** (`/staff`): `Add staff` with name, role (Manager, Cashier, Waiter) and a 4-digit PIN that nobody else at the outlet uses.
-     The table **What each role can do** explains the roles.
+     The table **What each role can do** explains the roles. For several people at once use **Several staff at once**: one line
+     each, like `Ravi - cashier`, then `Make PINs`. TableOS picks a PIN for each person (never an easy one like 1234) and shows
+     them **once**: download the PIN slips and hand each person theirs.
    - **Menu** (`/menu`): categories, then items with price (before GST), GST rate (0, 5, 12 or 18 %), and optional variants
      (for example Half/Full, where the variant's price replaces the item price) and add-ons (added to the price).
      To load a whole menu at once use `Import CSV` (format in section 9).
    - **Tables** (Tables → `Manage tables`): label (like `T1`) and seats. Each table gets a fixed code such as `SRK-T1`; download its
-     QR code as SVG or PNG from the same screen and print it for the table.
+     QR code as SVG or PNG from the same screen and print it for the table. `Add many tables` takes ranges like `T1-T20, F1, P1-P4`
+     with the seats for all of them, and `Print all QR codes (PDF)` gives one A4 file with 12 table cards a page.
    - **Printer** (`/settings/printer`): `Virtual` (on-screen preview only, the default) or `Network` (the printer's IP address and
      port 9100). Network printing works only from the Windows app on the restaurant's network. Press `Test print` to check.
 5. The control center's setup checklist turns **Done** for Menu, Tables, Staff, Printer and First bill as you go.

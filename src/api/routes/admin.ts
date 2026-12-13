@@ -2,7 +2,7 @@ import { asAdmin } from '../../db/tenant.ts';
 import { kickOutbox } from '../../server/mailer.ts';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { Limiter } from '../../core/limiter.ts';
-import { AppError, conflict, forbidden, notFound, unauthorized } from '../../core/errors.ts';
+import { AppError, conflict, forbidden, invalid, notFound, unauthorized } from '../../core/errors.ts';
 import { getOwnerPool } from '../../db/pg.ts';
 import {
   ADMIN_DISABLED, ROLE_NAMES, SUPER_ONLY, adminAccess, createAdminAccount, getAdmin, issueSetupLink, listAdmins, updateAdminAccount,
@@ -21,6 +21,7 @@ import {
   assertWithinLimit, changePlan, createInvoice, currentUsage, extendTrial, listInvoices, listPlans, markPaid, savePlan, subscriptionOf, usageHistory,
 } from '../../services/plans.ts';
 import { addOutlet } from '../../services/outlets.ts';
+import { COPY_PARTS, copySetup, type CopyPart } from '../../services/bulk-setup.ts';
 import type { AppEnv } from '../app.ts';
 import { sessionUser } from './pos.ts';
 
@@ -326,6 +327,34 @@ export function adminRoutes() {
   }
 
   /** Add an outlet (multi-outlet). Owners get their owner record there with the same PIN. */
+  /**
+   * Copy setup from another restaurant's outlet (by its outlet code) into this restaurant's first outlet: menu, tables
+   * layout, kitchen stations, printer settings. Never staff or PINs. Within one restaurant the owner uses Copy menu.
+   */
+  r.post('/admin/restaurants/:id/copy-setup', onboarders, async (c) => {
+    const id = c.req.param('id');
+    await assertAssigned(c, id);
+    const body = await json(c);
+    const code = typeof body.fromOutletCode === 'string' ? body.fromOutletCode.trim().toUpperCase() : '';
+    const parts = Array.isArray(body.parts) ? body.parts.filter((x): x is CopyPart => COPY_PARTS.includes(x as CopyPart)) : [];
+    const fields: Record<string, string> = {};
+    if (!code) fields.fromOutletCode = 'Type the outlet code to copy from, like DEMO.';
+    if (!parts.length) fields.parts = 'Choose what to copy.';
+    if (Object.keys(fields).length) throw invalid(fields);
+    const out = await tx(async (db) => {
+      const from = (await db.query(`SELECT o.id, o.restaurant_id, o.code, r.name FROM outlets o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.code = $1`, [code])).rows[0];
+      if (!from) throw invalid({ fromOutletCode: `No outlet has the code ${code}.` });
+      if (from.restaurant_id === id) throw invalid({ fromOutletCode: 'That outlet is in this restaurant. The owner copies menus between their outlets from the Menu screen.' });
+      const to = (await db.query(`SELECT o.id, o.code, r.name FROM outlets o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.restaurant_id = $1 ORDER BY o.created_at, o.code LIMIT 1`, [id])).rows[0];
+      if (!to) throw notFound('Restaurant not found.', 'restaurant_not_found');
+      const done = await copySetup(db, { outletId: from.id }, { restaurantId: id, outletId: to.id, outletCode: to.code }, parts, now(c));
+      const summary = `Copied from ${from.name} (${from.code}): ${done.join(', ') || 'nothing'}.`;
+      await recordAdminAudit(db, { actor: actor(c), action: 'restaurant.setup_copied', restaurantId: id, target: to.name, summary, details: { from: from.code, parts }, at: now(c) });
+      return summary;
+    });
+    return c.json({ message: out });
+  });
+
   r.post('/admin/restaurants/:id/outlets', superOnly, async (c) => {
     const body = await json(c);
     const out = await tx(async (db) => {

@@ -547,3 +547,54 @@ export function TemplatesPage({ canEdit, nav }: { canEdit: boolean; nav: ReactNo
     </div>
   );
 }
+
+/**
+ * Copy setup (docs/onboarding-plan.md 7.4): menu, table layout, kitchen stations and printer from another restaurant's
+ * outlet, found by its outlet code. Never staff or PINs. Audited.
+ */
+export function CopySetupCard({ id }: { id: string }) {
+  const [code, setCode] = useState('');
+  const [parts, setParts] = useState<string[]>(['menu', 'tables', 'stations', 'printer']);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const PARTS: [string, string][] = [['menu', 'Menu'], ['tables', 'Table layout'], ['stations', 'Kitchen stations'], ['printer', 'Printer settings']];
+  const toggle = (k: string) => setParts((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setFields({});
+    setError('');
+    setNote('');
+    try {
+      setNote((await post<{ message: string }>(`/api/admin/restaurants/${id}/copy-setup`, { fromOutletCode: code, parts })).message);
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
+      else setError(errorText(err, 'Could not copy the setup.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="card pad stack" onSubmit={submit} aria-label="Copy setup" noValidate>
+      <h2 className="section-title">Copy setup</h2>
+      <p className="muted small" style={{ margin: 0 }}>From another restaurant's outlet. Staff and PINs are never copied.</p>
+      {note ? <Banner kind="ok">{note}</Banner> : null}
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      <Field label="Copy from" value={code} maxLength={4} onChange={(e) => setCode(e.target.value.toUpperCase())} error={fields.fromOutletCode} hint="The other outlet's code, like DEMO." />
+      <fieldset className="prices">
+        <legend>What to copy</legend>
+        {PARTS.map(([k, label]) => (
+          <label className="radio" key={k}>
+            <input type="checkbox" checked={parts.includes(k)} onChange={() => toggle(k)} /> {label}
+          </label>
+        ))}
+        {fields.parts ? <span className="field-error">{fields.parts}</span> : null}
+      </fieldset>
+      <div>
+        <button className="btn" type="submit" disabled={busy}>Copy setup</button>
+      </div>
+    </form>
+  );
+}

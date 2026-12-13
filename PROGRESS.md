@@ -48,7 +48,7 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 | B1+B2 | One-click create, drafts, invite QR/WhatsApp, templates | feat/v2-onboarding-create | merged (PR #13) | unit 208, acceptance 96, e2e 50, hub 14 | See below |
 | 4 | Plans and subscriptions | feat/v2-plans | merged (PR #16) | unit 227, acceptance 96, e2e 55, hub 14 | See below |
 | B3 | Fast menu import | feat/v2-menu-import | not started | | |
-| B4 | Bulk setup | feat/v2-bulk-setup | not started | | |
+| B4 | Bulk setup | feat/v2-bulk-setup | in review | see PR | See below |
 | B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | not started | | |
 | B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | not started | | |
 
@@ -300,6 +300,7 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - KDS: ticket taps are not written to the activity log (like sends); station settings are. On an outlet with the Windows app, the cloud board is view-only like orders.
 - KDS: the role table on Staff keeps its four columns; kitchen staff are explained in a line under it.
 - The hourly usage meter runs only in production (or with USAGE_METER=on): on a test server it wrote rows while the seed idempotency test compared row counts.
+- Gap: in Tables → Manage tables, the per-table SVG/PNG QR links fail axe label-content-name-mismatch (the icon ligature text is not in the aria-label). The labels are used by tests/e2e/qr.spec.ts; fixing needs the icon out of the accessible text. Left as is; the bulk setup e2e scopes axe to its own form.
 
 ## Blocked
 Nothing yet.

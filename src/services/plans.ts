@@ -146,13 +146,13 @@ export async function refreshPlanState(db: Db, restaurantId: string, now: Date) 
 const LIMIT_NAMES = { outlets: ['outlet', 'outlets'], staff: ['staff member', 'staff members'], tills: ['till', 'tills'] } as const;
 
 /** Refuse a new outlet, staff member or till over the plan's limit, with a plain message. */
-export async function assertWithinLimit(db: Db, restaurantId: string, what: keyof Usage, now: Date) {
+export async function assertWithinLimit(db: Db, restaurantId: string, what: keyof Usage, now: Date, adding = 1) {
   const s = await subscriptionOf(db, restaurantId, now);
   if (!s) return;
   const max = what === 'outlets' ? s.plan.maxOutlets : what === 'staff' ? s.plan.maxStaff : s.plan.maxTills;
   if (max == null) return;
   const used = (await currentUsage(db, restaurantId, now))[what];
-  if (used >= max) {
+  if (used + adding > max) {
     const [one, many] = LIMIT_NAMES[what];
     throw new AppError(403, 'plan_limit', `Your ${s.plan.name} plan allows ${max} ${max === 1 ? one : many}. Ask TableOS support to change your plan.`);
   }

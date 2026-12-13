@@ -33,6 +33,9 @@ accounts and looking after the server. Setting up the server for the first time 
    as `Pending` or `Done`, worked out live each time you open it.
    - Printer is Done once the owner ran `Test print` on **Printer** settings and it succeeded.
 5. Link expired or lost? Open the restaurant → `New invite link`. Older links stop working.
+6. **Copy setup** (restaurant page): type another restaurant's outlet code under `Copy from`, tick what to copy (Menu, Table
+   layout, Kitchen stations, Printer settings) → `Copy setup`. Tables get this outlet's own codes; staff and PINs are never
+   copied. Super admins and the assigned onboarding agent can do this; it is in the admin audit log.
 
 ## 3. Suspending and reactivating
 `Suspend` (confirm with `Yes, suspend`) is for unpaid accounts or abuse. While suspended:

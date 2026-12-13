@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { badRequest } from '../../core/errors.ts';
 import { withTenant } from '../../db/tenant.ts';
+import { bulkTables } from '../../services/bulk-setup.ts';
 import { createTable, deleteTable, listTables, updateTable } from '../../services/tables.ts';
 import type { AppEnv } from '../app.ts';
 import { cloudOnly, posOf, requirePos } from '../middleware/pos.ts';
@@ -24,6 +25,13 @@ export function tableRoutes() {
     const b = await body(c);
     const table = await withTenant(p, (db) => createTable(db, p, b));
     return c.json({ table, message: `Table ${table.label} added.` }, 201);
+  });
+  /** Many tables at once from ranges like "T1-T20, F1, P1-P4" (all or none). */
+  r.post('/tables/bulk', manage, cloudOnly, async (c) => {
+    const p = posOf(c);
+    const b = await body(c);
+    const out = await withTenant(p, (db) => bulkTables(db, p, b));
+    return c.json(out, 201);
   });
   r.patch('/tables/:id', manage, cloudOnly, async (c) => {
     const p = posOf(c);
