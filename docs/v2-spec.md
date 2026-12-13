@@ -121,6 +121,47 @@ Branch `feat/v2-multi-outlet`.
 - **Admin.** Control center shows outlets per restaurant (1.2) and gets **Add outlet** (super admin).
 - Tests: RLS across two restaurants with the same owner; per-outlet staff PIN isolation; override pricing on bills; copy menu; compare-outlet report figures; 360 px owner dashboard; hub offline with a second outlet.
 
+### 2.1 Rules decided while building (13 Dec 2026)
+- **Where a menu row belongs.** A category is either the outlet's own or the chain's (scope `outlet` or `chain` when it is created; owners choose only when the restaurant has more than one outlet). An item belongs where its category does, so chain items live in chain categories and an outlet's own items in its own categories. No outlet ever shows two categories with the same name: a chain category name may not match any outlet category in the restaurant, and an outlet category may not match a chain one (409 `A category named … already exists…`).
+- **Overrides.** `menu_item_overrides(restaurant_id, outlet_id, item_id, price_paise NULL = chain price, gst_rate NULL = chain rate, available, out_of_stock)`, unique per outlet and item. Stock of a chain item is per outlet and lives in the override. Variant prices stay chain-wide: an outlet price on an item with variants is refused with a field message. "Use chain price" clears price, rate and availability (the stock flag stays).
+- **Who.** Chain categories, chain items and outlet prices are owner changes (`menu.manage`, owner only in v1). The owner dashboard, reports across outlets, copy menu and share menu need staff role owner. Switching a till's outlet needs an owner or manager at the till and an owner or manager PIN at the new outlet; wrong PINs count towards the till's lockout. Browser tills only; the Windows app always serves its own outlet.
+- **Owner PIN at new outlets.** An outlet added in the control center shares the first outlet's PIN key and gets an owner staff record for every owner account of the restaurant with the same PIN, so the owner can open a till there at once. An owner switching to an outlet where they have no record yet gets one on the first switch after their PIN is checked.
+- **Several restaurants.** The control center may give an existing owner account another restaurant only when "Owner already uses TableOS" is ticked (`existingOwner: true`); otherwise the v1 refusal stands. That owner's invite asks for their current password and a PIN; it adds membership and an owner record at every outlet of the new restaurant. Sign-in is blocked only when all of the owner's restaurants are suspended.
+- **Windows app.** The hub receives its outlet's menu with chain rows rewritten as the outlet's own, overrides applied, and chain items the outlet does not sell sent as deleted, so the hub schema and services are unchanged (SQLite has an empty `menu_item_overrides` so shared SQL runs). A stock change made on the hub for a chain item is saved to that outlet's override in the cloud. Connect/Restore asks for the outlet code when the owner runs several outlets.
+
+### 2.2 API
+| Method and path | Who | What |
+|---|---|---|
+| `POST /api/categories` `{ name, displayOrder?, scope?: 'outlet' \| 'chain' }` | owner | Chain or outlet category |
+| `PUT /api/menu/items/:id/override` `{ pricePaise?, gstRate?, available? }` | owner | This outlet's price, GST rate, availability for a chain item |
+| `DELETE /api/menu/items/:id/override` | owner | Back to chain price |
+| `GET /api/menu?all=1` | anyone with a PIN | Also lists chain items this outlet does not sell |
+| `POST /api/menu/import?scope=chain` | owner | New categories from the CSV become chain categories |
+| `GET /api/pos/outlets` | any staff | Outlets this till can move to (empty for cashiers and waiters) |
+| `POST /api/pos/switch-outlet` `{ outletId, pin }` | owner, manager | Move the till; audit `till.moved_out` / `till.moved_in` |
+| `GET /api/pos/owner-outlets` | owner session | Outlets to choose from after sign-in |
+| `POST /api/pos/terminals` `{ name, outletId? }` | owner session | Till at the chosen outlet |
+| `GET /api/owner/overview` | owner | Cards per outlet: sales and bills today, open tables, last heartbeat, printer; totals |
+| `GET /api/owner/reports?from&to&outlets=all\|id,id` | owner | Sales, tax per rate, tax per outlet, top items, payment mix; restaurant GSTIN |
+| `GET /api/owner/reports/compare?from&to` | owner | Outlets side by side: bills, net, average bill, discounts, tax, refunds, payment mix, top item |
+| `POST /api/owner/menu/copy` `{ fromOutletId, toOutletId }` | owner | All-or-nothing copy of A's own menu and outlet prices; skipped items listed; audit `menu.copied` |
+| `POST /api/owner/menu/share` `{ outletId }` | owner | Make that outlet's own menu the chain menu; refused when another outlet has a category with the same name; audit `menu.shared` |
+| `POST /api/admin/restaurants/:id/outlets` `{ name, code }` | super admin | Add outlet; admin audit `outlet.added` |
+
+Limits: copy and share, 10 a minute per restaurant (429 `Too many menu copies in a minute…`); admin changes keep the 60 a minute per admin limit; PIN tries keep the till lockout.
+
+### 2.3 Screens
+- POS status bar: **Switch outlet** next to Switch user (owners and managers with more than one outlet); dialog with the outlets as radio buttons and a PIN field.
+- POS nav **Outlets** (owner, cloud, more than one outlet): tabs Today (`/owner`), Reports (`/owner/reports`), Compare (`/owner/compare`), Menus (`/owner/menu`: copy menu and share a menu).
+- Menu screen: "All outlets" chip on chain categories, **Outlet price** form on chain items (price, GST rate, "Sell … at this outlet"), "Not sold here" in place of the stock button, scope choice on Add category and Import CSV.
+- Owner sign-in: **Choose outlet** when the account has more than one.
+- Control center restaurant page: **Add outlet** (super admin). Add restaurant: "Owner already uses TableOS".
+- Windows app first run: optional **Outlet code**.
+
+### 2.4 Data
+Migration `020_multi_outlet.sql` (numbers 020–029 are this item's): `outlet_id` nullable on menu categories, items, variants and add-ons; chain category names unique per restaurant; `menu_item_overrides` with RLS (`tenant_isolation`, `owner_all`); indexes `bills(restaurant_id, business_date)` and `payments(restaurant_id, business_date)`. SQLite `005_menu_overrides.sql`.
+
+
 ## 3. Onboarding v2 (build with onboarding track Part B)
 **Not built separately.** This item is delivered by the fast-onboarding track (docs/onboarding-plan.md, Part B items 1, 2, 5, 6 and 8), which covers the owner wizard, live checklist in the control center, resend/regenerate invites, templates (cafe, dhaba, fine dining, QSR, bar) with sample menus, and the welcome email when `SMTP_URL` is set. The requirements below are acceptance criteria that Part B must also meet:
 - Wizard steps: restaurant details with GSTIN check, outlet, tax settings (GST rates, service charge), menu import, tables, printer test, staff PINs, first test order and bill. Progress saves per step and resumes on any device.
