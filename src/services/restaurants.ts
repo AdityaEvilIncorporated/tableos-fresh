@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { conflict, invalid, notFound } from '../core/errors.ts';
 import { sha256 } from '../db/seed-data.ts';
@@ -126,22 +126,49 @@ export async function issueInvite(db: Db, restaurant: { id: string; name: string
   return { link, expiresAt: expires.toISOString(), emailed, note: emailed ? `Invite emailed to ${email}.` : EMAIL_NOT_SET_UP };
 }
 
-export async function createRestaurant(db: Db, input: NewRestaurant, baseUrl: string, now: Date) {
-  if ((await db.query(`SELECT 1 FROM outlets WHERE code = $1`, [input.outletCode])).rowCount) {
-    throw conflict(`Outlet code ${input.outletCode} is already in use. Choose another.`, 'outlet_code_taken');
-  }
-  if ((await db.query(`SELECT 1 FROM restaurants WHERE gstin = $1`, [input.gstin])).rowCount) {
-    throw conflict('A restaurant with this GSTIN already exists.', 'gstin_taken');
-  }
-  if ((await db.query(`SELECT 1 FROM "user" WHERE lower(email) = $1`, [input.ownerEmail])).rowCount) {
-    throw conflict('An account with this email already exists. Use another email for the owner.', 'email_taken');
-  }
-  const r = await db.query(`INSERT INTO restaurants(name, address, gstin, fssai) VALUES ($1, $2, $3, $4) RETURNING id`, [
-    input.name, input.address, input.gstin, input.fssai,
-  ]);
+/** Thrown by provision_restaurant(): SQLSTATE 23505 with the clash in the hint. */
+function provisionConflict(e: unknown): never {
+  const err = e as { code?: string; hint?: string; message?: string };
+  if (err.code === '23505' && err.hint && /^[a-z_]+$/.test(err.hint)) throw conflict(err.message ?? 'Already exists.', err.hint);
+  throw e;
+}
+
+/**
+ * Create a restaurant, its outlet and the owner invite through provision_restaurant(), which is
+ * idempotent on requestId: a retried create returns the first restaurant and a fresh invite link is not made twice.
+ */
+export async function createRestaurant(db: Db, input: NewRestaurant, baseUrl: string, now: Date, requestId: string = randomUUID()) {
+  const token = randomBytes(24).toString('base64url');
+  const expires = new Date(now.getTime() + INVITE_DAYS * 86400_000);
+  const before = await db.query(`SELECT restaurant_id FROM provisioning_requests WHERE request_id = $1`, [requestId]);
+  const payload = {
+    name: input.name,
+    address: input.address,
+    gstin: input.gstin,
+    fssai: input.fssai,
+    outletCode: input.outletCode,
+    outletName: input.name,
+    ownerEmail: input.ownerEmail,
+    inviteTokenHash: sha256(token),
+    inviteExpiresAt: expires.toISOString(),
+  };
+  const r = await db.query(`SELECT provision_restaurant($1, $2) AS id`, [requestId, JSON.stringify(payload)]).catch(provisionConflict);
   const id = r.rows[0].id as string;
-  await db.query(`INSERT INTO outlets(restaurant_id, code, name) VALUES ($1, $2, $3)`, [id, input.outletCode, input.name]);
-  const invite = await issueInvite(db, { id, name: input.name }, input.ownerEmail, baseUrl, now);
+  const link = `${baseUrl.replace(/\/+$/, '')}/invite/${token}`;
+  if (before.rowCount) {
+    // A retry: the first call's link cannot be shown again (only its hash is kept), so issue a new one.
+    const invite = await issueInvite(db, { id, name: input.name }, input.ownerEmail, baseUrl, now);
+    return { restaurant: await getRestaurant(db, id), invite, repeated: true };
+  }
+  const emailed = emailConfigured();
+  if (emailed) {
+    await db.query(`INSERT INTO email_outbox(to_email, subject, body) VALUES ($1, $2, $3)`, [
+      input.ownerEmail,
+      `Set up ${input.name} on TableOS`,
+      `You have been invited to run ${input.name} on TableOS.\n\nSet your password and PIN here (valid ${INVITE_DAYS} days):\n${link}\n`,
+    ]);
+  }
+  const invite = { link, expiresAt: expires.toISOString(), emailed, note: emailed ? `Invite emailed to ${input.ownerEmail}.` : EMAIL_NOT_SET_UP };
   return { restaurant: await getRestaurant(db, id), invite };
 }
 

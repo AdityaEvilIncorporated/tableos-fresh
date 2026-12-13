@@ -40,6 +40,20 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 | 6 | Support and usage health | feat/v2-support | not started | | |
 | 7 | Extra POS features | feat/v2-pos-extras | not started | | |
 
+## Part C: database management
+Plan: `docs/database-plan.md` (build order in section 15). Runbooks: `docs/runbook-migrations.md`.
+
+| # | Item | Branch | Status | Tests | Notes / blockers |
+|---|---|---|---|---|---|
+| C1 | Provisioning and migrations | feat/db-c1-migrations | in review | unit 173, acceptance 87, e2e 39, hub 14 | Pools app 6 / owner 3 with 10 s idle and a start-up budget warning; roles `tableos_admin` (asAdmin, no DDL, insert-only audit) and `tableos_readonly`; runner checksums, `--dry-run`, `--status`, lock/statement timeouts, `-- tableos:no-transaction`, rollback notes; `provision_restaurant()` idempotent on request id (admin create uses it); CI job `migrate-copy` from the last `v*` tag. Migration 030. |
+| C2 | Backups | feat/db-c2-backups | not started | | |
+| C3 | Restore tools | feat/db-c3-restore | not started | | |
+| C4 | Tenant data tools | feat/db-c4-tenant-data | not started | | |
+| C5 | Health and performance | feat/db-c5-health | not started | | |
+| C6 | Hub sync management | feat/db-c6-hub-sync | not started | | |
+| C7 | Audit and compliance | feat/db-c7-audit | not started | | |
+| C8 | Environments and load test | feat/db-c8-staging-load | not started | | |
+
 ## Conventions
 - Tests per task: unit tests next to the code (`src/**/*.test.ts`), API acceptance tests in `tests/acceptance/<task>/`, browser tests in `tests/e2e/`.
 - Test files resolve repo paths from their own location (`tests/acceptance/paths.ts`), never from the working directory.
@@ -202,6 +216,7 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - v2 spec: "view as owner" is read-only admin endpoints gated by a logged start (30 min window), with no owner session, so it cannot be used to act as the owner.
 - Onboarding plan (13 Dec 2026): the 20-minute target runs from `Create restaurant` to the first real bill, with menu, tables and staff prepared before the visit on a `draft` restaurant; GSTIN and FSSAI move to a go-live gate ("Not registered for GST" is an explicit choice); test bills use a training mode with a `TEST-` series so real invoice numbers start clean; new admin role `agent`; photo/PDF menu extraction only when a server key is set and always needs a human tick; trial starts at go-live.
 - Database plan (13 Dec 2026): keep shared Postgres with RLS; first fix pool sizes (4 instances x 15 = 60 can exceed the 50-connection default on db-g1-small); 30 daily backups, 7-day PITR, daily off-site export to a second region, final backup on teardown; restores always go to a new instance first; expand/contract migrations with checksums and dry run; RPO 5 min / RTO 1 h for instance loss.
+- Part C, C1 (13 Dec 2026): owner pool is 3, not the plan's 2, because Better Auth sessions use it (4 × 9 = 36 of 50). `asAdmin()` switches to `tableos_admin`; the migration runner re-runs `tableos_ensure_role_access()` after each run so tables from other branches are covered without extra SQL. `TABLEOS_ADMIN_ROLE=off` falls back to the owner role. Migration number ranges: control center 010–019, multi-outlet/onboarding 020–029, database management 030–049. A retried admin create with the same `requestId` returns the first restaurant with a fresh invite link (only the hash of the first link is kept).
 
 ## Blocked
 Nothing yet.

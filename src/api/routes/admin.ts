@@ -48,8 +48,11 @@ export function adminRoutes() {
   r.get('/admin/outlet-code', (c) => c.json({ code: suggestCode(c.req.query('name') ?? '') }));
 
   r.post('/admin/restaurants', async (c) => {
-    const input = checkRestaurant((await c.req.json()) as Record<string, unknown>);
-    const out = await tx((db) => createRestaurant(db, input, publicBaseUrl(c), c.get('clock').now()));
+    const body = (await c.req.json()) as Record<string, unknown>;
+    const input = checkRestaurant(body);
+    // A retried create with the same requestId returns the first restaurant (provision_restaurant is idempotent).
+    const requestId = typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId) ? body.requestId : undefined;
+    const out = await tx((db) => createRestaurant(db, input, publicBaseUrl(c), c.get('clock').now(), requestId));
     kickOutbox();
     return c.json(
       {

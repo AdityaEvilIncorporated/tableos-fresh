@@ -98,3 +98,90 @@ jobs:
           name: test-reports
           path: test-results/
           if-no-files-found: ignore
+
+  # Migrate on a copy first: load the last release's schema and data (seed + a week of demo trade),
+  # then apply this commit's migrations on top and run the security and acceptance checks against it.
+  migrate-copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      TZ: UTC
+      PORT: '3000'
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/app
+      ADMIN_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/app
+      APP_DATABASE_URL: postgres://tableos_app:tableos_app@127.0.0.1:5432/app
+      BETTER_AUTH_URL: http://localhost:3000
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Create the app database role
+        run: |
+          psql postgres://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 -c \
+            "CREATE ROLE tableos_app LOGIN PASSWORD 'tableos_app' NOSUPERUSER NOBYPASSRLS"
+
+      - name: Generate auth secret
+        run: echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Load the last release's schema and data
+        run: |
+          BASE=$(git describe --tags --abbrev=0 --match 'v*' HEAD)
+          echo "Previous release: $BASE"
+          git worktree add /tmp/base "$BASE"
+          cd /tmp/base
+          npm ci
+          npm run db:migrate
+          npm run db:seed
+          npm run db:demo
+
+      - name: Install this commit
+        run: npm ci
+
+      - name: Dry run of the new migrations
+        run: npm run db:migrate -- --dry-run
+
+      - name: Apply the new migrations on the copy
+        run: |
+          npm run db:migrate
+          npm run db:migrate -- --status
+
+      - name: Security and database checks on the migrated copy
+        run: npx vitest run src/api/security.test.ts src/db
+
+      - name: Acceptance tests on the migrated copy
+        run: |
+          npm run db:seed
+          npm run build
+          nohup npm start > server.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:3000/health && break; sleep 1; done
+          npx playwright install --with-deps chromium
+          npx playwright test -c tests/acceptance
+
+      - name: Server log
+        if: failure()
+        run: cat server.log || true
