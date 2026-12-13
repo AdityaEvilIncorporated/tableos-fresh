@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { adminSignIn, axeViolations as axe, ownerSignIn, sidewaysScroll as sideways } from './helpers.ts';
 
@@ -13,9 +12,7 @@ test('owner adds many tables and prints all QR codes, then adds several staff wi
   const p = letters(3);
   await form.getByLabel('Tables').fill(`${p}1-${p}3`);
   await form.getByLabel('Seats at each').fill('2');
-  // Scoped to the form: the per-table QR links in Manage tables have a known axe finding (see PROGRESS Gaps).
-  const scoped = await new AxeBuilder({ page }).include('form[aria-label="Add many tables"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-  expect(scoped.violations.map((v) => v.id), 'add many tables at 360 px').toEqual([]);
+  expect(await axe(page), 'manage tables with the add many form at 360 px').toEqual([]);
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   await form.getByRole('button', { name: 'Add tables' }).click();
   await expect(page.getByText('3 tables added.')).toBeVisible();

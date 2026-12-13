@@ -300,7 +300,6 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - KDS: ticket taps are not written to the activity log (like sends); station settings are. On an outlet with the Windows app, the cloud board is view-only like orders.
 - KDS: the role table on Staff keeps its four columns; kitchen staff are explained in a line under it.
 - The hourly usage meter runs only in production (or with USAGE_METER=on): on a test server it wrote rows while the seed idempotency test compared row counts.
-- Gap: in Tables → Manage tables, the per-table SVG/PNG QR links fail axe label-content-name-mismatch (the icon ligature text is not in the aria-label). The labels are used by tests/e2e/qr.spec.ts; fixing needs the icon out of the accessible text. Left as is; the bulk setup e2e scopes axe to its own form.
 
 ## Blocked
 Nothing yet.

@@ -151,10 +151,10 @@ export function TablesPage() {
                 <DeleteButton table={t} onDone={done} onError={setError} />
                 {qrDownloads ? (
                   <>
-                    <a className="btn small" href={`/api/tables/${t.id}/qr.svg`} download={`table-${t.code}.svg`} aria-label={`QR code for ${t.label} (SVG)`}>
+                    <a className="btn small" href={`/api/tables/${t.id}/qr.svg`} download={`table-${t.code}.svg`} aria-label={`SVG QR code for ${t.label}`}>
                       <Icon name="qr_code_2" /> SVG
                     </a>
-                    <a className="btn small" href={`/api/tables/${t.id}/qr.png`} download={`table-${t.code}.png`} aria-label={`QR code for ${t.label} (PNG)`}>
+                    <a className="btn small" href={`/api/tables/${t.id}/qr.png`} download={`table-${t.code}.png`} aria-label={`PNG QR code for ${t.label}`}>
                       <Icon name="qr_code_2" /> PNG
                     </a>
                   </>
