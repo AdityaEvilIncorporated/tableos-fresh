@@ -1,3 +1,4 @@
+import { asAdmin } from '../../db/tenant.ts';
 import { kickOutbox } from '../../server/mailer.ts';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { Limiter } from '../../core/limiter.ts';
@@ -54,19 +55,11 @@ export function publicBaseUrl(c: Context) {
 
 /** Run fn in a transaction on the owner pool (the control center works across tenants). */
 async function tx<T>(fn: (db: import('pg').PoolClient) => Promise<T>): Promise<T> {
-  const client = await getOwnerPool().connect();
-  try {
-    await client.query('BEGIN');
-    const out = await fn(client);
-    await client.query('COMMIT');
-    return out;
-  } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
+  // Control center writes run as role tableos_admin (no DDL, audit rows insert-only); see src/db/tenant.ts.
+  return asAdmin(fn).catch((e) => {
     if ((e as { code?: string }).code === '23505') throw conflict('Someone else just saved the same outlet code or GSTIN. Check the list and try again.', 'duplicate');
     throw e;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 async function json(c: Context): Promise<Record<string, unknown>> {
@@ -95,13 +88,18 @@ export function adminRoutes() {
   r.get('/admin/outlet-code', (c) => c.json({ code: suggestCode(c.req.query('name') ?? '') }));
 
   r.post('/admin/restaurants', superOnly, async (c) => {
-    const input = checkRestaurant(await json(c));
+    const body = await json(c);
+    const input = checkRestaurant(body);
+    // A retried create with the same requestId returns the first restaurant (provision_restaurant is idempotent).
+    const requestId = typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId) ? body.requestId : undefined;
     const out = await tx(async (db) => {
-      const created = await createRestaurant(db, input, publicBaseUrl(c), now(c));
-      await recordAdminAudit(db, {
-        actor: actor(c), action: 'restaurant.created', restaurantId: created.restaurant.id, target: created.restaurant.name,
-        summary: `${created.restaurant.name} created with outlet ${created.restaurant.outletCode}; owner invite for ${input.ownerEmail}.`, at: now(c),
-      });
+      const created = await createRestaurant(db, input, publicBaseUrl(c), now(c), requestId);
+      if (!created.repeated) {
+        await recordAdminAudit(db, {
+          actor: actor(c), action: 'restaurant.created', restaurantId: created.restaurant.id, target: created.restaurant.name,
+          summary: `${created.restaurant.name} created with outlet ${created.restaurant.outletCode}; owner invite for ${input.ownerEmail}.`, at: now(c),
+        });
+      }
       return created;
     });
     kickOutbox();
