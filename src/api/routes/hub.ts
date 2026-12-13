@@ -14,6 +14,8 @@ import { assertWithinLimit } from '../../services/plans.ts';
 import { newToken, tokenHash } from '../middleware/pos.ts';
 import { WRONG_LOGIN, assertSignInAllowed, noteSignInFailure } from './auth.ts';
 import { ownerHome, ownerOutlets } from './pos.ts';
+import { assertOn, featuresFor } from '../../services/features.ts';
+import { guardedInHandler } from '../middleware/features.ts';
 
 const MAX_BATCH = 500;
 
@@ -96,6 +98,8 @@ export function hubCloudRoutes() {
     let oldPc: { name: string; lastSeenAt: string | null; queueSize: number | null } | null = null;
     const terminalId = await asAdmin(async (db) => {
       if (mode === 'connect') {
+        // A connected PC keeps syncing and can be restored; only a new connection needs the feature.
+        assertOn(await featuresFor(db, { restaurantId: home.restaurant_id, outletId: home.outlet_id }, now), 'offline_windows_app');
         await assertConnectable(db, home.outlet_id);
         await assertWithinLimit(db, home.restaurant_id, 'tills', now);
       }
@@ -117,6 +121,7 @@ export function hubCloudRoutes() {
     return c.json({ token, terminalId, snapshot, oldPc, message: mode === 'connect' ? 'This PC is connected.' : `This outlet is restored on this PC.${unsent}` }, 201);
   }
 
+  guardedInHandler('offline_windows_app');
   r.post('/hub/register', (c) => connect(c, 'connect'));
   r.post('/hub/restore', (c) => connect(c, 'restore'));
 

@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { AppError, conflict, invalid, notFound } from '../core/errors.ts';
 import { formatPaise } from '../shared/money.ts';
+import { limitOf, syncPlanLimits } from './features.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
 
@@ -147,14 +148,14 @@ const LIMIT_NAMES = { outlets: ['outlet', 'outlets'], staff: ['staff member', 's
 
 /** Refuse a new outlet, staff member or till over the plan's limit, with a plain message. */
 export async function assertWithinLimit(db: Db, restaurantId: string, what: keyof Usage, now: Date, adding = 1) {
-  const s = await subscriptionOf(db, restaurantId, now);
-  if (!s) return;
-  const max = what === 'outlets' ? s.plan.maxOutlets : what === 'staff' ? s.plan.maxStaff : s.plan.maxTills;
-  if (max == null) return;
+  // Limits are numeric entitlements in the feature system (plan, then admin override); no plan = unlimited.
+  const limit = await limitOf(db, restaurantId, what, now);
+  if (!limit) return;
+  const { max, planName } = limit;
   const used = (await currentUsage(db, restaurantId, now))[what];
   if (used + adding > max) {
     const [one, many] = LIMIT_NAMES[what];
-    throw new AppError(403, 'plan_limit', `Your ${s.plan.name} plan allows ${max} ${max === 1 ? one : many}. Ask TableOS support to change your plan.`);
+    throw new AppError(403, 'plan_limit', `Your ${planName} plan allows ${max} ${max === 1 ? one : many}. Ask TableOS support to change your plan.`);
   }
 }
 
@@ -169,8 +170,19 @@ export async function startTrial(db: Db, restaurantId: string, now: Date) {
 }
 
 // ---------- admin: plans ----------
+/** Plans for limits and invoices (Starter, Growth, Chain and any added later). Level plans are listed by listLevels. */
 export async function listPlans(db: Db): Promise<PlanView[]> {
-  return (await db.query(`SELECT * FROM plans ORDER BY position, name`)).rows.map(planView);
+  return (await db.query(`SELECT * FROM plans WHERE kind = 'legacy' ORDER BY position, name`)).rows.map(planView);
+}
+
+/** The five level plans (Basic to Automated) with the features each includes. */
+export async function listLevels(db: Db) {
+  const r = await db.query(
+    `SELECT p.id, p.name, p.level, p.price_paise_month, p.active,
+            coalesce((SELECT json_agg(pf.feature_key ORDER BY pf.feature_key) FROM plan_features pf WHERE pf.plan_id = p.id AND pf.enabled), '[]') AS features
+       FROM plans p WHERE p.kind = 'level' ORDER BY p.level`,
+  );
+  return r.rows.map((p) => ({ id: p.id as string, name: p.name as string, level: p.level as number, pricePaiseMonth: Number(p.price_paise_month), active: p.active as boolean, features: p.features as string[] }));
 }
 
 function limitField(v: unknown, field: string, fields: Record<string, string>) {
@@ -213,6 +225,7 @@ export async function savePlan(db: Db, body: Record<string, unknown>, id?: strin
       [id, p.name, p.maxOutlets, p.maxStaff, p.maxTills, p.pricePaiseMonth, p.trialDays, p.active],
     );
     if (!r.rowCount) throw notFound('This plan does not exist.', 'plan_not_found');
+    if (r.rows[0].kind === 'legacy') await syncPlanLimits(db, id, p);
     return planView(r.rows[0]);
   }
   const r = await db.query(
@@ -221,6 +234,7 @@ export async function savePlan(db: Db, body: Record<string, unknown>, id?: strin
     [p.id, p.name, p.maxOutlets, p.maxStaff, p.maxTills, p.pricePaiseMonth, p.trialDays, p.active],
   );
   if (!r.rowCount) throw invalid({ id: 'A plan with this id already exists.' });
+  await syncPlanLimits(db, p.id, p);
   return planView(r.rows[0]);
 }
 
@@ -235,7 +249,7 @@ async function requireSub(db: Db, restaurantId: string) {
 
 export async function changePlan(db: Db, restaurantId: string, planId: unknown, now: Date) {
   if (typeof planId !== 'string') throw invalid({ planId: 'Choose a plan from the list.' });
-  const p = await db.query(`SELECT * FROM plans WHERE id = $1 AND active`, [planId]);
+  const p = await db.query(`SELECT * FROM plans WHERE id = $1 AND active AND kind = 'legacy'`, [planId]);
   if (!p.rowCount) throw invalid({ planId: 'Choose a plan from the list.' });
   const before = await requireSub(db, restaurantId);
   await db.query(`UPDATE subscriptions SET plan_id = $2, updated_at = now() WHERE restaurant_id = $1`, [restaurantId, planId]);

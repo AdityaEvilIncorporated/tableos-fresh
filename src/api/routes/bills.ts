@@ -7,6 +7,7 @@ import type { AppEnv } from '../app.ts';
 import { operational, requirePos } from '../middleware/pos.ts';
 import { planWritable } from '../middleware/pos.ts';
 import { scope } from './orders.ts';
+import { assertFeature, guardedInHandler, requireFeature } from '../middleware/features.ts';
 
 export const body = async (c: Context) => {
   const text = await c.req.text();
@@ -27,16 +28,22 @@ export const RESYNC_NEEDED = 'Restored from backup. Connect to the internet once
 export function billRoutes() {
   const r = new Hono<AppEnv>();
   const issue = requirePos('bill.issue');
+  guardedInHandler('discounts_with_pin', 'card_payment_record');
+  const discount = async (c: Context<AppEnv>, b: Record<string, unknown>) => {
+    if (b.discount !== undefined && b.discount !== null) await assertFeature(c, 'discounts_with_pin');
+  };
 
   r.post('/tables/:id/bill/preview', issue, async (c) => {
     const s = scope(c);
     const b = await body(c);
+    await discount(c, b);
     return c.json(await withTenant(s, (db) => previewBill(db, s, c.req.param('id'), b)));
   });
   r.post('/tables/:id/bill', issue, operational, planWritable, async (c) => {
     const s = scope(c);
     if (hubContext()?.billingBlocked()) throw new AppError(409, 'resync_needed', RESYNC_NEEDED);
     const b = await body(c);
+    await discount(c, b);
     const out = await withTenant(s, (db) => issueBill(db, s, c.req.param('id'), b));
     return c.json({ ...out, message: `Bill ${out.bill.invoice} issued.` }, 201);
   });
@@ -52,6 +59,7 @@ export function billRoutes() {
   r.post('/bills/:id/payments', requirePos('payment.record'), operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
+    if (typeof b.method === 'string' && b.method.toLowerCase() === 'card') await assertFeature(c, 'card_payment_record');
     return c.json(await withTenant(s, (db) => recordPayment(db, s, c.req.param('id'), b)), 201);
   });
   r.post('/bills/:id/void', issue, operational, async (c) => {
@@ -59,7 +67,7 @@ export function billRoutes() {
     const b = await body(c);
     return c.json(await withTenant(s, (db) => voidBill(db, s, c.req.param('id'), b)));
   });
-  r.post('/bills/:id/refund', requirePos('payment.record'), operational, async (c) => {
+  r.post('/bills/:id/refund', requirePos('payment.record'), requireFeature('void_and_refund'), operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     return c.json(await withTenant(s, (db) => refundBill(db, s, c.req.param('id'), b)), 201);

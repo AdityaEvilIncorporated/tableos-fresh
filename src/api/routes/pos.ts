@@ -13,6 +13,9 @@ import type { AppEnv } from '../app.ts';
 import {
   PAIRING_NEEDED, STAFF_COOKIE, STAFF_SESSION_HOURS, TERMINAL_COOKIE, clearPosCookie, newToken, requirePos, resolvePos, setPosCookie, tokenHash, type PosContext,
 } from '../middleware/pos.ts';
+import { posFeatures } from '../middleware/features.ts';
+import { featureList } from '../../services/features.ts';
+import { resolveFeatures } from '../../shared/features.ts';
 
 export async function sessionUser(headers: Headers) {
   const s = await getAuth().api.getSession({ headers });
@@ -130,6 +133,17 @@ export function posRoutes() {
     c.header('cache-control', 'no-store');
     if (!sub) return c.json({ plan: null, status: null, banner: null });
     return c.json({ plan: { id: sub.plan.id, name: sub.plan.name }, status: sub.status, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd, banner: sub.banner });
+  });
+
+  /**
+   * Features of this till's outlet for the screens: key, on, reason and a plain message for what is off.
+   * The Windows app reports every built feature on until it receives a signed snapshot (Wave 0 task 0.3).
+   */
+  r.get('/features', requirePos(undefined, { terminalOnly: true }), async (c) => {
+    c.header('cache-control', 'no-store');
+    const f = await posFeatures(c);
+    const resolved = f ?? resolveFeatures({ level: null, grandfathered: true, addons: [], overrides: {}, settings: {}, killed: {} });
+    return c.json({ features: featureList(resolved), source: f ? 'cloud' : 'hub' });
   });
 
   /** Outlets the signed-in owner can open a till at, for the choice after sign-in. */

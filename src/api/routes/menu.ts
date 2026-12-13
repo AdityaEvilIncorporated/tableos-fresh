@@ -12,6 +12,7 @@ import { FIELDS, MAX_DRAFT_ROWS, SAMPLE_ROWS, checkRows, rowsToCsv, type DraftRo
 import { MAX_PHOTO_BYTES, PHOTO_NOT_SET_UP, PHOTO_TYPES, fakeExtractor, photoExtractor } from '../../services/menu-photo.ts';
 import type { AppEnv } from '../app.ts';
 import { cloudOnly, operational, posOf, requirePos } from '../middleware/pos.ts';
+import { assertFeature, guardedInHandler, requireFeature } from '../middleware/features.ts';
 
 const body = async (c: { req: { json: () => Promise<unknown> } }) => {
   const b = await c.req.json();
@@ -84,9 +85,12 @@ export function menuRoutes() {
     const name = await withTenant(p, (db) => deleteItem(db, p.outletId, c.req.param('id')));
     return c.json({ message: `${name} deleted.` });
   });
+  guardedInHandler('out_of_stock_flag');
   r.patch('/menu/items/:id/stock', requirePos('stock.mark'), operational, async (c) => {
     const p = posOf(c);
     const b = await body(c);
+    // Marking back in stock always works, so nothing stays stuck out of stock after a switch-off.
+    if (b.outOfStock === true) await assertFeature(c, 'out_of_stock_flag');
     const item = await withTenant(p, (db) => setStock(db, p, c.req.param('id'), b));
     return c.json({ item, message: item.outOfStock ? `${item.name} marked out of stock.` : `${item.name} marked in stock.` });
   });
@@ -137,7 +141,7 @@ export function menuRoutes() {
   });
 
   /** A photo or PDF of the menu read into draft rows. Always ends on the review screen. */
-  r.post('/menu/import/photo', manage, cloudOnly, async (c) => {
+  r.post('/menu/import/photo', manage, requireFeature('photo_menu_import'), cloudOnly, async (c) => {
     const p = posOf(c);
     const extract = fakeExtract(c) ? fakeExtractor : photoExtractor();
     if (!extract) return c.json({ error: { code: 'photo_not_set_up', message: PHOTO_NOT_SET_UP } }, 503);

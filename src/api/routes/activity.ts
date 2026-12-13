@@ -8,6 +8,7 @@ import { addDays, daySummary, istStart, outOfStock } from '../../services/summar
 import type { AppEnv } from '../app.ts';
 import { requirePos } from '../middleware/pos.ts';
 import { scope } from './orders.ts';
+import { requireFeature } from '../middleware/features.ts';
 
 /** Activity log, out-of-stock alerts and the owner's day summary. */
 export function activityRoutes() {
@@ -27,7 +28,7 @@ export function activityRoutes() {
   });
 
   /** Items nobody can order right now. Every signed-in staff member sees them (they mark stock too). */
-  r.get('/stock/alerts', requirePos('orders.take'), async (c) => {
+  r.get('/stock/alerts', requirePos('orders.take'), requireFeature('out_of_stock_flag'), async (c) => {
     const s = scope(c);
     c.header('cache-control', 'no-store');
     const items = await withTenant(s, (db) => outOfStock(db, s.outletId));
@@ -40,7 +41,7 @@ export function activityRoutes() {
   });
 
   /** One business day for the owner: sales against last week, leaks and loose ends. */
-  r.get('/reports/summary', requirePos('reports.view'), async (c) => {
+  r.get('/reports/summary', requirePos('reports.view'), requireFeature('daily_sales_summary'), async (c) => {
     const s = scope(c);
     const date = c.req.query('date') || businessDate(s.now);
     parseRange({ from: date, to: date }, s.now);

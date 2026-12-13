@@ -22,12 +22,16 @@ import { clearBlocked, confirmGoLive, onboardingBoard, setBlocked, tickCare } fr
 import { kitInfo, welcomeKit } from '../../services/welcome-kit.ts';
 import { createTemplate, getTemplate, listTemplates, updateTemplate } from '../../services/templates.ts';
 import {
-  assertWithinLimit, changePlan, createInvoice, currentUsage, extendTrial, listInvoices, listPlans, markPaid, savePlan, subscriptionOf, usageHistory,
+  assertWithinLimit, changePlan, createInvoice, currentUsage, extendTrial, listInvoices, listLevels, listPlans, markPaid, savePlan, subscriptionOf, usageHistory,
 } from '../../services/plans.ts';
 import { addOutlet } from '../../services/outlets.ts';
 import { COPY_PARTS, copySetup, type CopyPart } from '../../services/bulk-setup.ts';
 import type { AppEnv } from '../app.ts';
 import { sessionUser } from './pos.ts';
+import {
+  addAddon, adminFeatures, clearOverride, endAddon, killSwitches, setKillSwitch, setLevel, setOverride, setSwitch,
+} from '../../services/features.ts';
+import { ALWAYS_ON, FEATURES, LEVEL_NAMES, PACK_NAMES } from '../../shared/features.ts';
 
 export const ADMIN_ONLY = 'Only TableOS admins can do this.';
 export const TOO_MANY_CHANGES = 'Too many changes in a minute. Wait a moment, then try again.';
@@ -213,7 +217,7 @@ export function adminRoutes() {
   });
 
   // ---------- plans and subscriptions (docs/v2-spec.md section 4) ----------
-  r.get('/admin/plans', async (c) => c.json({ plans: await listPlans(getOwnerPool()) }));
+  r.get('/admin/plans', async (c) => c.json({ plans: await listPlans(getOwnerPool()), levels: await listLevels(getOwnerPool()) }));
   r.post('/admin/plans', superOnly, async (c) => {
     const body = await json(c);
     const plan = await tx(async (db) => {
@@ -231,6 +235,59 @@ export function adminRoutes() {
       return p;
     });
     return c.json({ plan, message: `Saved. Limits apply to new outlets, staff and tills from now on.` });
+  });
+
+  // ---------- feature switches (docs/features/feature-switches-spec.md) ----------
+  r.get('/admin/features', async (c) => c.json({ features: FEATURES, alwaysOn: ALWAYS_ON, levels: LEVEL_NAMES, packs: PACK_NAMES, killSwitches: await killSwitches(getOwnerPool()) }));
+  r.put('/admin/features/:key/kill', superOnly, async (c) => {
+    const body = await json(c);
+    const out = await tx((db) => setKillSwitch(db, actor(c), c.req.param('key'), body, now(c)));
+    return c.json({ ...out, message: out.killed ? 'Paused for every restaurant.' : 'Running again for every restaurant.' });
+  });
+  r.get('/admin/restaurants/:id/features', async (c) => {
+    const rest = await getRestaurant(getOwnerPool(), c.req.param('id'));
+    const outletId = c.req.query('outletId') || null;
+    if (outletId) {
+      const o = await getOwnerPool().query(`SELECT 1 FROM outlets WHERE id::text = $1 AND restaurant_id = $2`, [outletId, rest.id]);
+      if (!o.rowCount) throw invalid({ outletId: 'Choose one of the restaurant\'s outlets.' });
+    }
+    c.header('cache-control', 'no-store');
+    return c.json(await adminFeatures(getOwnerPool(), { restaurantId: rest.id, outletId }, now(c)));
+  });
+  /** Switches and level: support and super admins, and the restaurant's own onboarding agent. */
+  const featureEditors: MiddlewareHandler<AdminEnv> = async (c, next) => {
+    await getRestaurant(getOwnerPool(), c.req.param('id')!);
+    await assertAssigned(c, c.req.param('id')!);
+    await next();
+  };
+  r.put('/admin/restaurants/:id/features/switch', featureEditors, async (c) => {
+    const body = await json(c);
+    const out = await tx((db) => setSwitch(db, actor(c), c.req.param('id'), body, now(c)));
+    return c.json({ ...out, message: `Switched ${out.enabled ? 'on' : 'off'}.` });
+  });
+  r.patch('/admin/restaurants/:id/level', featureEditors, async (c) => {
+    const body = await json(c);
+    await tx((db) => setLevel(db, actor(c), c.req.param('id'), body, now(c)));
+    return c.json(await adminFeatures(getOwnerPool(), { restaurantId: c.req.param('id'), outletId: null }, now(c)));
+  });
+  r.post('/admin/restaurants/:id/features/overrides', superOnly, featureEditors, async (c) => {
+    const body = await json(c);
+    const out = await tx((db) => setOverride(db, actor(c), c.req.param('id'), body, now(c)));
+    return c.json({ override: out, message: 'Override saved.' }, 201);
+  });
+  r.delete('/admin/restaurants/:id/features/overrides', superOnly, featureEditors, async (c) => {
+    const body = await json(c);
+    await tx((db) => clearOverride(db, actor(c), c.req.param('id'), body, now(c)));
+    return c.json({ message: 'Override removed.' });
+  });
+  r.post('/admin/restaurants/:id/addons', superOnly, featureEditors, async (c) => {
+    const body = await json(c);
+    const out = await tx((db) => addAddon(db, actor(c), c.req.param('id'), body, now(c)));
+    return c.json({ ...out, message: 'Added.' }, 201);
+  });
+  r.delete('/admin/restaurants/:id/addons/:key', superOnly, featureEditors, async (c) => {
+    await tx((db) => endAddon(db, actor(c), c.req.param('id'), c.req.param('key'), now(c)));
+    return c.json({ message: 'Ended.' });
   });
 
   r.get('/admin/restaurants/:id/plan', async (c) => {
