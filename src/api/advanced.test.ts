@@ -160,7 +160,9 @@ describe.skipIf(!hasDb)('advanced features on a fresh restaurant', () => {
     expect(find('payment.recorded').summary).toBe(`Payment for bill ${paid.invoice} recorded (UPI).`);
     expect(find('bill.refunded')).toMatchObject({ summary: `Refund of ₹10.00 recorded on bill ${paid.invoice}. Reason: Cold food.`, staff: { name: 'Meena' } });
     expect(find('stock.out')).toMatchObject({ summary: 'Kheer marked out of stock.', staff: { name: 'Ramu' } });
-    expect(JSON.stringify(entries)).not.toMatch(/5001|approverPin/);
+    // Random ids can contain the digits 5001, so they are left out of the PIN check.
+    const withoutIds = entries.map(({ id: _id, entityId: _entityId, ...rest }: Record<string, unknown>) => rest);
+    expect(JSON.stringify(withoutIds)).not.toMatch(/5001|approverPin/);
     // Newest first.
     expect(entries[0].action).toBe('stock.out');
 
