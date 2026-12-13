@@ -55,7 +55,7 @@ Plan: `docs/database-plan.md` (build order in section 15). Runbooks: `docs/runbo
 
 | # | Item | Branch | Status | Tests | Notes / blockers |
 |---|---|---|---|---|---|
-| C1 | Provisioning and migrations | feat/db-c1-migrations | in review | unit 173, acceptance 87, e2e 39, hub 14 | Pools app 6 / owner 3 with 10 s idle and a start-up budget warning; roles `tableos_admin` (asAdmin, no DDL, insert-only audit) and `tableos_readonly`; runner checksums, `--dry-run`, `--status`, lock/statement timeouts, `-- tableos:no-transaction`, rollback notes; `provision_restaurant()` idempotent on request id (admin create uses it); CI job `migrate-copy` from the last `v*` tag. Migration 030. |
+| C1 | Provisioning and migrations | feat/db-c1-migrations | in review | unit 185, acceptance 92, e2e 44, hub 14 | Pools app 6 / owner 3 with 10 s idle and a start-up budget warning; roles `tableos_admin` (asAdmin, no DDL, insert-only audit) and `tableos_readonly`; runner checksums, `--dry-run`, `--status`, lock/statement timeouts, `-- tableos:no-transaction`, rollback notes; `provision_restaurant()` idempotent on request id (admin create uses it); CI job `migrate-copy` from the last `v*` tag. Migration 030. |
 | C2 | Backups | feat/db-c2-backups | not started | | |
 | C3 | Restore tools | feat/db-c3-restore | not started | | |
 | C4 | Tenant data tools | feat/db-c4-tenant-data | not started | | |
