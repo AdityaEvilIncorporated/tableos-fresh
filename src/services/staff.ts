@@ -45,13 +45,13 @@ function checkName(name: unknown): string {
   return n;
 }
 
-const STAFF_ROLES = ['manager', 'cashier', 'waiter'];
+const STAFF_ROLES = ['manager', 'cashier', 'waiter', 'kitchen'];
 
 export async function createStaff(db: Db, t: { restaurantId: string; outletId: string }, input: { name?: unknown; role?: unknown; pin?: unknown }) {
   const fields: Record<string, string> = {};
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   if (!name || name.length > 40) fields.name = 'Enter a name of up to 40 characters.';
-  if (typeof input.role !== 'string' || !STAFF_ROLES.includes(input.role)) fields.role = 'Choose manager, cashier or waiter.';
+  if (typeof input.role !== 'string' || !STAFF_ROLES.includes(input.role)) fields.role = 'Choose manager, cashier, waiter or kitchen.';
   if (typeof input.pin !== 'string' || !PIN_PATTERN.test(input.pin)) fields.pin = PIN_FORMAT;
   if (Object.keys(fields).length) throw invalid(fields);
   const pin = input.pin as string;
@@ -81,7 +81,7 @@ export async function updateStaff(db: Db, outletId: string, id: string, input: {
   if (input.name !== undefined) set('name', checkName(input.name));
   if (input.role !== undefined) {
     if (s.role === 'owner') throw conflict("The owner's role cannot be changed.", 'owner_role');
-    if (typeof input.role !== 'string' || !STAFF_ROLES.includes(input.role)) throw invalid({ role: 'Choose manager, cashier or waiter.' });
+    if (typeof input.role !== 'string' || !STAFF_ROLES.includes(input.role)) throw invalid({ role: 'Choose manager, cashier, waiter or kitchen.' });
     set('role', input.role);
   }
   if (input.active !== undefined) {

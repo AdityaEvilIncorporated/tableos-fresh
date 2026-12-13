@@ -36,8 +36,16 @@ interface Line {
   unitPricePaise: number;
   linePaise: number;
   ticketNo: number | null;
+  kitchenStatus: 'new' | 'preparing' | 'ready' | 'served' | null;
   cancelReason: string | null;
 }
+
+/** The KOT's state on the kitchen display, shown to waiters as icon + word. */
+const KITCHEN_STATE: Record<'preparing' | 'ready' | 'served', { icon: string; label: string; chip: string }> = {
+  preparing: { icon: 'skillet', label: 'Preparing', chip: 'busy' },
+  ready: { icon: 'room_service', label: 'Ready', chip: 'free' },
+  served: { icon: 'done_all', label: 'Served', chip: 'billed' },
+};
 interface OrderState {
   table: { id: string; label: string; code: string; seats: number };
   status: 'free' | 'occupied' | 'billed';
@@ -104,7 +112,7 @@ export function OrderPage() {
     () => run(async () => {
       const r = await post(`/api/tables/${id}/send`);
       return { ...r, ticketNo: r.ticket.number };
-    }, (r) => `Sent to kitchen. KOT #${r.ticketNo}.`),
+    }, (r) => (r.tickets?.length > 1 ? String(r.message) : `Sent to kitchen. KOT #${r.ticketNo}.`)),
     [id, run],
   );
 
@@ -290,6 +298,15 @@ function OrderLine({ line, locked, run }: { line: Line; locked: boolean; run: (f
               <Icon name="check" />
               KOT {line.ticketNo}
             </span>
+          ) : null}
+          {line.status === 'sent' && line.kitchenStatus && line.kitchenStatus !== 'new' ? (
+            <>
+              {' '}
+              <span className={`chip ${KITCHEN_STATE[line.kitchenStatus].chip}`} data-testid="kitchen-state">
+                <Icon name={KITCHEN_STATE[line.kitchenStatus].icon} />
+                {KITCHEN_STATE[line.kitchenStatus].label}
+              </span>
+            </>
           ) : null}
           {line.status === 'cancelled' ? (
             <span className="chip busy">

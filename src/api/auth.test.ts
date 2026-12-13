@@ -95,7 +95,7 @@ describe.skipIf(!hasDb)('auth and roles', () => {
       'This PIN is already used by another staff member. Choose a different PIN.',
     );
     expect((await api.post('/api/staff', { name: '', role: 'boss', pin: '1' })).body.error.fields).toEqual({
-      name: 'Enter a name of up to 40 characters.', role: 'Choose manager, cashier or waiter.', pin: 'PIN must be 4 digits.',
+      name: 'Enter a name of up to 40 characters.', role: 'Choose manager, cashier, waiter or kitchen.', pin: 'PIN must be 4 digits.',
     });
     const list = (await api.get('/api/staff')).body.staff;
     const owner = list.find((x: { role: string }) => x.role === 'owner');

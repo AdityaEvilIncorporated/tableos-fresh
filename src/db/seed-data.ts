@@ -24,7 +24,7 @@ export const SEED_ADMIN = { email: 'admin@tableos.test', password: 'demo-admin-p
 export const SEED_SUPPORT_ADMIN = { email: 'support@tableos.test', password: 'demo-support-pass', name: 'TableOS Support' };
 export const SEED_AGENT_ADMIN = { email: 'agent@tableos.test', password: 'demo-agent-pass', name: 'TableOS Onboarding' };
 
-export type Role = 'owner' | 'manager' | 'cashier' | 'waiter';
+export type Role = 'owner' | 'manager' | 'cashier' | 'waiter' | 'kitchen';
 
 export interface SeedItem {
   name: string;
