@@ -27,7 +27,7 @@ describe.skipIf(!url)('data model and row-level security', () => {
     expect(items.rows).toContainEqual({ name: 'Paneer Tikka', price_paise: 25000, gst_rate: 5, out_of_stock: false });
     expect(items.rows).toContainEqual({ name: 'Gulab Jamun', price_paise: 12000, gst_rate: 5, out_of_stock: true });
     expect(items.rows).toContainEqual({ name: 'Fresh Lime Soda', price_paise: 9000, gst_rate: 18, out_of_stock: false });
-    const v = await db.query(`select v.name, v.price_paise from item_variants v join menu_items i on i.id = v.item_id where i.name = 'Dal Makhani' order by v.position`);
+    const v = await db.query(`select v.name, v.price_paise from item_variants v join menu_items i on i.id = v.item_id where i.name = 'Dal Makhani' and i.outlet_id = $1 order by v.position`, [DEMO.outletId]);
     expect(v.rows).toEqual([{ name: 'Half', price_paise: 18000 }, { name: 'Full', price_paise: 30000 }]);
     // Other test files add staff and invitations to the same database: look at the seeded rows by id.
     const seededStaff = ['Priya', 'Arjun', 'Meera', 'Ravi'].map((n) => ids.staff('DEMO', n));

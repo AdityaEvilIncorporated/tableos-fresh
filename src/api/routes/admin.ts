@@ -14,8 +14,10 @@ import {
   addNote, bulkStatus, changeStatus, checkReason, dashboard, dashboardRowFor, overview, ownerView, startViewAs,
 } from '../../services/control-center.ts';
 import {
-  checkRestaurant, createRestaurant, getRestaurant, issueInvite, suggestCode,
+  checkRestaurant, getRestaurant, issueInvite, resendInvite, suggestCode,
 } from '../../services/restaurants.ts';
+import { finishDraft, onboardingOf, quickCreate, updateDraft } from '../../services/onboarding.ts';
+import { createTemplate, getTemplate, listTemplates, updateTemplate } from '../../services/templates.ts';
 import { addOutlet } from '../../services/outlets.ts';
 import type { AppEnv } from '../app.ts';
 import { sessionUser } from './pos.ts';
@@ -49,6 +51,23 @@ const superOnly: MiddlewareHandler<AdminEnv> = async (c, next) => {
   if (c.get('admin').role !== 'super_admin') throw forbidden(SUPER_ONLY, 'super_admin_only');
   await next();
 };
+
+/** Creating and preparing restaurants: super admins and onboarding agents (not support). */
+const onboarders: MiddlewareHandler<AdminEnv> = async (c, next) => {
+  const role = c.get('admin').role;
+  // Support keeps the v2 control-center answer for creating restaurants.
+  if (role !== 'super_admin' && role !== 'agent') throw forbidden(SUPER_ONLY, 'super_admin_only');
+  await next();
+};
+
+export const AGENT_NOT_ASSIGNED = 'This restaurant is assigned to another onboarding agent. Ask a super admin.';
+/** Agents work only on restaurants assigned to them; super admins and support on all. */
+async function assertAssigned(c: Context<AdminEnv>, restaurantId: string) {
+  const a = c.get('admin');
+  if (a.role !== 'agent') return;
+  const r = await getOwnerPool().query(`SELECT assigned_agent_id FROM onboarding WHERE restaurant_id = $1`, [restaurantId]);
+  if (r.rows[0]?.assigned_agent_id !== a.id) throw forbidden(AGENT_NOT_ASSIGNED, 'not_assigned');
+}
 
 export function publicBaseUrl(c: Context) {
   return process.env.PUBLIC_BASE_URL ?? new URL(c.req.url).origin;
@@ -88,25 +107,36 @@ export function adminRoutes() {
 
   r.get('/admin/outlet-code', (c) => c.json({ code: suggestCode(c.req.query('name') ?? '') }));
 
-  r.post('/admin/restaurants', superOnly, async (c) => {
+  r.post('/admin/restaurants', onboarders, async (c) => {
     const body = await json(c);
-    const input = checkRestaurant(body);
+    const input = checkRestaurant({ autoCode: true, ...body });
     // A retried create with the same requestId returns the first restaurant (provision_restaurant is idempotent).
     const requestId = typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId) ? body.requestId : undefined;
     const out = await tx(async (db) => {
-      const created = await createRestaurant(db, input, publicBaseUrl(c), now(c), requestId);
+      const created = await quickCreate(db, input, c.get('admin'), publicBaseUrl(c), now(c), requestId);
+      const r0 = created.restaurant;
+      const contact = input.ownerEmail ?? input.ownerPhone ?? '';
       if (!created.repeated) {
         await recordAdminAudit(db, {
-          actor: actor(c), action: 'restaurant.created', restaurantId: created.restaurant.id, target: created.restaurant.name,
-          summary: `${created.restaurant.name} created with outlet ${created.restaurant.outletCode}; owner invite for ${input.ownerEmail}.`, at: now(c),
+          actor: actor(c), action: input.draft ? 'restaurant.draft_created' : 'restaurant.created', restaurantId: r0.id, target: r0.name,
+          summary: input.draft
+            ? `${r0.name} saved as a draft with outlet ${r0.outletCode}${created.template ? ` from the ${created.template.name} template` : ''}.`
+            : `${r0.name} created with outlet ${r0.outletCode}; owner invite for ${contact}.`,
+          details: { plan: input.planId, template: created.template?.key ?? null }, at: now(c),
         });
       }
       return created;
     });
     kickOutbox();
+    const onboarding = await onboardingOf(getOwnerPool(), out.restaurant.id);
+    if (!out.invite) {
+      return c.json({ restaurant: out.restaurant, onboarding, applied: out.applied, message: 'Draft saved. Nothing was sent to the owner.' }, 201);
+    }
     return c.json(
       {
         restaurant: out.restaurant,
+        onboarding,
+        applied: out.applied,
         inviteLink: out.invite.link,
         invite: out.invite,
         message: 'Restaurant created',
@@ -114,6 +144,71 @@ export function adminRoutes() {
       },
       201,
     );
+  });
+
+  r.patch('/admin/restaurants/:id/draft', onboarders, async (c) => {
+    await assertAssigned(c, c.req.param('id'));
+    const input = checkRestaurant({ autoCode: true, ...(await json(c)) });
+    const restaurant = await tx(async (db) => {
+      const r0 = await updateDraft(db, c.req.param('id'), input);
+      await recordAdminAudit(db, { actor: actor(c), action: 'restaurant.draft_updated', restaurantId: r0.id, target: r0.name, summary: `Draft ${r0.name} changed.`, at: now(c) });
+      return r0;
+    });
+    return c.json({ restaurant, message: 'Draft saved.' });
+  });
+
+  /** `Create restaurant` on a draft: invite the owner. */
+  r.post('/admin/restaurants/:id/create', onboarders, async (c) => {
+    await assertAssigned(c, c.req.param('id'));
+    const out = await tx(async (db) => {
+      const done = await finishDraft(db, c.req.param('id'), publicBaseUrl(c), now(c));
+      await recordAdminAudit(db, {
+        actor: actor(c), action: 'restaurant.created', restaurantId: done.restaurant.id, target: done.restaurant.name,
+        summary: `${done.restaurant.name} created from its draft; owner invited.`, at: now(c),
+      });
+      return done;
+    });
+    kickOutbox();
+    return c.json({ restaurant: out.restaurant, inviteLink: out.invite.link, invite: out.invite, message: 'Restaurant created', emailNote: out.invite.note }, 201);
+  });
+
+  r.get('/admin/restaurants/:id/onboarding', async (c) => {
+    const restaurant = await getRestaurant(getOwnerPool(), c.req.param('id'));
+    c.header('cache-control', 'no-store');
+    return c.json({ restaurant, onboarding: await onboardingOf(getOwnerPool(), restaurant.id) });
+  });
+
+  // ---------- templates ----------
+  r.get('/admin/templates', async (c) => c.json({ templates: await listTemplates(getOwnerPool(), { includeInactive: c.req.query('all') === '1' }) }));
+  r.get('/admin/templates/:key', async (c) => c.json({ template: await getTemplate(getOwnerPool(), c.req.param('key')) }));
+  r.post('/admin/templates', superOnly, async (c) => {
+    const body = await json(c);
+    const template = await tx(async (db) => {
+      const t = await createTemplate(db, body, c.get('admin').email);
+      await recordAdminAudit(db, { actor: actor(c), action: 'template.created', target: t.name, summary: `Template ${t.name} added.`, at: now(c) });
+      return t;
+    });
+    return c.json({ template, message: `Template ${template.name} added.` }, 201);
+  });
+  r.patch('/admin/templates/:key', superOnly, async (c) => {
+    const body = await json(c);
+    const template = await tx(async (db) => {
+      const t = await updateTemplate(db, c.req.param('key'), body, c.get('admin').email);
+      await recordAdminAudit(db, { actor: actor(c), action: 'template.updated', target: t.name, summary: `Template ${t.name} saved as version ${t.version}.`, at: now(c) });
+      return t;
+    });
+    return c.json({ template, message: `Saved. ${template.name} is now version ${template.version}; restaurants made earlier keep their version.` });
+  });
+
+  // ---------- plans (read; editing is in the plans screen) ----------
+  r.get('/admin/plans', async (c) => {
+    const rows = (await getOwnerPool().query(`SELECT id, name, max_outlets, max_staff, max_tills, price_paise_month, trial_days, active FROM plans ORDER BY position, name`)).rows;
+    return c.json({
+      plans: rows.map((p) => ({
+        id: p.id, name: p.name, maxOutlets: p.max_outlets, maxStaff: p.max_staff, maxTills: p.max_tills,
+        pricePaiseMonth: Number(p.price_paise_month), trialDays: p.trial_days, active: p.active,
+      })),
+    });
   });
 
   r.post('/admin/restaurants/bulk', superOnly, async (c) => {
@@ -126,7 +221,8 @@ export function adminRoutes() {
   r.get('/admin/restaurants/:id', async (c) => {
     const restaurant = await getRestaurant(getOwnerPool(), c.req.param('id'));
     const health = await dashboardRowFor(getOwnerPool(), restaurant.id, now(c));
-    return c.json({ restaurant: { ...restaurant, ...health, outletCode: restaurant.outletCode }, checklist: restaurant.checklist, progress: restaurant.progress });
+    const onboarding = await onboardingOf(getOwnerPool(), restaurant.id);
+    return c.json({ restaurant: { ...restaurant, ...health, outletCode: restaurant.outletCode }, checklist: restaurant.checklist, progress: restaurant.progress, onboarding });
   });
 
   r.get('/admin/restaurants/:id/overview', async (c) => {
@@ -168,19 +264,37 @@ export function adminRoutes() {
       const rest = await getRestaurant(db, c.req.param('id'));
       if (rest.ownerJoined) throw conflict('The owner has already set up their account.', 'owner_joined');
       if (!rest.ownerEmail) throw notFound('This restaurant has no owner email. Add the owner email, then create the invite link.');
+      if (rest.status === 'draft') throw conflict('This restaurant is still a draft. Press Create restaurant to invite the owner.', 'draft');
       const invite = await issueInvite(db, rest, rest.ownerEmail, publicBaseUrl(c), now(c));
       await recordAdminAudit(db, {
         actor: actor(c), action: 'restaurant.invite_created', restaurantId: rest.id, target: rest.name,
-        summary: `New owner invite link for ${rest.ownerEmail}.`, at: now(c),
+        summary: `New owner invite link for ${rest.ownerEmail ?? rest.ownerPhone}; older links stop working.`, at: now(c),
       });
       return invite;
     });
     kickOutbox();
-    return c.json({ inviteLink: out.link, invite: out, message: 'New invite link created', emailNote: out.note }, 201);
+    return c.json({ inviteLink: out.link, invite: out, message: 'New invite link created. Older links no longer work.', emailNote: out.note }, 201);
+  });
+
+  /** Send the open invite again: same link, a new email when email is set up. */
+  r.post('/admin/restaurants/:id/invites/resend', async (c) => {
+    const out = await tx(async (db) => {
+      const rest = await getRestaurant(db, c.req.param('id'));
+      if (rest.ownerJoined) throw conflict('The owner has already set up their account.', 'owner_joined');
+      const invite = await resendInvite(db, rest, publicBaseUrl(c), now(c));
+      await recordAdminAudit(db, {
+        actor: actor(c), action: 'restaurant.invite_resent', restaurantId: rest.id, target: rest.name,
+        summary: `Owner invite sent again to ${rest.ownerEmail ?? rest.ownerPhone}.`, at: now(c),
+      });
+      return invite;
+    });
+    kickOutbox();
+    return c.json({ inviteLink: out.link, invite: out, message: out.emailed ? 'Invite sent again. The link is unchanged.' : 'Here is the same invite link again.', emailNote: out.note });
   });
 
   // ---------- view as owner (read only) ----------
   r.post('/admin/restaurants/:id/view-as', async (c) => {
+    await assertAssigned(c, c.req.param('id'));
     const body = await json(c);
     const out = await tx((db) => startViewAs(db, c.req.param('id'), body, actor(c), now(c)));
     return c.json({ ...out, message: 'Viewing as owner. Read only. This visit is logged.' }, 201);

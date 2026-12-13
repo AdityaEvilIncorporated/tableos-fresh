@@ -251,7 +251,7 @@ describe.skipIf(!hasDb)('control center v2', () => {
     resetAdminLimits();
     const a = await superAdmin();
     const bad = await a.post('/api/admin/admins', { email: 'nope', role: 'boss' });
-    expect(bad.body.error.fields).toEqual({ email: 'Enter a valid email address.', role: 'Choose Super admin or Support.' });
+    expect(bad.body.error.fields).toEqual({ email: 'Enter a valid email address.', role: 'Choose Super admin, Support or Onboarding agent.' });
     const email = `helper-${rnd(6).toLowerCase()}@tableos.test`;
     const add = await a.post('/api/admin/admins', { email, role: 'support' });
     expect(add.status, add.text).toBe(201);

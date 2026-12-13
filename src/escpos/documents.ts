@@ -3,8 +3,10 @@ import { COLS, encodeLines, toPrintable, type PrintLine } from './encode.ts';
 
 export interface BillDoc {
   type: 'bill';
-  restaurant: { name: string; address: string; gstin: string; fssai: string };
+  restaurant: { name: string; address: string; gstin: string | null; fssai: string | null };
   invoiceNumber: string;
+  /** Training-mode bill from the setup wizard: not a tax invoice. */
+  test?: boolean;
   date: string; // DD-MM-YYYY
   time: string; // HH:mm
   table: string;
@@ -105,9 +107,9 @@ function billLines(d: BillDoc): PrintLine[] {
   const out: PrintLine[] = [
     T(center(d.restaurant.name), { bold: true }),
     ...wrap(d.restaurant.address, COLS).map((l) => T(center(l))),
-    T(center(`GSTIN: ${d.restaurant.gstin}`)),
-    T(center(`FSSAI: ${d.restaurant.fssai}`)),
-    T(center('TAX INVOICE'), { bold: true }),
+    ...(d.restaurant.gstin ? [T(center(`GSTIN: ${d.restaurant.gstin}`))] : []),
+    ...(d.restaurant.fssai ? [T(center(`FSSAI: ${d.restaurant.fssai}`))] : []),
+    T(center(d.test ? 'TEST - NOT A TAX INVOICE' : d.restaurant.gstin ? 'TAX INVOICE' : 'BILL OF SUPPLY'), { bold: true }),
     ...(d.void ? [T(center('*** VOID ***'), { bold: true })] : []),
     T(rule()),
     T(lr(`Invoice: ${d.invoiceNumber}`, `Table ${d.table}`)),
