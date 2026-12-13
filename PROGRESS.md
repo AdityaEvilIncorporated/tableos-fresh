@@ -299,6 +299,7 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - KDS: the live board uses Server-Sent Events that re-check the board every second (works the same on the cloud and the hub, and picks up changes synced from a hub); the screen falls back to a 5-second refresh while the stream is down.
 - KDS: ticket taps are not written to the activity log (like sends); station settings are. On an outlet with the Windows app, the cloud board is view-only like orders.
 - KDS: the role table on Staff keeps its four columns; kitchen staff are explained in a line under it.
+- The hourly usage meter runs only in production (or with USAGE_METER=on): on a test server it wrote rows while the seed idempotency test compared row counts.
 
 ## Blocked
 Nothing yet.

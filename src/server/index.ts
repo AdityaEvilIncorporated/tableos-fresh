@@ -95,12 +95,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { port, close } = await startServer();
   const { startOutbox } = await import('./mailer.ts');
   startOutbox();
-  // Daily usage snapshot per restaurant with a plan (runs hourly; one row per IST day).
-  const { recordUsage } = await import('../services/plans.ts');
-  const { getOwnerPool } = await import('../db/pg.ts');
-  const meter = () => void recordUsage(getOwnerPool(), new Date()).catch((e) => console.error('usage meter', e));
-  setTimeout(meter, 30_000).unref();
-  setInterval(meter, 3600_000).unref();
+  // Daily usage snapshot per restaurant with a plan (runs hourly; one row per IST day). On in production; elsewhere only
+  // with USAGE_METER=on, so a test server's data does not change on its own while tests compare row counts.
+  if (process.env.NODE_ENV === 'production' || process.env.USAGE_METER === 'on') {
+    const { recordUsage } = await import('../services/plans.ts');
+    const { getOwnerPool } = await import('../db/pg.ts');
+    const meter = () => void recordUsage(getOwnerPool(), new Date()).catch((e) => console.error('usage meter', e));
+    setTimeout(meter, 30_000).unref();
+    setInterval(meter, 3600_000).unref();
+  }
   const { checkConnectionBudget } = await import('../db/pg.ts');
   void checkConnectionBudget();
   console.log(`TableOS listening on http://localhost:${port}`);
