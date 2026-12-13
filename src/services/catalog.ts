@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { conflict, invalid, notFound } from '../core/errors.ts';
+import { OFFERED_TAX_CLASSES, parseTaxClass } from '../core/tax.ts';
 import { EFFECTIVE_CATEGORIES, effectiveItemsSql, itemView } from './menu.ts';
 import { GST_RATES, type ImportPlan, type PlannedItem, type PlannedPrice } from './menu-import.ts';
 
@@ -134,6 +135,8 @@ interface ItemInput {
   categoryId?: string;
   pricePaise?: number;
   gstRate?: number;
+  /** undefined: leave as it is; null: GST at gstRate; 'exempt' (VAT and tax-inclusive classes are not offered yet). */
+  taxClass?: string | null;
   description?: string;
   variants?: PlannedPrice[];
   addons?: PlannedPrice[];
@@ -158,9 +161,22 @@ function itemInput(body: Record<string, unknown>, partial: boolean): ItemInput {
     if (!isPaise(body.pricePaise)) fields.pricePaise = 'Enter a price like 250 or 250.50.';
     else out.pricePaise = body.pricePaise;
   }
-  if (has('gstRate')) {
+  if (body.taxClass !== undefined && body.taxClass !== null) {
+    // A tax class replaces the GST rate: gst_5 is GST 5 %, exempt carries no tax.
+    const c = parseTaxClass(body.taxClass);
+    if (c && !(OFFERED_TAX_CLASSES as readonly string[]).includes(c.code)) fields.taxClass = 'VAT and tax-inclusive prices are not available yet. Choose a GST rate or Exempt.';
+    else if (!c) fields.taxClass = 'Choose a GST rate (0, 5, 12 or 18) or Exempt.';
+    else if (body.gstRate !== undefined && body.gstRate !== (c.kind === 'gst' ? c.rateBp / 100 : 0)) fields.gstRate = 'The GST rate does not match the tax class.';
+    else {
+      out.taxClass = c.kind === 'gst' ? null : c.code;
+      out.gstRate = c.kind === 'gst' ? c.rateBp / 100 : 0;
+    }
+  } else if (has('gstRate')) {
     if (typeof body.gstRate !== 'number' || !GST_RATES.includes(body.gstRate)) fields.gstRate = 'GST rate must be 0, 5, 12 or 18.';
-    else out.gstRate = body.gstRate;
+    else {
+      out.gstRate = body.gstRate;
+      out.taxClass = null; // a GST rate makes the item a GST item again
+    }
   }
   if (body.description !== undefined) {
     if (typeof body.description !== 'string' || body.description.length > 200) fields.description = 'Use at most 200 characters.';
@@ -221,11 +237,11 @@ export async function createItem(db: Db, s: Scope, body: Record<string, unknown>
   const cat = await assertCategory(db, s.outletId, input.categoryId!);
   await assertItemNameFree(db, input.categoryId!, input.name!);
   const r = await db.query(
-    `INSERT INTO menu_items(restaurant_id, outlet_id, category_id, name, description, price_paise, gst_rate, position)
+    `INSERT INTO menu_items(restaurant_id, outlet_id, category_id, name, description, price_paise, gst_rate, position, tax_class)
      VALUES ($1, $2, $3, $4, $5, $6, $7,
-       (SELECT coalesce(max(position), 0) + 1 FROM menu_items WHERE category_id = $3 AND deleted_at IS NULL))
+       (SELECT coalesce(max(position), 0) + 1 FROM menu_items WHERE category_id = $3 AND deleted_at IS NULL), $8)
      RETURNING id`,
-    [s.restaurantId, cat.outletId, input.categoryId, input.name, input.description ?? '', input.pricePaise, input.gstRate],
+    [s.restaurantId, cat.outletId, input.categoryId, input.name, input.description ?? '', input.pricePaise, input.gstRate, input.taxClass ?? null],
   );
   const id = r.rows[0].id as string;
   await syncPrices(db, 'item_variants', s.restaurantId, cat.outletId, id, input.variants ?? []);
@@ -247,9 +263,11 @@ export async function updateItem(db: Db, s: Scope, id: string, body: Record<stri
   if (input.name || input.categoryId) await assertItemNameFree(db, categoryId, input.name ?? cur.name, id);
   await db.query(
     `UPDATE menu_items SET name = coalesce($3, name), category_id = $4, description = coalesce($5, description),
-            price_paise = coalesce($6, price_paise), gst_rate = coalesce($7, gst_rate), updated_at = now()
+            price_paise = coalesce($6, price_paise), gst_rate = coalesce($7, gst_rate),
+            tax_class = CASE WHEN $8 = 1 THEN $9 ELSE tax_class END, updated_at = now()
       WHERE id = $1 AND ${VISIBLE}`,
-    [id, s.outletId, input.name ?? null, categoryId, input.description ?? null, input.pricePaise ?? null, input.gstRate ?? null],
+    [id, s.outletId, input.name ?? null, categoryId, input.description ?? null, input.pricePaise ?? null, input.gstRate ?? null,
+      input.taxClass === undefined ? 0 : 1, input.taxClass ?? null],
   );
   if (input.variants) await syncPrices(db, 'item_variants', s.restaurantId, cur.outletId, id, input.variants);
   if (input.addons) await syncPrices(db, 'item_addons', s.restaurantId, cur.outletId, id, input.addons);

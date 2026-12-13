@@ -113,12 +113,15 @@ export async function checkRestaurant(db: Db, restaurantId: string): Promise<Int
   // 4. Bill arithmetic: totals add up and lines add up to the bill.
   const sums = await db.query(
     `SELECT b.invoice_no FROM bills b
-       LEFT JOIN LATERAL (SELECT coalesce(sum(taxable_paise), 0) AS t, coalesce(sum(cgst_paise), 0) AS c, coalesce(sum(sgst_paise), 0) AS s
+       LEFT JOIN LATERAL (SELECT coalesce(sum(taxable_paise), 0) AS t, coalesce(sum(cgst_paise), 0) AS c, coalesce(sum(sgst_paise), 0) AS s,
+                                 coalesce(sum(vat_paise), 0) AS v,
+                                 -- tax-inclusive classes (src/core/tax.ts) keep their tax inside the price
+                                 coalesce(sum(CASE WHEN right(tax_class, 5) = '_incl' THEN cgst_paise + sgst_paise + vat_paise ELSE 0 END), 0) AS inside
                             FROM bill_lines WHERE bill_id = b.id) l ON true
       WHERE b.restaurant_id = $1
-        AND (b.total_paise <> b.taxable_paise + b.cgst_paise + b.sgst_paise + b.round_off_paise
-          OR b.taxable_paise <> b.subtotal_paise - b.discount_paise
-          OR (EXISTS (SELECT 1 FROM bill_lines WHERE bill_id = b.id) AND (l.t <> b.taxable_paise OR l.c <> b.cgst_paise OR l.s <> b.sgst_paise)))
+        AND (b.total_paise <> b.taxable_paise + b.cgst_paise + b.sgst_paise + b.vat_paise + b.round_off_paise
+          OR b.taxable_paise + l.inside <> b.subtotal_paise - b.discount_paise
+          OR (EXISTS (SELECT 1 FROM bill_lines WHERE bill_id = b.id) AND (l.t <> b.taxable_paise OR l.c <> b.cgst_paise OR l.s <> b.sgst_paise OR l.v <> b.vat_paise)))
       LIMIT ${SAMPLE}`,
     [restaurantId],
   );

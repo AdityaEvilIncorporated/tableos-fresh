@@ -1,4 +1,5 @@
 import { formatPrintRupees } from '../core/money.ts';
+import { billTitle, COMPOSITION_NOTE, type TaxRegime } from '../core/tax.ts';
 import { COLS, encodeLines, toPrintable, type PrintLine } from './encode.ts';
 
 export interface BillDoc {
@@ -15,6 +16,10 @@ export interface BillDoc {
   discount: number;
   discountLabel?: string;
   taxes: { rate: number; cgst: number; sgst: number }[];
+  /** GST regime (src/core/tax.ts); missing means regular. Composition and unregistered print a bill of supply. */
+  regime?: TaxRegime;
+  /** State VAT by rate (percent), printed after GST. */
+  vatTaxes?: { rate: number; vat: number }[];
   roundOff: number;
   total: number;
   payments?: { method: string; amount: number }[];
@@ -109,9 +114,10 @@ function billLines(d: BillDoc): PrintLine[] {
   const out: PrintLine[] = [
     T(center(d.restaurant.name), { bold: true }),
     ...wrap(d.restaurant.address, COLS).map((l) => T(center(l))),
-    ...(d.restaurant.gstin ? [T(center(`GSTIN: ${d.restaurant.gstin}`))] : []),
+    ...(d.restaurant.gstin && d.regime !== 'unregistered' ? [T(center(`GSTIN: ${d.restaurant.gstin}`))] : []),
     ...(d.restaurant.fssai ? [T(center(`FSSAI: ${d.restaurant.fssai}`))] : []),
-    T(center(d.test ? 'TEST - NOT A TAX INVOICE' : d.restaurant.gstin ? 'TAX INVOICE' : 'BILL OF SUPPLY'), { bold: true }),
+    T(center(d.test ? 'TEST - NOT A TAX INVOICE' : billTitle(d.regime ?? 'regular', d.restaurant.gstin)), { bold: true }),
+    ...(d.regime === 'composition' ? wrap(COMPOSITION_NOTE, COLS).map((l) => T(center(l))) : []),
     ...(d.void ? [T(center('*** VOID ***'), { bold: true })] : []),
     T(rule()),
     T(lr(`Invoice: ${d.invoiceNumber}`, `Table ${d.table}`)),
@@ -131,6 +137,7 @@ function billLines(d: BillDoc): PrintLine[] {
   for (const t of d.taxes) {
     out.push(T(lr(`CGST ${pct(t.rate)}%`, amt(t.cgst))), T(lr(`SGST ${pct(t.rate)}%`, amt(t.sgst))));
   }
+  for (const v of d.vatTaxes ?? []) out.push(T(lr(`VAT ${v.rate}%`, amt(v.vat))));
   if (d.roundOff) out.push(T(lr('Round off', `${d.roundOff < 0 ? '-' : ''}${amt(Math.abs(d.roundOff))}`)));
   out.push(T(rule('=')), T(lr('TOTAL', formatPrintRupees(d.total)), { bold: true }), T(rule('=')));
   for (const p of d.payments ?? []) out.push(T(lr(`Paid by ${p.method[0].toUpperCase()}${p.method.slice(1)}`, amt(p.amount))));

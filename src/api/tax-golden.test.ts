@@ -24,19 +24,23 @@ const rnd = (n: number, a = 'ABCDEFGHJKLMNPQRSTUVWXYZ') => Array.from({ length: 
 type Api = ReturnType<typeof createClient>;
 type Json = unknown;
 
+type Extra = { path: string; key: string; value: Json; parent: Record<string, Json> };
 /** Keys a newer bill or report may add, with the value every GST-only bill must have. */
-export const added: Record<string, Json> = {
-  taxRegime: 'regular', vat: 0, vatTotals: [], docTitle: 'TAX INVOICE', taxClass: null,
+const added: Record<string, (e: Extra) => Json> = {
+  taxRegime: () => 'regular',
+  vat: () => 0,
+  vatTotals: () => [],
+  taxClass: (e) => `gst_${e.parent.gstRate}`, // a GST line's class is GST at its rate
 };
 
 /** Keep only the keys the golden record has (new keys are checked against `added` instead). */
-function project(now: Json, golden: Json, path: string, extra: string[]): Json {
+function project(now: Json, golden: Json, path: string, extra: Extra[]): Json {
   if (Array.isArray(golden) && Array.isArray(now)) return now.map((v, i) => project(v, golden[i], `${path}[${i}]`, extra));
   if (golden && now && typeof golden === 'object' && typeof now === 'object') {
     const out: Record<string, Json> = {};
     for (const [k, v] of Object.entries(now as Record<string, Json>)) {
       if (k in (golden as object)) out[k] = project(v, (golden as Record<string, Json>)[k], `${path}.${k}`, extra);
-      else extra.push(`${path}.${k}=${JSON.stringify(v)}`);
+      else extra.push({ path: `${path}.${k}`, key: k, value: v, parent: now as Record<string, Json> });
     }
     return out;
   }
@@ -157,15 +161,14 @@ describe.skipIf(!hasDb)('golden GST day through the API (identical to the GST-on
       return;
     }
     const golden = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, Json>;
-    const extra: string[] = [];
+    const extra: Extra[] = [];
     const now = project(result, golden, '$', extra);
     expect(now).toEqual(golden);
     // Receipts and printed lines are compared whole above: byte-for-byte the same.
     for (const e of extra) {
-      const [path, value] = [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)];
-      const key = path.slice(path.lastIndexOf('.') + 1);
-      expect(key in added, `new field ${path}`).toBe(true);
-      expect(JSON.parse(value), `new field ${path}`).toEqual(added[key]);
+      expect(e.key in added, `new field ${e.path}`).toBe(true);
+      expect(e.value, `new field ${e.path}`).toEqual(added[e.key](e));
     }
+    expect(extra.length).toBeGreaterThan(0); // the new fields are there, with GST-only values
   });
 });

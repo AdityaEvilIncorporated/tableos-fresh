@@ -1,3 +1,4 @@
+import { lineTaxClass } from '../core/tax.ts';
 import type { Queryable } from '../db/pg.ts';
 
 export interface MenuItemView {
@@ -7,6 +8,8 @@ export interface MenuItemView {
   description: string;
   pricePaise: number;
   gstRate: number;
+  /** Tax class (src/core/tax.ts): gst_<rate> for every GST item, exempt, and later VAT or tax-inclusive classes. */
+  taxClass: string;
   outOfStock: boolean;
   /** True for a chain-wide item (shared by every outlet of the restaurant). */
   chain: boolean;
@@ -33,6 +36,7 @@ export function effectiveItemsSql(where = '', withHidden = false) {
   return `SELECT i.id, i.category_id, i.name, i.description,
             coalesce(o.price_paise, i.price_paise) AS price_paise,
             coalesce(o.gst_rate, i.gst_rate) AS gst_rate,
+            CASE WHEN o.gst_rate IS NULL THEN i.tax_class END AS tax_class,
             CASE WHEN i.outlet_id IS NULL THEN coalesce(o.out_of_stock, false) ELSE i.out_of_stock END AS out_of_stock,
             CASE WHEN i.outlet_id IS NULL THEN 1 ELSE 0 END AS is_chain,
             i.price_paise AS chain_price_paise, i.gst_rate AS chain_gst_rate,
@@ -58,6 +62,7 @@ export function itemView(i: Record<string, any>, variants: any[] = [], addons: a
     description: i.description,
     pricePaise: Number(i.price_paise),
     gstRate: Number(i.gst_rate),
+    taxClass: lineTaxClass(i.tax_class ?? null, Number(i.gst_rate)).code,
     outOfStock: truthy(i.out_of_stock),
     chain,
     override:

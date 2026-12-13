@@ -25,6 +25,7 @@ import {
   assertWithinLimit, changePlan, createInvoice, currentUsage, extendTrial, listInvoices, listLevels, listPlans, markPaid, savePlan, subscriptionOf, usageHistory,
 } from '../../services/plans.ts';
 import { addOutlet } from '../../services/outlets.ts';
+import { REGIME_NAMES, readTaxSettings, setTaxRegime } from '../../services/tax-settings.ts';
 import { COPY_PARTS, copySetup, type CopyPart } from '../../services/bulk-setup.ts';
 import type { AppEnv } from '../app.ts';
 import { sessionUser } from './pos.ts';
@@ -382,6 +383,14 @@ export function adminRoutes() {
     const body = await json(c);
     const notes = await tx((db) => addNote(db, c.req.param('id'), body.body, actor(c), now(c)));
     return c.json({ notes, message: 'Note added.' }, 201);
+  });
+
+  // GST regime (tax-class model, src/core/tax.ts): regular, composition or unregistered.
+  r.get('/admin/restaurants/:id/tax', async (c) => c.json(await tx((db) => readTaxSettings(db, c.req.param('id')))));
+  r.put('/admin/restaurants/:id/tax', superOnly, async (c) => {
+    const body = await json(c);
+    const tax = await tx((db) => setTaxRegime(db, c.req.param('id'), body, actor(c), now(c)));
+    return c.json({ tax, message: `${tax.name}: new bills use ${REGIME_NAMES[tax.taxRegime]}.` });
   });
 
   for (const [path, status] of [['suspend', 'suspended'], ['reactivate', 'active']] as const) {

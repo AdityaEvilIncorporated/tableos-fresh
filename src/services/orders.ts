@@ -222,10 +222,10 @@ export async function addItem(db: Db, s: OrderScope, tableId: string, body: Reco
   } else {
     const ins = await db.query(
       `INSERT INTO order_items(restaurant_id, outlet_id, order_id, item_id, name, variant_id, variant_name, unit_price_paise,
-                               addons_json, addons_paise, gst_rate, qty, note, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+                               addons_json, addons_paise, gst_rate, qty, note, created_by, tax_class)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
       [s.restaurantId, s.outletId, order.id, item.id, item.name, variant?.id ?? null, variant?.name ?? null, unit,
-        JSON.stringify(addons), addonsPaise, item.gst_rate, qty, note, s.staffId],
+        JSON.stringify(addons), addonsPaise, item.gst_rate, qty, note, s.staffId, item.tax_class ?? null],
     );
     lineId = ins.rows[0].id;
   }
