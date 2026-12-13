@@ -86,10 +86,10 @@ Plan: `docs/database-plan.md` (build order in section 15). Runbooks: `docs/runbo
 
 | # | Item | Branch | Status | Tests | Notes / blockers |
 |---|---|---|---|---|---|
-| C1 | Provisioning and migrations | feat/db-c1-migrations | in review | unit 185, acceptance 92, e2e 44, hub 14 | Pools app 6 / owner 3 with 10 s idle and a start-up budget warning; roles `tableos_admin` (asAdmin, no DDL, insert-only audit) and `tableos_readonly`; runner checksums, `--dry-run`, `--status`, lock/statement timeouts, `-- tableos:no-transaction`, rollback notes; `provision_restaurant()` idempotent on request id (admin create uses it); CI job `migrate-copy` from the last `v*` tag. Migration 030. |
-| C2 | Backups | feat/db-c2-backups | not started | | |
-| C3 | Restore tools | feat/db-c3-restore | not started | | |
-| C4 | Tenant data tools | feat/db-c4-tenant-data | not started | | |
+| C1 | Provisioning and migrations | feat/db-c1-migrations | merged (#11) | unit 199, acceptance 92, e2e 47, hub 14 | Pools app 6 / owner 3 with 10 s idle and a start-up budget warning; roles `tableos_admin` (asAdmin, no DDL, insert-only audit) and `tableos_readonly`; runner checksums, `--dry-run`, `--status`, lock/statement timeouts, `-- tableos:no-transaction`, rollback notes; `provision_restaurant()` idempotent on request id (admin create uses it); CI job `migrate-copy` from the last `v*` tag. Migration 030. |
+| C2 | Backups | feat/db-c2-backups | in review | unit 235, acceptance 98, e2e 53, hub 14 | go-live: 30 Cloud SQL backups, PITR 7 days, off-site bucket (daily 35 d, monthly 400 d, final), nightly `tableos-backup` job (export, verify into scratch DB, alerts), final export before teardown. `backup_runs` table, `npm run db:backup`, admin Backups page with alerts. Migration 031. |
+| C3 | Restore tools | feat/db-c2-backups | in review | (same run) | `npm run db:restore` (plan, then `--apply`): whole DB from backup, point in time, one restaurant (merge or replace), switch-over; sync epoch makes hubs resend; `npm run db:restore-drill`. docs/runbook-restore.md. Migration 032, SQLite 006. |
+| C4 | Tenant data tools | feat/db-c2-backups | in review | (same run) | Export zip (CSV + JSON + manifest checksums, GST summary), owner exports too, 5 per hour; import as move or clone; archive, delete (30-day window), restore, permanent removal needs a fresh export and the typed name; audit on each. Migration 033. |
 | C5 | Health and performance | feat/db-c5-health | not started | | |
 | C6 | Hub sync management | feat/db-c6-hub-sync | not started | | |
 | C7 | Audit and compliance | feat/db-c7-audit | not started | | |
@@ -286,6 +286,11 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Multi-outlet: giving an existing owner account a second restaurant needs the admin to tick "Owner already uses TableOS"; without it the v1 "email already exists" refusal stands.
 - Multi-outlet: a manager can move a till only with an owner or manager PIN of the target outlet (staff records are not linked across outlets).
 - Multi-outlet: the owner menu screen asks for hidden chain items (`/api/menu?all=1`) only when the restaurant has more than one outlet.
+- Database: one PR for C2–C4 (they share the run log, restore code and admin screens).
+- Database: `migrate-copy` runs acceptance on a second database without demo data because a locked print test depends on order of data.
+- Database: a clone import brings menu and tables only; a move brings everything, staff come inactive without PINs and the owner gets a new invite.
+- Database: permanent removal keeps admin audit rows (restaurant id set to null, kept in details) and needs an export made in the last 7 days.
+- Database: archived and deleted restaurants are closed to tills, QR and sign-in; the Windows app sees them as suspended.
 
 - KDS: stations are kept by code (kitchen, bar, ...) and a category stores the code, so a chain category maps to the same station at every outlet; an outlet without saved stations uses Kitchen and Bar (15 minutes).
 - KDS: the live board uses Server-Sent Events that re-check the board every second (works the same on the cloud and the hub, and picks up changes synced from a hub); the screen falls back to a 5-second refresh while the stream is down.

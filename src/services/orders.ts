@@ -11,7 +11,7 @@ type Db = Pick<pg.PoolClient, 'query'>;
 export interface OrderScope {
   restaurantId: string;
   outletId: string;
-  restaurantStatus: 'active' | 'suspended';
+  restaurantStatus: 'active' | 'suspended' | 'draft' | 'archived' | 'deleted';
   staffId: string;
   staffName: string;
   staffRole: StaffRole;

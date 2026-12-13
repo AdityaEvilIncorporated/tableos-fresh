@@ -277,6 +277,13 @@ label.radio input { width: 20px; height: 20px; }
 .ov-tables li { display: flex; flex-direction: column; gap: var(--s2); align-items: flex-start; }
 .ov-caption { text-align: left; font-weight: var(--fw-bold); padding: var(--s2) 0; }
 
+/* Database pages (backups, health, hubs) */
+.data-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--s3); }
+.data-card { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.data-card p { margin: 0; }
+.data-loc { overflow-wrap: anywhere; font-size: var(--fs-xs); }
+.data-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.data-checks li { display: flex; gap: var(--s1); align-items: flex-start; overflow-wrap: anywhere; }
 /* Kitchen display screen (docs/v2-spec.md 5.3): full screen, three columns, one column with a switch on phones. */
 .kds-shell { min-height: 100vh; background: var(--bg); }
 .kds-page { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }

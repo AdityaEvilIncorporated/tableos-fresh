@@ -91,6 +91,7 @@ export class SyncClient {
       const version = getMeta(this.db, 'catalog_version') ?? '';
       const pull = await cloudFetch<Pull>(server, `/api/sync/pull?version=${encodeURIComponent(version)}`, { token });
       await this.store.tx(async () => applyPull(this.db, pull));
+      if (await this.checkEpoch(pull)) await this.push(server, token);
       this.offline = false;
       this.lastError = null;
       setMeta(this.db, 'last_sync_at', new Date().toISOString());
@@ -104,6 +105,26 @@ export class SyncClient {
       this.offline = true;
       this.lastError = e instanceof Error ? e.message : String(e);
     }
+  }
+
+  /**
+   * The cloud raises the outlet's sync epoch after it was restored to an earlier time. Mark every change pushed since
+   * an hour before the restore point as not pushed, so they go up again; the cloud ignores the ones it still has.
+   * Returns true when changes were queued again.
+   */
+  private async checkEpoch(pull: { outlet: Record<string, unknown> }): Promise<boolean> {
+    const epoch = Number(pull.outlet.sync_epoch ?? 0);
+    const known = getMeta(this.db, 'sync_epoch');
+    if (known !== null && epoch <= Number(known)) return false;
+    return this.store.tx(async () => {
+      let n = 0;
+      if (known !== null) {
+        const since = pull.outlet.sync_epoch_since ? new Date(String(pull.outlet.sync_epoch_since)).getTime() - 3600_000 : 0;
+        n = this.db.prepare('UPDATE sync_queue SET pushed_at = NULL WHERE pushed_at IS NOT NULL AND pushed_at >= ?').run(new Date(since).toISOString()).changes;
+      }
+      setMeta(this.db, 'sync_epoch', String(epoch));
+      return n > 0;
+    });
   }
 
   private async push(server: string, token: string) {

@@ -29,7 +29,7 @@ export const HEALTH_NAMES: Record<Health, string> = {
 export type PrinterState = 'ok' | 'failed' | 'not_tested';
 
 export interface HealthInput {
-  status: 'active' | 'suspended';
+  status: 'active' | 'suspended' | 'draft' | 'archived' | 'deleted';
   heartbeat: Date | null;
   printer: PrinterState;
   errors24h: number;
@@ -38,7 +38,7 @@ export interface HealthInput {
 
 /** Health rule (docs/v2-spec.md 1.1): suspended, not live, offline, attention, healthy, in that order. */
 export function healthOf(h: HealthInput): Health {
-  if (h.status === 'suspended') return 'suspended';
+  if (h.status !== 'active' && h.status !== 'draft') return 'suspended';
   if (!h.heartbeat) return 'not_live';
   if (h.now.getTime() - h.heartbeat.getTime() > LIVE_MINUTES * 60_000) return 'offline';
   if (h.printer === 'failed' || h.errors24h > 0) return 'attention';
@@ -50,7 +50,7 @@ export interface DashboardRow {
   name: string;
   address: string;
   gstin: string;
-  status: 'active' | 'suspended';
+  status: 'active' | 'suspended' | 'draft' | 'archived' | 'deleted';
   outletCode: string;
   outletCodes: string[];
   ownerEmail: string | null;
@@ -301,6 +301,8 @@ export function checkReason(v: unknown, required: boolean): string {
 export async function changeStatus(db: Db, id: string, status: 'active' | 'suspended', reason: string, actor: AdminActor, now: Date, bulk = false) {
   const before = await getRestaurant(db, id);
   if (before.status === status) return { restaurant: before, changed: false };
+  // Archived and deleted restaurants change only through Data (restore), never through suspend/reactivate.
+  if (before.status === 'archived' || before.status === 'deleted') return { restaurant: before, changed: false };
   const restaurant = await setStatus(db, id, status);
   const verb = status === 'suspended' ? 'suspended' : 'reactivated';
   await recordAdminAudit(db, {

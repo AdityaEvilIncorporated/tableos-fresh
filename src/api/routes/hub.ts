@@ -56,7 +56,7 @@ async function ownerFromLogin(body: Record<string, unknown>) {
   }
   const home = await ownerHome(res.user.id, outletId);
   if (!home) throw new AppError(403, 'no_restaurant', 'Your account is not linked to a restaurant yet. Ask TableOS support.');
-  if (home.status === 'suspended') throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
+  if (home.status !== 'active' && home.status !== 'draft') throw new AppError(409, 'restaurant_suspended', SUSPENDED_SIGN_IN);
   return home;
 }
 
