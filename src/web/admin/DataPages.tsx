@@ -729,6 +729,8 @@ export function HealthPage() {
             </table>
           </section>
 
+          {sup ? <BreakGlass onDone={setNote} /> : null}
+
           <section className="card pad stack" aria-label="Slow queries">
             <h2 className="section-title">Slow and running queries</h2>
             {h.slow ? (
@@ -793,6 +795,37 @@ export function RestaurantChecks({ id }: { id: string }) {
           </ul>
         </>
       ) : null}
+    </section>
+  );
+}
+
+/** Super admins write why before they connect to the database directly; it goes to the admin audit. */
+function BreakGlass({ onDone }: { onDone: (m: string) => void }) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  async function save() {
+    setError('');
+    try {
+      onDone((await post<{ message: string }>('/api/admin/break-glass', { reason })).message);
+      setReason('');
+    } catch (e) {
+      setError(errorText(e, 'Could not record it.'));
+    }
+  }
+  return (
+    <section className="card pad stack" aria-label="Direct database access">
+      <h2 className="section-title">Direct database access</h2>
+      <p className="muted">Before opening Cloud SQL Studio or gcloud sql connect, write why. It is kept in the admin audit.</p>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      <Field label="Reason">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
+      <div className="actions">
+        <button className="btn" onClick={save} disabled={reason.trim().length < 10}>
+          <Icon name="key" />
+          Record and continue
+        </button>
+      </div>
     </section>
   );
 }

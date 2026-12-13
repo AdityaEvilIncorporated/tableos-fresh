@@ -2,7 +2,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { seed } from '../db/seed.ts';
 import { backupStatus, countsClose, verifyRestored } from './backups.ts';
 import { cloudSql } from './cloudsql.ts';
 import { cloudBackend, localBackend, nightly, runExport, withDatabase } from './db-jobs.ts';
@@ -66,6 +67,10 @@ describe('Cloud SQL backend', () => {
 });
 
 describe.skipIf(!url)('backups against PostgreSQL', () => {
+  // The demo admin must exist for the production check below, whatever ran before this file.
+  beforeAll(async () => {
+    await seed();
+  }, 30_000);
   const owner = new pg.Pool({ connectionString: url, max: 2 });
   afterAll(() => owner.end());
   const env = () => ({ ...process.env, BACKUP_BACKEND: 'local', BACKUP_DIR: mkdtempSync(path.join(tmpdir(), 'bk-')), SMTP_URL: '' });

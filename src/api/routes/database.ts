@@ -138,6 +138,23 @@ export function databaseRoutes(r: Hono<any>, kit: DbRouteKit) {
     }));
   });
 
+  // Break glass (C7): a super admin writes why before connecting to the database directly (Cloud SQL Studio, gcloud sql connect).
+  r.post('/admin/break-glass', kit.superOnly, async (c) => {
+    const at = kit.now(c);
+    const body = await kit.json(c);
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length < 10 || reason.length > 500) throw invalid({ reason: 'Write why you need direct database access (10 to 500 characters).' });
+    const rid = typeof body.restaurantId === 'string' && UUID.test(body.restaurantId) ? body.restaurantId : null;
+    await kit.tx(async (db) => {
+      if (rid) await restaurantOf(db, rid);
+      await recordAdminAudit(db, {
+        actor: kit.actor(c), action: 'database.break_glass', restaurantId: rid, target: 'database',
+        summary: `Direct database access: ${reason}`, details: { reason }, at,
+      });
+    });
+    return c.json({ message: 'Recorded. Connect with your own Google account (Cloud SQL Studio or gcloud sql connect), never the app password.' });
+  });
+
   // ---------- data checks (C5) ----------
   const integrityLimit = new Limiter(10, 3600_000);
   r.post('/admin/restaurants/:id/integrity', async (c) => {
