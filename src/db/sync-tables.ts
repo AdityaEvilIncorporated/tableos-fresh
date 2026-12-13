@@ -1,3 +1,4 @@
+import type { SignedEntitlements } from '../shared/entitlements.ts';
 /**
  * What moves between the cloud and an outlet hub.
  * Order matters: parents come before the rows that point at them.
@@ -45,4 +46,6 @@ export interface Snapshot {
   outlet: Record<string, unknown>;
   terminal: Record<string, unknown>;
   rows: Record<string, Record<string, unknown>[]>;
+  /** The signed entitlement snapshot for this Windows app (src/shared/entitlements.ts). */
+  entitlements?: SignedEntitlements;
 }

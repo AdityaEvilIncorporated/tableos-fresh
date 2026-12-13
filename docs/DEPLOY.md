@@ -24,6 +24,7 @@ No payment gateway, SMS or WhatsApp account is needed in this version.
 | `DATABASE_URL` | Owner connection to the database (migrations, control center) | `go-live`, generated | Secret Manager `tableos-database-url` |
 | `APP_DATABASE_URL` | The app's restricted connection (row-level security applies) | `go-live`, generated | Secret Manager `tableos-app-database-url` |
 | `BETTER_AUTH_SECRET` | Signs sign-in cookies; 64 hex characters | `go-live`, generated | Secret Manager `tableos-auth-secret` |
+| `FEATURE_SIGNING_KEY` | Signs the feature snapshot each Windows app receives (which features it may use offline, for up to `FEATURE_SNAPSHOT_DAYS`, default 14); 64 hex characters. Never put it in the repo. Changing it is safe: every PC takes a new snapshot at its next sync | `go-live`, generated | Secret Manager `tableos-feature-signing-key` |
 | `BETTER_AUTH_URL`, `PUBLIC_BASE_URL` | The public address, used in invite links and QR codes | `go-live`, after deploy | Cloud Run service variables |
 | `NODE_ENV=production` | Turns off test-only features | `go-live` | Cloud Run service variables |
 | `SMTP_URL` (optional) | Outgoing email server, like `smtps://user:pass@smtp.example.com:465` | **You** | Secret Manager `tableos-smtp-url`, attached to the service (section 5) |

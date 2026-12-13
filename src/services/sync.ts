@@ -1,4 +1,6 @@
 import { planState } from './plans.ts';
+import { usesWhileOff, watchesUse, type OffUse } from './entitlements.ts';
+import type { FeatureState } from '../shared/features.ts';
 import type pg from 'pg';
 import { AppError, conflict } from '../core/errors.ts';
 import {
@@ -138,8 +140,13 @@ export async function pullChanges(db: Db, outletId: string, since: string | unde
 const value = (v: unknown) => (v !== null && typeof v === 'object' && !(v instanceof Date) ? JSON.stringify(v) : v);
 
 /** Apply a pushed batch once: each change id is recorded in sync_receipts in the same transaction. */
-export async function applyPush(db: Db, hub: { restaurantId: string; outletId: string; terminalId: string }, changes: SyncChange[]) {
+export async function applyPush(
+  db: Db, hub: { restaurantId: string; outletId: string; terminalId: string }, changes: SyncChange[],
+  /** The outlet's features now: rows that used one which is off are still applied, and listed in offUses. */
+  features: Record<string, FeatureState> | null = null,
+) {
   let applied = 0;
+  const offUses: OffUse[] = [];
   /** Shifts this batch closed, so the owner's day summary can be emailed. */
   const closedShifts: { id: string; businessDate: string }[] = [];
   for (const ch of changes) {
@@ -185,6 +192,14 @@ export async function applyPush(db: Db, hub: { restaurantId: string; outletId: s
       const was = await db.query(`SELECT closed_at FROM shifts WHERE id = $1`, [row.id]);
       if (!was.rows[0]?.closed_at) closedShifts.push({ id: String(row.id), businessDate: String(row.business_date) });
     }
+    if (features && watchesUse(ch.entity) && typeof row.id === 'string') {
+      const key = usesWhileOff(features, ch.entity, row);
+      if (key) {
+        // Only when this change starts the use: a row the cloud already has with the same use was noted before.
+        const old = (await db.query(`SELECT * FROM ${ch.entity} WHERE id = $1`, [row.id])).rows[0];
+        if (!old || usesWhileOff(features, ch.entity, old) !== key) offUses.push({ entity: ch.entity, id: row.id, featureKey: key });
+      }
+    }
     const known = await pgColumns(db, ch.entity);
     const cols = Object.keys(row).filter((c) => known.has(c));
     const key = CONFLICT_KEY[ch.entity] ?? ['id'];
@@ -212,7 +227,7 @@ export async function applyPush(db: Db, hub: { restaurantId: string; outletId: s
     }
     applied++;
   }
-  return { applied, received: changes.length, closedShifts };
+  return { applied, received: changes.length, closedShifts, offUses };
 }
 
 /** What a Windows app says about itself on each pull (header X-TableOS-Hub-Status, JSON). Bad input is ignored. */

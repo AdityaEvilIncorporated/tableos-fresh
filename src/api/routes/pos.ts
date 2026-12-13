@@ -15,7 +15,7 @@ import {
 } from '../middleware/pos.ts';
 import { posFeatures } from '../middleware/features.ts';
 import { featureList } from '../../services/features.ts';
-import { resolveFeatures } from '../../shared/features.ts';
+import { featureStatus } from '../../shared/entitlements.ts';
 
 export async function sessionUser(headers: Headers) {
   const s = await getAuth().api.getSession({ headers });
@@ -137,13 +137,16 @@ export function posRoutes() {
 
   /**
    * Features of this till's outlet for the screens: key, on, reason and a plain message for what is off.
-   * The Windows app reports every built feature on until it receives a signed snapshot (Wave 0 task 0.3).
+   * On the Windows app they come from the signed entitlement snapshot, with its state and banner.
    */
   r.get('/features', requirePos(undefined, { terminalOnly: true }), async (c) => {
     c.header('cache-control', 'no-store');
-    const f = await posFeatures(c);
-    const resolved = f ?? resolveFeatures({ level: null, grandfathered: true, addons: [], overrides: {}, settings: {}, killed: {} });
-    return c.json({ features: featureList(resolved), source: f ? 'cloud' : 'hub' });
+    const hub = hubContext();
+    if (hub) {
+      const e = hub.features(c.get('clock').now());
+      return c.json({ features: featureList(e.resolved), source: 'hub', snapshot: featureStatus(e), banner: e.banner });
+    }
+    return c.json({ features: featureList(await posFeatures(c)), source: 'cloud', snapshot: null, banner: null });
   });
 
   /** Outlets the signed-in owner can open a till at, for the choice after sign-in. */

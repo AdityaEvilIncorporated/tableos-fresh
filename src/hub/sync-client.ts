@@ -4,6 +4,7 @@ import type { SqliteStore } from '../db/sqlite-adapter.ts';
 import type { Snapshot, SyncChange } from '../db/sync-tables.ts';
 import { REPLACED } from '../services/sync.ts';
 import { backupDir, listBackups } from './backups.ts';
+import { storeEntitlements } from './entitlements.ts';
 import { applyPull, applySnapshot, getMeta, setMeta, type Pull } from './store.ts';
 
 export const BATCH = 500;
@@ -36,7 +37,11 @@ export class SyncClient {
   private lastBatch: SyncChange[] = [];
   lastError: string | null = null;
 
-  constructor(private store: SqliteStore, private opts: { appVersion?: string; dataDir?: string } = {}) {}
+  constructor(private store: SqliteStore, private opts: { appVersion?: string; dataDir?: string; now?: () => Date } = {}) {}
+
+  private now() {
+    return this.opts.now?.() ?? new Date();
+  }
 
   /** What this PC tells the cloud about itself on each pull, for the admin hub view (C6). */
   hubStatus() {
@@ -112,6 +117,7 @@ export class SyncClient {
         const snap = await cloudFetch<Snapshot>(server, '/api/hub/snapshot', { token });
         await this.store.tx(async () => {
           applySnapshot(this.db, snap);
+          storeEntitlements(this.db, snap.entitlements, this.now());
           setMeta(this.db, 'needs_resync', null);
         });
       }
@@ -120,11 +126,14 @@ export class SyncClient {
         token,
         extraHeaders: { 'x-tableos-hub-status': JSON.stringify(this.hubStatus()) },
       });
-      await this.store.tx(async () => applyPull(this.db, pull));
+      await this.store.tx(async () => {
+        applyPull(this.db, pull);
+        storeEntitlements(this.db, pull.entitlements, this.now());
+      });
       if (await this.checkEpoch(pull)) await this.push(server, token);
       this.offline = false;
       this.lastError = null;
-      setMeta(this.db, 'last_sync_at', new Date().toISOString());
+      setMeta(this.db, 'last_sync_at', this.now().toISOString());
     } catch (e) {
       if (e instanceof CloudError) {
         this.offline = false;
