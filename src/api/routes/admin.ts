@@ -16,6 +16,9 @@ import {
 } from '../../services/restaurants.ts';
 import { finishDraft, onboardingOf, quickCreate, updateDraft } from '../../services/onboarding.ts';
 import { createTemplate, getTemplate, listTemplates, updateTemplate } from '../../services/templates.ts';
+import {
+  changePlan, createInvoice, currentUsage, extendTrial, listInvoices, listPlans, markPaid, savePlan, subscriptionOf, usageHistory,
+} from '../../services/plans.ts';
 import type { AppEnv } from '../app.ts';
 import { sessionUser } from './pos.ts';
 
@@ -200,15 +203,94 @@ export function adminRoutes() {
     return c.json({ template, message: `Saved. ${template.name} is now version ${template.version}; restaurants made earlier keep their version.` });
   });
 
-  // ---------- plans (read; editing is in the plans screen) ----------
-  r.get('/admin/plans', async (c) => {
-    const rows = (await getOwnerPool().query(`SELECT id, name, max_outlets, max_staff, max_tills, price_paise_month, trial_days, active FROM plans ORDER BY position, name`)).rows;
-    return c.json({
-      plans: rows.map((p) => ({
-        id: p.id, name: p.name, maxOutlets: p.max_outlets, maxStaff: p.max_staff, maxTills: p.max_tills,
-        pricePaiseMonth: Number(p.price_paise_month), trialDays: p.trial_days, active: p.active,
-      })),
+  // ---------- plans and subscriptions (docs/v2-spec.md section 4) ----------
+  r.get('/admin/plans', async (c) => c.json({ plans: await listPlans(getOwnerPool()) }));
+  r.post('/admin/plans', superOnly, async (c) => {
+    const body = await json(c);
+    const plan = await tx(async (db) => {
+      const p = await savePlan(db, body);
+      await recordAdminAudit(db, { actor: actor(c), action: 'plan.created', target: p.name, summary: `Plan ${p.name} added.`, details: { ...p }, at: now(c) });
+      return p;
     });
+    return c.json({ plan, message: `Plan ${plan.name} added.` }, 201);
+  });
+  r.patch('/admin/plans/:id', superOnly, async (c) => {
+    const body = await json(c);
+    const plan = await tx(async (db) => {
+      const p = await savePlan(db, body, c.req.param('id'));
+      await recordAdminAudit(db, { actor: actor(c), action: 'plan.updated', target: p.name, summary: `Plan ${p.name} saved.`, details: { ...p }, at: now(c) });
+      return p;
+    });
+    return c.json({ plan, message: `Saved. Limits apply to new outlets, staff and tills from now on.` });
+  });
+
+  r.get('/admin/restaurants/:id/plan', async (c) => {
+    const rest = await getRestaurant(getOwnerPool(), c.req.param('id'));
+    const db = getOwnerPool();
+    c.header('cache-control', 'no-store');
+    return c.json({
+      subscription: await subscriptionOf(db, rest.id, now(c)),
+      usage: await currentUsage(db, rest.id, now(c)),
+      history: await usageHistory(db, rest.id),
+      invoices: await listInvoices(db, rest.id),
+    });
+  });
+
+  /** Support and super admins change plans; agents only before the restaurant goes live. */
+  const planChangers: MiddlewareHandler<AdminEnv> = async (c, next) => {
+    if (c.get('admin').role === 'agent') {
+      const st = (await getOwnerPool().query(`SELECT stage FROM onboarding WHERE restaurant_id = $1`, [c.req.param('id')])).rows[0]?.stage;
+      if (!st || ['live', 'confirmed'].includes(st)) throw forbidden('After go-live only support or a super admin can change the plan.', 'agent_after_live');
+      await assertAssigned(c, c.req.param('id')!);
+    }
+    await next();
+  };
+
+  r.post('/admin/restaurants/:id/plan', planChangers, async (c) => {
+    const body = await json(c);
+    const out = await tx(async (db) => {
+      const rest = await getRestaurant(db, c.req.param('id'));
+      const ch = await changePlan(db, rest.id, body.planId, now(c));
+      await recordAdminAudit(db, { actor: actor(c), action: 'restaurant.plan_changed', restaurantId: rest.id, target: rest.name, summary: `${rest.name}: plan ${ch.from} changed to ${ch.to}.`, details: ch, at: now(c) });
+      return { rest, ch };
+    });
+    return c.json({ message: `${out.rest.name} is now on the ${out.ch.plan.name} plan.` });
+  });
+
+  r.post('/admin/restaurants/:id/plan/extend-trial', planChangers, async (c) => {
+    const body = await json(c);
+    const out = await tx(async (db) => {
+      const rest = await getRestaurant(db, c.req.param('id'));
+      const end = await extendTrial(db, rest.id, body.days, now(c));
+      await recordAdminAudit(db, { actor: actor(c), action: 'restaurant.trial_extended', restaurantId: rest.id, target: rest.name, summary: `${rest.name}: trial extended by ${body.days} days.`, at: now(c) });
+      return end;
+    });
+    return c.json({ trialEndsAt: out.toISOString(), message: 'Trial extended.' });
+  });
+
+  r.post('/admin/restaurants/:id/invoices', async (c) => {
+    if (c.get('admin').role === 'agent') throw forbidden('Only support or a super admin can make invoices.', 'agent_invoice');
+    const body = await json(c);
+    const out = await tx(async (db) => {
+      const rest = await getRestaurant(db, c.req.param('id'));
+      const inv = await createInvoice(db, rest.id, body.months, c.get('admin').email, now(c));
+      await recordAdminAudit(db, { actor: actor(c), action: 'invoice.created', restaurantId: rest.id, target: rest.name, summary: `Invoice ${inv.number} for ${inv.amount} made for ${rest.name}.`, at: now(c) });
+      return inv;
+    });
+    return c.json({ invoice: out, message: `Invoice ${out.number} made for ${out.amount}.` }, 201);
+  });
+
+  r.post('/admin/invoices/:id/mark-paid', superOnly, async (c) => {
+    const body = await json(c);
+    const out = await tx(async (db) => {
+      const paid = await markPaid(db, c.req.param('id'), body, c.get('admin').email, now(c));
+      await recordAdminAudit(db, {
+        actor: actor(c), action: 'invoice.marked_paid', restaurantId: paid.restaurantId, target: paid.number,
+        summary: `Invoice ${paid.number} marked paid (${String(body.method)}${body.reference ? `, ${String(body.reference)}` : ''}).`, at: now(c),
+      });
+      return paid;
+    });
+    return c.json({ message: `Invoice ${out.number} marked paid. The plan is active to the end of its period.` });
   });
 
   r.post('/admin/restaurants/bulk', superOnly, async (c) => {

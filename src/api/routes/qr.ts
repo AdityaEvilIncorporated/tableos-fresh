@@ -7,6 +7,7 @@ import { acceptQrOrder, listQrOrders, rejectQrOrder } from '../../services/qr.ts
 import { getTable } from '../../services/tables.ts';
 import type { AppEnv } from '../app.ts';
 import { operational, posOf, requirePos } from '../middleware/pos.ts';
+import { planWritable } from '../middleware/pos.ts';
 import { publicBaseUrl } from './admin.ts';
 import { scope } from './orders.ts';
 
@@ -39,7 +40,7 @@ export function qrRoutes() {
     const orders = await withTenant(s, (db) => listQrOrders(db, s.outletId, status));
     return c.json({ orders, waiting: status === 'pending' ? orders.length : undefined });
   });
-  r.post('/qr-orders/:id/accept', requirePos('qr.decide'), operational, async (c) => {
+  r.post('/qr-orders/:id/accept', requirePos('qr.decide'), operational, planWritable, async (c) => {
     const s = scope(c);
     const out = await withTenant(s, (db) => acceptQrOrder(db, s, c.req.param('id')));
     return c.json({ ...out.order, ticket: out.ticket, message: out.message });

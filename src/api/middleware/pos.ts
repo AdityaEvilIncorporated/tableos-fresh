@@ -6,6 +6,7 @@ import { AppError, conflict, forbidden, unauthorized } from '../../core/errors.t
 import { hubContext } from '../../db/context.ts';
 import { VIEW_ONLY } from '../../services/sync.ts';
 import { getOwnerPool } from '../../db/pg.ts';
+import { READ_ONLY_MESSAGE, planState } from '../../services/plans.ts';
 import type { AppEnv } from '../app.ts';
 
 export const TERMINAL_COOKIE = 'tableos_terminal';
@@ -17,6 +18,8 @@ export interface PosContext {
   restaurantId: string;
   restaurantName: string;
   restaurantStatus: 'active' | 'suspended';
+  /** Plan state: null = no plan (unlimited); read_only blocks new orders and bills. */
+  planState: 'trial' | 'active' | 'grace' | 'read_only' | null;
   outletId: string;
   outletCode: string;
   outletName: string;
@@ -39,7 +42,7 @@ export const clearPosCookie = (c: Context, name: string) => deleteCookie(c, name
 export async function resolvePos(c: Context<AppEnv>): Promise<PosContext | null> {
   const hub = hubContext();
   const db = getOwnerPool();
-  const head = `SELECT t.id, t.restaurant_id, t.outlet_id, o.code, o.name AS outlet_name, o.hub_terminal_id, r.name AS restaurant_name, r.status
+  const head = `SELECT t.id, t.restaurant_id, t.outlet_id, o.code, o.name AS outlet_name, o.hub_terminal_id, r.name AS restaurant_name, r.status, r.plan_state
        FROM terminals t JOIN outlets o ON o.id = t.outlet_id JOIN restaurants r ON r.id = t.restaurant_id`;
   let term;
   if (hub && c.req.header('x-tableos-local-key') === hub.localKey) {
@@ -68,6 +71,8 @@ export async function resolvePos(c: Context<AppEnv>): Promise<PosContext | null>
     restaurantId: row.restaurant_id,
     restaurantName: row.restaurant_name,
     restaurantStatus: row.status,
+    // The cloud works the state out now (dates move); the hub uses what the cloud sent at the last sync.
+    planState: hub ? (row.plan_state === 'read_only' ? 'read_only' : null) : await planState(db, row.restaurant_id, c.get('clock').now()),
     outletId: row.outlet_id,
     outletCode: row.code,
     outletName: row.outlet_name,
@@ -109,6 +114,12 @@ export const ONLINE_ONLY = 'Menu changes are made in the browser POS while onlin
 /** Orders, bills, shifts, stock and QR decisions: the outlet's Windows app is the only writer once it is connected. */
 export const operational: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.get('pos')?.hubTerminalId && !hubContext()) throw conflict(VIEW_ONLY, 'view_only');
+  await next();
+};
+
+/** New orders and bills stop when the plan is read only (view, reprint, payments and shift close still work). */
+export const planWritable: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get('pos')?.planState === 'read_only') throw new AppError(403, 'plan_read_only', READ_ONLY_MESSAGE);
   await next();
 };
 

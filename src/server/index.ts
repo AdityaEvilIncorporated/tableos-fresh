@@ -95,6 +95,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { port, close } = await startServer();
   const { startOutbox } = await import('./mailer.ts');
   startOutbox();
+  // Daily usage snapshot per restaurant with a plan (runs hourly; one row per IST day).
+  const { recordUsage } = await import('../services/plans.ts');
+  const { getOwnerPool } = await import('../db/pg.ts');
+  const meter = () => void recordUsage(getOwnerPool(), new Date()).catch((e) => console.error('usage meter', e));
+  setTimeout(meter, 30_000).unref();
+  setInterval(meter, 3600_000).unref();
   console.log(`TableOS listening on http://localhost:${port}`);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => void close().finally(() => process.exit(0)));
 }
