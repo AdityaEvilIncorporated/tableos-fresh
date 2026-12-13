@@ -32,7 +32,7 @@ Spec: `docs/v2-spec.md`. Items 3 (onboarding v2) and 4 (plans) are built with th
 | # | Item | Branch | Status | Tests | Notes / blockers |
 |---|---|---|---|---|---|
 | 0 | v2 spec | feat/v2-spec | merged (PR #6) | docs only | `docs/v2-spec.md` |
-| 1 | Control center v2 | feat/v2-control-center | in review | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
+| 1 | Control center v2 | feat/v2-control-center | merged (PR #9) | unit 165, acceptance 92, e2e 44, hub 14 | Health dashboard, search/filter/sort, bulk suspend/reactivate, detail page, notes, read-only view as owner, admin roles, admin audit log. See Control center v2 below. |
 | 2 | Multi-outlet | feat/v2-multi-outlet | not started | | |
 | 3 | Onboarding v2 | (onboarding track Part B) | not started | | Built with Part B items 1, 2, 5, 6, 8 |
 | 4 | Plans and subscriptions | feat/v2-plans | not started | | After Part B item 1 |
