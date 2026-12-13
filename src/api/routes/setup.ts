@@ -9,6 +9,9 @@ import { cloudOnly, posOf, requirePos } from '../middleware/pos.ts';
 import { scope } from './orders.ts';
 import { publicBaseUrl } from './admin.ts';
 import { requireOwner } from './owner.ts';
+import { kickOutbox } from '../../server/mailer.ts';
+import { emailConfigured } from '../../services/restaurants.ts';
+import { queueWelcomeEmail } from '../../services/welcome-kit.ts';
 
 const body = async (c: { req: { json: () => Promise<unknown> } }) => {
   const b = await c.req.json().catch(() => null);
@@ -69,6 +72,11 @@ export function setupRoutes() {
   r.post('/setup/go-live', ...owner, limited, async (c) => {
     const p = posOf(c);
     const out = await asAdmin((db) => goLive(db, p.restaurantId, now(c)));
+    if (emailConfigured()) {
+      await asAdmin((db) => queueWelcomeEmail(db, p.restaurantId, publicBaseUrl(c)))
+        .then((q) => q && kickOutbox())
+        .catch((e) => console.error('welcome email', e));
+    }
     return c.json({ ...out, message: 'You are live. Your next bill is a real tax invoice, numbered from 1.', wizard: await withTenant(p, (db) => wizardOf(db, p.restaurantId, p.outletId)) });
   });
 

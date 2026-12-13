@@ -50,7 +50,7 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 | B3 | Fast menu import | feat/v2-menu-import | merged (PR #18) | unit 278, acceptance 98, e2e 62, hub 14 | See below |
 | B4 | Bulk setup | feat/v2-bulk-setup | merged (PR #19) | unit 284, acceptance 98, e2e 64, hub 14 | See below |
 | B5+B7 | Owner wizard, training mode, go-live gate, readiness page | feat/v2-owner-wizard | merged (PR #20) | unit 289, acceptance 98, e2e 67, hub 14 | See below |
-| B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | not started | | |
+| B6+B8+B9 | Onboarding board, welcome kit, first-week care | feat/v2-onboarding-board | merged (PR #21) | unit 295, acceptance 98, e2e 69, hub 14 | See below |
 
 ### B3 (feat/v2-menu-import)
 - Menu → Fast import: a file with any columns (CSV or .xlsx, first sheet), cells pasted from a spreadsheet, a typed food-app style list, or a photo or PDF. All end on one review screen ("Check the menu") with inline fixes; saving sends the rows through the existing all-or-nothing import.
@@ -86,6 +86,14 @@ Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 it
 - Go live: refused (409 `not_ready`) until every required gate row passes; deletes the training orders, bills and their print jobs (so the first real bill is 1), sets stage `live` and starts the trial. Audited (`setup.details_saved`, `setup.virtual_printer`, `setup.test_bill`, `setup.went_live`).
 - Control center: the restaurant page shows the same Go-live checks until live.
 - Readiness page `/setup/ready`: test print with tips, test QR (`/api/setup/qr-test.svg` opens `/qr-ok`), phone to billing PC note (shows `Connected to billing PC` in the Windows app), browser and screen check, installer link (`INSTALLER_URL`) and server address.
+
+### B6, B8, B9 Onboarding board, welcome kit, first-week care (feat/v2-onboarding-board)
+- `/admin/onboarding` (every admin; agents act only on their own): one card per restaurant from draft to live (and confirmed in the last 7 days) with agent, stage, time in stage, create to first real bill, blocked reason, last activity; `Stuck` after 24 hours without a stage change, `Draft over 30 days`. Tiles: in onboarding, stuck, median and average create to first bill (last 30), share within 20 minutes, most common blocked step.
+- Actions: resend invite, open the restaurant page (view as owner, new link), welcome kit PDF, mark blocked with a reason / unblock (admin audit).
+- Stuck alerts: hourly in production (or ONBOARDING_ALERTS=on), one email per stage to the assigned agent when SMTP_URL is set (`onboarding.stuck_alerted_at`).
+- Welcome kit PDF (`/api/admin/restaurants/:id/welcome-kit.pdf`): sign-in steps without any password, staff quick guide, table QR cards, support from SUPPORT_PHONE / SUPPORT_EMAIL. The same text is emailed to the owner at go-live when SMTP_URL is set.
+- First-week care: 9 checks for day 1, 3 and 7; 6 are worked out from bills, printers, print jobs, staff and shifts, the rest are ticked by an agent (`onboarding.care`, admin audit). All done → `Go-live confirmed` (stage `confirmed`).
+- docs/ONBOARDING_PLAYBOOK.md: the agent's playbook (before the visit, the 20-minute day, problems, first week, measuring).
 
 ## Control center v2
 Built on `feat/v2-control-center` (13 Dec 2026). Spec: docs/v2-spec.md section 1.
@@ -336,6 +344,9 @@ Made without asking, per the owner's autonomous-run instruction (12 Dec 2026).
 - Setup wizard: the training bill is made in one step on a free table (not typed through the order screen), is numbered from a separate TEST- series stored with year 0000, and is closed as void at once; go-live deletes it as the admin role (bills are append-only to the app role). Only the browser POS runs the wizard.
 - Setup wizard: restaurants without an onboarding row (v1 and seeded) count as live and see no wizard or setup line.
 - Readiness page: the phone check is a note plus "Connected to billing PC" when the page is opened from the Windows app; the installer link comes from INSTALLER_URL (optional).
+- Onboarding board: "first real bill" is read from the bills table (first non-test bill) instead of being written by the billing code, so bills synced from the Windows app count too.
+- Welcome kit: emails cannot carry attachments yet (the outbox is plain text), so the welcome email carries the kit's text and the printable PDF is downloaded from the board. It is emailed at go-live (the invite email already covers create).
+- First-week care: an agent may also tick a check the data has not met (for example a printer fixed but not yet tested); the board shows whether each tick came from the data or an agent.
 
 ## Blocked
 Nothing yet.

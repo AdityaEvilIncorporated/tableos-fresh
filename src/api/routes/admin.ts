@@ -18,6 +18,8 @@ import {
 } from '../../services/restaurants.ts';
 import { finishDraft, onboardingOf, quickCreate, updateDraft } from '../../services/onboarding.ts';
 import { wizardOf } from '../../services/setup-wizard.ts';
+import { clearBlocked, confirmGoLive, onboardingBoard, setBlocked, tickCare } from '../../services/onboarding-board.ts';
+import { kitInfo, welcomeKit } from '../../services/welcome-kit.ts';
 import { createTemplate, getTemplate, listTemplates, updateTemplate } from '../../services/templates.ts';
 import {
   assertWithinLimit, changePlan, createInvoice, currentUsage, extendTrial, listInvoices, listPlans, markPaid, savePlan, subscriptionOf, usageHistory,
@@ -408,6 +410,73 @@ export function adminRoutes() {
     });
     kickOutbox();
     return c.json({ inviteLink: out.link, invite: out, message: out.emailed ? 'Invite sent again. The link is unchanged.' : 'Here is the same invite link again.', emailNote: out.note });
+  });
+
+  // ---------- onboarding board (docs/onboarding-plan.md 10 and 12) ----------
+  /** Every admin sees the board; agents act only on restaurants assigned to them. */
+  r.get('/admin/onboarding/board', async (c) => {
+    c.header('cache-control', 'no-store');
+    return c.json(await onboardingBoard(getOwnerPool(), now(c)));
+  });
+
+  r.post('/admin/restaurants/:id/onboarding/block', async (c) => {
+    const id = c.req.param('id');
+    await assertAssigned(c, id);
+    const b = await json(c);
+    const reason = await tx(async (db) => {
+      const rest = await getRestaurant(db, id);
+      const text = await setBlocked(db, id, b.reason);
+      await recordAdminAudit(db, { actor: actor(c), action: 'restaurant.onboarding_blocked', restaurantId: id, target: rest.name, summary: `Marked blocked: ${text}`, at: now(c) });
+      return text;
+    });
+    return c.json({ message: 'Marked blocked.', reason });
+  });
+
+  r.post('/admin/restaurants/:id/onboarding/unblock', async (c) => {
+    const id = c.req.param('id');
+    await assertAssigned(c, id);
+    await tx(async (db) => {
+      const rest = await getRestaurant(db, id);
+      await clearBlocked(db, id);
+      await recordAdminAudit(db, { actor: actor(c), action: 'restaurant.onboarding_unblocked', restaurantId: id, target: rest.name, summary: 'No longer blocked.', at: now(c) });
+    });
+    return c.json({ message: 'No longer blocked.' });
+  });
+
+  r.post('/admin/restaurants/:id/care/:key', async (c) => {
+    const id = c.req.param('id');
+    await assertAssigned(c, id);
+    const b = await json(c);
+    const done = b.done !== false;
+    const check = await tx(async (db) => {
+      const rest = await getRestaurant(db, id);
+      const ch = await tickCare(db, id, c.req.param('key'), done, actor(c).email, now(c));
+      await recordAdminAudit(db, {
+        actor: actor(c), action: done ? 'restaurant.care_ticked' : 'restaurant.care_unticked', restaurantId: id, target: rest.name,
+        summary: `${done ? 'Ticked' : 'Unticked'} day ${ch.day} check: ${ch.label}.`, at: now(c),
+      });
+      return ch;
+    });
+    return c.json({ message: done ? `Ticked: ${check.label}.` : `Unticked: ${check.label}.` });
+  });
+
+  r.post('/admin/restaurants/:id/confirm', async (c) => {
+    const id = c.req.param('id');
+    await assertAssigned(c, id);
+    await tx(async (db) => {
+      const rest = await getRestaurant(db, id);
+      await confirmGoLive(db, id, now(c));
+      await recordAdminAudit(db, { actor: actor(c), action: 'restaurant.golive_confirmed', restaurantId: id, target: rest.name, summary: 'Go-live confirmed after the first-week checks.', at: now(c) });
+    });
+    return c.json({ message: 'Go-live confirmed.' });
+  });
+
+  r.get('/admin/restaurants/:id/welcome-kit.pdf', async (c) => {
+    const k = await kitInfo(getOwnerPool(), c.req.param('id'), publicBaseUrl(c));
+    c.header('content-type', 'application/pdf');
+    c.header('content-disposition', `attachment; filename="welcome-kit-${k.outletCode}.pdf"`);
+    c.header('cache-control', 'no-store');
+    return c.body(new Uint8Array(welcomeKit(k)));
   });
 
   // ---------- view as owner (read only) ----------

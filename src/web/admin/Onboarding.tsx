@@ -627,3 +627,225 @@ export function CopySetupCard({ id }: { id: string }) {
     </form>
   );
 }
+
+// ---------- onboarding board (docs/onboarding-plan.md 10 and 12) ----------
+
+interface CareRow {
+  key: string;
+  day: number;
+  label: string;
+  ok: boolean;
+  source: 'data' | 'agent' | null;
+  note: string | null;
+}
+interface BoardRow {
+  id: string;
+  name: string;
+  outletCode: string;
+  agent: string | null;
+  stage: string;
+  stageName: string;
+  minutesInStage: number;
+  totalMinutes: number | null;
+  firstRealBillAt: string | null;
+  blockedReason: string | null;
+  lastActivityAt: string;
+  stuck: boolean;
+  oldDraft: boolean;
+  care: CareRow[] | null;
+}
+interface Board {
+  rows: BoardRow[];
+  tiles: {
+    inOnboarding: number;
+    stuck: number;
+    measured: number;
+    averageMinutes: number | null;
+    medianMinutes: number | null;
+    withinTargetPct: number | null;
+    topBlockedStep: string | null;
+  };
+}
+
+/** "45 min", "3 h 5 min", "2 days 4 h". */
+export function duration(min: number | null) {
+  if (min === null) return '—';
+  if (min < 60) return `${min} min`;
+  if (min < 24 * 60) return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+  const d = Math.floor(min / (24 * 60));
+  const h = Math.floor((min % (24 * 60)) / 60);
+  return `${d} day${d === 1 ? '' : 's'}${h ? ` ${h} h` : ''}`;
+}
+const clock = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Every restaurant from draft to live (and confirmed in the last 7 days), with time per stage and first-week care. */
+export function OnboardingBoardPage({ nav }: { nav: ReactNode }) {
+  const [board, setBoard] = useState<Board | null>(null);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [invite, setInvite] = useState<InviteShareBody | null>(null);
+  const load = async () => {
+    try {
+      setBoard(await get<Board>('/api/admin/onboarding/board'));
+    } catch (e) {
+      setError(errorText(e, 'Could not load the onboarding board.'));
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+  async function act(path: string, body: Record<string, unknown> | undefined, fallback: string) {
+    setError('');
+    setNote('');
+    try {
+      const r = await post<{ message: string } & Partial<InviteShareBody>>(path, body);
+      if (r.inviteLink) setInvite(r as InviteShareBody);
+      setNote(r.message);
+      await load();
+      return true;
+    } catch (e) {
+      setError(errorText(e, fallback));
+      return false;
+    }
+  }
+  const t = board?.tiles;
+  return (
+    <div className="stack">
+      {nav}
+      <h1 className="page-title">Onboarding board</h1>
+      {error ? <Banner kind="error">{error}</Banner> : null}
+      {note ? <Banner kind="ok">{note}</Banner> : null}
+      {invite ? <InviteShare invite={invite} /> : null}
+      {t ? (
+        <section className="kpis" aria-label="Onboarding summary">
+          <div className="card pad kpi"><span className="muted">In onboarding</span><b>{t.inOnboarding}</b></div>
+          <div className="card pad kpi"><span className="muted">Stuck over 24 h</span><b>{t.stuck}</b></div>
+          <div className="card pad kpi">
+            <span className="muted">Create to first bill (median, last {t.measured})</span>
+            <b>{duration(t.medianMinutes)}</b>
+            <span className="muted small">Average {duration(t.averageMinutes)}</span>
+          </div>
+          <div className="card pad kpi"><span className="muted">Within 20 minutes</span><b>{t.withinTargetPct === null ? '—' : `${t.withinTargetPct}%`}</b></div>
+          <div className="card pad kpi"><span className="muted">Most common blocked step</span><b>{t.topBlockedStep ?? 'None'}</b></div>
+        </section>
+      ) : null}
+      {board && !board.rows.length ? <p className="muted">No restaurants are onboarding right now.</p> : null}
+      <div className="board-rows stack">
+        {board?.rows.map((r) => <BoardCard key={r.id} r={r} act={act} />)}
+      </div>
+    </div>
+  );
+}
+
+function BoardCard({ r, act }: { r: BoardRow; act: (path: string, body: Record<string, unknown> | undefined, fallback: string) => Promise<boolean> }) {
+  const [blocking, setBlocking] = useState(false);
+  const [reason, setReason] = useState('');
+  const base = `/api/admin/restaurants/${r.id}`;
+  const live = r.stage === 'live' || r.stage === 'confirmed';
+  const allCare = r.care?.every((c) => c.ok) ?? false;
+  return (
+    <article className={`card pad stack board-card${r.stuck ? ' stuck' : ''}`} aria-label={`${r.name} (${r.outletCode})`}>
+      <div className="row">
+        <h2 className="section-title">
+          <Link to={`/restaurants/${r.id}`}>{r.name}</Link> <span className="muted">({r.outletCode})</span>
+        </h2>
+        <div className="actions">
+          <span className={`chip ${live ? 'free' : 'neutral'}`}>{r.stageName}</span>
+          {r.stuck ? <span className="chip busy"><Icon name="schedule" /> Stuck</span> : null}
+          {r.oldDraft ? <span className="chip busy"><Icon name="hourglass_bottom" /> Draft over 30 days</span> : null}
+          {r.blockedReason ? <span className="chip billed"><Icon name="block" /> Blocked</span> : null}
+        </div>
+      </div>
+      <dl className="details">
+        <dt>Agent</dt>
+        <dd>{r.agent ?? 'Not assigned'}</dd>
+        <dt>In this stage</dt>
+        <dd>{duration(r.minutesInStage)}</dd>
+        <dt>{r.firstRealBillAt ? 'Create to first real bill' : 'Since create'}</dt>
+        <dd>{duration(r.totalMinutes)}</dd>
+        {r.firstRealBillAt ? (
+          <>
+            <dt>First real bill</dt>
+            <dd>{clock(r.firstRealBillAt)}</dd>
+          </>
+        ) : null}
+        {r.blockedReason ? (
+          <>
+            <dt>Blocked because</dt>
+            <dd>{r.blockedReason}</dd>
+          </>
+        ) : null}
+        <dt>Last activity</dt>
+        <dd>{clock(r.lastActivityAt)}</dd>
+      </dl>
+      <div className="actions">
+        {r.stage === 'created' ? (
+          <button className="btn small" onClick={() => void act(`${base}/invites/resend`, undefined, 'Could not send the invite again.')}>
+            <Icon name="forward_to_inbox" /> Resend invite
+          </button>
+        ) : null}
+        <Link className="btn small" to={`/restaurants/${r.id}`}><Icon name="visibility" /> Open (view as owner, new link)</Link>
+        {r.stage !== 'draft' ? (
+          <a className="btn small" href={`${base}/welcome-kit.pdf`} download><Icon name="picture_as_pdf" /> Welcome kit (PDF)</a>
+        ) : null}
+        {r.blockedReason ? (
+          <button className="btn small" onClick={() => void act(`${base}/onboarding/unblock`, undefined, 'Could not clear the block.')}>
+            <Icon name="lock_open" /> Unblock
+          </button>
+        ) : (
+          <button className="btn small" aria-expanded={blocking} onClick={() => setBlocking(!blocking)}>
+            <Icon name="block" /> Mark blocked
+          </button>
+        )}
+      </div>
+      {blocking && !r.blockedReason ? (
+        <form
+          className="row-left"
+          aria-label={`Mark ${r.name} blocked`}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await act(`${base}/onboarding/block`, { reason }, 'Could not mark it blocked.')) {
+              setBlocking(false);
+              setReason('');
+            }
+          }}
+        >
+          <Field label="What is blocking it" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+          <button className="btn primary small" type="submit">Save</button>
+        </form>
+      ) : null}
+      {r.care ? (
+        <section className="stack" aria-label={`First-week care for ${r.name}`}>
+          <h3 className="section-title">First-week care</h3>
+          <ul className="plain-list care-list">
+            {r.care.map((c) => (
+              <li key={c.key}>
+                <label className="choice">
+                  <input
+                    type="checkbox"
+                    checked={c.ok}
+                    disabled={c.source === 'data' || r.stage === 'confirmed'}
+                    onChange={(e) => void act(`${base}/care/${c.key}`, { done: e.target.checked }, 'Could not save the check.')}
+                  />{' '}
+                  Day {c.day}: {c.label}
+                </label>
+                <span className="muted small">
+                  {c.source === 'data' ? ' From the data.' : c.source === 'agent' ? ' Ticked by an agent.' : ''}
+                  {c.note && !c.ok ? ` ${c.note}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {r.stage === 'live' ? (
+            <div className="row-left">
+              <button className="btn primary" disabled={!allCare} onClick={() => void act(`${base}/confirm`, undefined, 'Could not confirm go-live.')}>
+                <Icon name="verified" /> Go-live confirmed
+              </button>
+              {!allCare ? <span className="muted">Every check must be ticked first.</span> : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+    </article>
+  );
+}

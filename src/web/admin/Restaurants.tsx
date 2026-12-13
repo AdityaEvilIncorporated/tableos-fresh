@@ -5,7 +5,7 @@ import { formatPaise } from '../../shared/money.ts';
 import { ApiError, get, post, type Me, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 import { PlanCard, PlansPage } from './Plans.tsx';
-import { CopySetupCard, InviteShare, OnboardingCard, QuickCreateForm, TemplatesPage, type InviteShareBody } from './Onboarding.tsx';
+import { CopySetupCard, InviteShare, OnboardingBoardPage, OnboardingCard, QuickCreateForm, TemplatesPage, type InviteShareBody } from './Onboarding.tsx';
 
 interface ChecklistRow {
   key: string;
@@ -103,6 +103,10 @@ export function AdminNav() {
         <NavLink className="btn small" to="/restaurants" end>
           <Icon name="storefront" />
           Restaurants
+        </NavLink>
+        <NavLink className="btn small" to="/admin/onboarding">
+          <Icon name="assignment_turned_in" />
+          Onboarding board
         </NavLink>
         <NavLink className="btn small" to="/admin/plans">
           <Icon name="workspace_premium" />
@@ -895,6 +899,11 @@ function Notes({ id, notes, onAdded }: { id: string; notes: Overview['notes']; o
 export function TemplatesRoute() {
   const me = useAdmin();
   return <TemplatesPage canEdit={isSuper(me)} nav={<AdminNav />} />;
+}
+
+/** /admin/onboarding inside the control center layout. */
+export function OnboardingBoardRoute() {
+  return <OnboardingBoardPage nav={<AdminNav />} />;
 }
 
 /** /admin/plans inside the control center layout. */
