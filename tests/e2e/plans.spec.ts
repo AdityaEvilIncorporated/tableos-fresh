@@ -36,7 +36,7 @@ test('plans screen and the plan card: invoice and Mark paid (360 px and desktop)
   expect(await axe(page), 'plan card at 360 px').toEqual([]);
   await card.getByRole('button', { name: 'Record payment' }).click();
   await expect(card).toContainText('Paid by upi (UTR998877)');
-  await expect(card.getByText('Active', { exact: true })).toBeVisible();
+  await expect(card.locator('.chip').first()).toHaveText(/Active$/);
   expect(await sideways(page), 'restaurant page at 360').toBeLessThanOrEqual(0);
 });
 
