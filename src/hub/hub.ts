@@ -37,6 +37,8 @@ export interface HubOptions {
   serverUrl?: string;
   email?: string;
   password?: string;
+  /** The outlet to connect when the owner runs several (its code, such as SRK2). */
+  outletCode?: string;
   port?: number;
   host?: string;
   localKey?: string;
@@ -85,7 +87,7 @@ async function setUp(db: SqliteDb, o: HubOptions) {
   if (!o.serverUrl) throw new Error('Enter the TableOS server address.');
   const res = await cloudFetch<{ token: string; terminalId: string; snapshot: Snapshot }>(o.serverUrl, o.mode === 'restore' ? '/api/hub/restore' : '/api/hub/register', {
     method: 'POST',
-    body: JSON.stringify({ email: o.email, password: o.password, name: 'Billing PC' }),
+    body: JSON.stringify({ email: o.email, password: o.password, outletCode: o.outletCode || undefined, name: 'Billing PC' }),
   });
   db.transaction(() => {
     applySnapshot(db, res.snapshot);
