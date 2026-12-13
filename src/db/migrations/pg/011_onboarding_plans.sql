@@ -1,10 +1,9 @@
 -- Fast onboarding (docs/onboarding-plan.md) and plans and subscriptions (docs/v2-spec.md section 4).
--- Rollback (before any draft or GSTIN-less restaurant exists):
---   DROP TABLE payment_records, invoices, usage_snapshots, subscriptions, plans, onboarding, onboarding_templates;
---   ALTER TABLE orders DROP COLUMN is_test; ALTER TABLE bills DROP COLUMN is_test;
---   ALTER TABLE invitations DROP COLUMN token_enc;
---   ALTER TABLE restaurants DROP COLUMN city, owner_name, owner_phone, owner_email, gst_registered, service_charge_pct, packaging_charge_paise;
---   restore restaurants NOT NULL on gstin/fssai and the old status check; restore admin_accounts role check.
+-- Rollback: (only before any draft or GSTIN-less restaurant exists)
+-- rollback: DROP TABLE payment_records, invoices, usage_snapshots, subscriptions, plans, onboarding, onboarding_templates;
+-- rollback: ALTER TABLE orders DROP COLUMN is_test; ALTER TABLE bills DROP COLUMN is_test; ALTER TABLE invitations DROP COLUMN token_enc;
+-- rollback: ALTER TABLE restaurants DROP COLUMN city, owner_name, owner_phone, owner_email, gst_registered, service_charge_pct, packaging_charge_paise;
+-- rollback: restore NOT NULL on restaurants.gstin/fssai, the old restaurants status check and the old admin_accounts role check.
 -- Every change here is additive or relaxes a constraint, so the previous release keeps working on this schema.
 
 -- ---------- restaurants: drafts, optional GSTIN/FSSAI until go-live, owner contact, charges ----------
