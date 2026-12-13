@@ -126,7 +126,7 @@ function view(row: Record<string, unknown>) {
     fssai: (row.fssai ?? null) as string | null,
     outletCode: row.outlet_code as string,
     outletId: row.outlet_id as string,
-    status: row.status as 'draft' | 'active' | 'suspended',
+    status: row.status as 'active' | 'suspended' | 'draft' | 'archived' | 'deleted',
     city: (row.city ?? null) as string | null,
     ownerName: (row.owner_name ?? null) as string | null,
     ownerPhone: (row.owner_phone ?? null) as string | null,
@@ -291,11 +291,11 @@ export async function setStatus(db: Db, id: string, status: 'active' | 'suspende
   return getRestaurant(db, id);
 }
 
-/** Whether the owner account's restaurant is suspended (for sign-in and till setup). */
+/** Whether the owner account's restaurant is suspended, archived or deleted (for sign-in and till setup). */
 export async function ownerRestaurantSuspended(db: Db, userId: string): Promise<boolean> {
   const r = await db.query(
-    // An owner of several restaurants is stopped only when none of them is active.
-    `SELECT bool_and(r.status = 'suspended') AS all_suspended FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id WHERE m.user_id = $1`,
+    // An owner of several restaurants is stopped only when none of them is open (active or draft).
+    `SELECT bool_and(r.status NOT IN ('active', 'draft')) AS all_suspended FROM restaurant_members m JOIN restaurants r ON r.id = m.restaurant_id WHERE m.user_id = $1`,
     [userId],
   );
   return r.rows[0]?.all_suspended === true;

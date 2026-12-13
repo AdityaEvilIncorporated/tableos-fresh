@@ -20,7 +20,12 @@
     "db:demo": "tsx src/db/demo.ts",
     "admin:create": "tsx src/server/create-admin.ts",
     "go-live": "tsx tools/go-live/cli.ts",
-    "desktop:dist": "npm run build && electron-builder --win nsis --publish never"
+    "desktop:dist": "npm run build && electron-builder --win nsis --publish never",
+    "db:backup": "tsx src/ops/db-jobs.ts",
+    "db:restore-drill": "tsx src/ops/db-jobs.ts drill",
+    "db:restore": "tsx tools/db/restore.ts",
+    "db:seed-load": "tsx tools/load/seed-load.ts",
+    "load:run": "tsx tools/load/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

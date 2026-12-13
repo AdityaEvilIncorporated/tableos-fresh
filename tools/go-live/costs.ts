@@ -10,6 +10,9 @@ export const COSTS = {
   cloudSql: { usd: 29.5, basis: 'db-g1-small shared core, zonal, about USD 27.60 plus 10 GB SSD at about USD 0.19 per GB-month' },
   secret: { usd: 0.06, basis: 'one active secret version at USD 0.06 per month; access charges are negligible' },
   migrationJob: { usd: 0.1, basis: 'a few one-minute job runs a month' },
+  pitr: { usd: 1.5, basis: 'point-in-time recovery logs, about 7 days of write-ahead log at USD 0.08 per GB-month; 30 backups mostly incremental' },
+  backupBucket: { usd: 0.5, basis: 'about 35 daily and 13 monthly compressed exports (a few GB) in Standard storage, second region' },
+  backupJob: { usd: 0.3, basis: 'one 5–15 minute job run a night' },
   cloudRun: { usd: 6, basis: 'scales to zero; about 50 vCPU-hours and 25 GiB-hours of request time a month' },
 } as const;
 

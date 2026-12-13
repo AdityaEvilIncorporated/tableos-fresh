@@ -52,6 +52,9 @@ function OwnerTabs() {
       <NavLink to="/owner/menu">
         <Icon name="restaurant_menu" /> Menus
       </NavLink>
+      <NavLink to="/owner/data">
+        <Icon name="folder_zip" /> Data
+      </NavLink>
     </nav>
   );
 }
@@ -554,6 +557,95 @@ export function OwnerMenus() {
             </form>
           </div>
         )}
+      </section>
+    </OwnerOnly>
+  );
+}
+
+interface OwnerExport {
+  id: string;
+  requestedBy: string;
+  createdAt: string;
+  expiresAt: string;
+  sizeBytes: number;
+  available: boolean;
+}
+
+const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+
+/** Owner: export every table of the restaurant (CSV and JSON, GST summary). Each export and download is in the activity log. */
+export function OwnerData() {
+  const [list, setList] = useState<OwnerExport[] | null>(null);
+  const [gstNote, setGstNote] = useState('');
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const r = await get<{ exports: OwnerExport[]; gstNote: string }>('/api/data/exports');
+      setList(r.exports);
+      setGstNote(r.gstNote);
+      setError('');
+    } catch (e) {
+      setList([]);
+      setError(errorText(e, 'Exports are made online. Open TableOS in a browser with internet, then try again.'));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function make() {
+    setBusy(true);
+    setError('');
+    try {
+      setNote((await post<{ message: string }>('/api/data/exports', {})).message);
+      await load();
+    } catch (e) {
+      setError(errorText(e, 'The export did not finish. Try again in a minute.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <OwnerOnly>
+      <section className="stack">
+        <div className="row toolbar">
+          <h1 className="page-title">Your data</h1>
+        </div>
+        <OwnerTabs />
+        <p className="muted">
+          An export is a zip with every table as CSV and JSON, a GST summary by month and rate, and checksums. PINs and device keys are left
+          out. Exports are kept 7 days. Each export and download is written to the activity log.
+        </p>
+        {gstNote ? <p className="muted">{gstNote}</p> : null}
+        {note ? <Banner kind="ok">{note}</Banner> : null}
+        {error ? <Banner kind="error">{error}</Banner> : null}
+        <div className="actions">
+          <button className="btn primary" disabled={busy} onClick={make}>
+            <Icon name="download" /> Make export
+          </button>
+        </div>
+        {list === null ? <Loading label="Loading exports…" /> : null}
+        {list && list.length ? (
+          <ul className="card pad stack" aria-label="Exports">
+            {list.map((x) => (
+              <li key={x.id} className="row">
+                <span>
+                  {when(x.createdAt)} · {(x.sizeBytes / 1024).toFixed(0)} KB · {x.requestedBy}
+                </span>
+                {x.available && new Date(x.expiresAt) > new Date() ? (
+                  <a className="btn small" href={`/api/data/exports/${x.id}/download`}>
+                    <Icon name="download" /> Download
+                  </a>
+                ) : (
+                  <span className="muted">expired</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : list ? (
+          <EmptyState icon="folder_zip">No exports yet.</EmptyState>
+        ) : null}
       </section>
     </OwnerOnly>
   );

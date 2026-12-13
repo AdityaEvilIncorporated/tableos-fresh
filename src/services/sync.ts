@@ -189,12 +189,89 @@ export async function applyPush(db: Db, hub: { restaurantId: string; outletId: s
     const updates = cols
       .filter((c) => !key.includes(c) && !INSERT_ONLY.includes(ch.entity))
       .map((c) => (c === counter ? `${ident(c)} = GREATEST(${ch.entity}.${ident(c)}, EXCLUDED.${ident(c)})` : `${ident(c)} = EXCLUDED.${ident(c)}`));
-    await db.query(
-      `INSERT INTO ${ch.entity} (${cols.map(ident).join(', ')}) VALUES (${cols.map((_c, i) => `$${i + 1}`).join(', ')})
-       ON CONFLICT (${key.map(ident).join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}`,
+    // Note when the hub's row replaces a cloud row that was changed after it (last write wins, but support should know).
+    const watch = updates.length && key.length === 1 && key[0] === 'id' && cols.includes('id') && known.has('updated_at') && typeof row.updated_at === 'string';
+    const up = await db.query(
+      `${watch ? `WITH old AS (SELECT updated_at FROM ${ch.entity} WHERE id = $${cols.indexOf('id') + 1}) ` : ''}
+       INSERT INTO ${ch.entity} (${cols.map(ident).join(', ')}) VALUES (${cols.map((_c, i) => `$${i + 1}`).join(', ')})
+       ON CONFLICT (${key.map(ident).join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}
+       ${watch ? 'RETURNING (SELECT updated_at FROM old) AS old_updated_at' : ''}`,
       cols.map((c) => value(row[c])),
     );
+    const older = watch ? up.rows[0]?.old_updated_at : null;
+    if (older && new Date(older).getTime() > Date.parse(String(row.updated_at))) {
+      await db.query(
+        `INSERT INTO sync_conflicts(restaurant_id, outlet_id, terminal_id, kind, entity, entity_id, change_id, details)
+         VALUES ($1, $2, $3, 'overwrote_newer', $4, $5, $6, $7) ON CONFLICT (change_id, kind) WHERE change_id IS NOT NULL DO NOTHING`,
+        [hub.restaurantId, hub.outletId, hub.terminalId, ch.entity, String(row.id), ch.changeId,
+          JSON.stringify({ cloudUpdatedAt: new Date(older).toISOString(), hubUpdatedAt: row.updated_at })],
+      );
+    }
     applied++;
   }
   return { applied, received: changes.length, closedShifts };
+}
+
+/** What a Windows app says about itself on each pull (header X-TableOS-Hub-Status, JSON). Bad input is ignored. */
+export interface HubStatus {
+  appVersion: string;
+  queueSize: number;
+  oldestUnsyncedAt: string | null;
+  sqliteBytes: number | null;
+  lastBackupAt: string | null;
+  lastError: string | null;
+}
+
+export function parseHubStatus(raw: string | undefined): HubStatus | null {
+  if (!raw || raw.length > 2000) return null;
+  let v: Record<string, unknown>;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== 'object') return null;
+  const int = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x < 2 ** 52 ? x : null);
+  const time = (x: unknown) => (typeof x === 'string' && x.length <= 40 && !Number.isNaN(Date.parse(x)) ? new Date(x).toISOString() : null);
+  const text = (x: unknown, n: number) => (typeof x === 'string' ? x.slice(0, n) : null);
+  return {
+    appVersion: text(v.appVersion, 40) ?? '',
+    queueSize: Math.min(int(v.queueSize) ?? 0, 2_000_000_000),
+    oldestUnsyncedAt: time(v.oldestUnsyncedAt),
+    sqliteBytes: int(v.sqliteBytes),
+    lastBackupAt: time(v.lastBackupAt),
+    lastError: text(v.lastError, 300),
+  };
+}
+
+export async function recordHubStatus(db: Db, hub: { restaurantId: string; outletId: string; terminalId: string }, s: HubStatus, now: Date) {
+  await db.query(
+    `INSERT INTO hub_status(terminal_id, restaurant_id, outlet_id, app_version, queue_size, oldest_unsynced_at, sqlite_bytes, last_backup_at, last_error, reported_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     ON CONFLICT (terminal_id) DO UPDATE SET app_version = EXCLUDED.app_version, queue_size = EXCLUDED.queue_size,
+       oldest_unsynced_at = EXCLUDED.oldest_unsynced_at, sqlite_bytes = EXCLUDED.sqlite_bytes, last_backup_at = EXCLUDED.last_backup_at,
+       last_error = EXCLUDED.last_error, reported_at = EXCLUDED.reported_at`,
+    [hub.terminalId, hub.restaurantId, hub.outletId, s.appVersion, s.queueSize, s.oldestUnsyncedAt, s.sqliteBytes, s.lastBackupAt, s.lastError, now],
+  );
+}
+
+/**
+ * Changes a replaced PC still had unsent. They are never applied (the new PC owns the outlet and its invoice
+ * numbers); they are kept as conflict reports for support to go through with the owner.
+ */
+export async function keepOrphans(db: Db, hub: { restaurantId: string; outletId: string; terminalId: string }, changes: SyncChange[]) {
+  let kept = 0;
+  for (const ch of changes) {
+    if (!ch || typeof ch.changeId !== 'string' || !/^[0-9a-f-]{36}$/i.test(ch.changeId) || typeof ch.entity !== 'string' || !ch.row || typeof ch.row !== 'object') continue;
+    const row = ch.row as Record<string, unknown>;
+    const outletOf = ch.entity === 'outlets' ? row.id : row.outlet_id;
+    if (outletOf !== undefined && outletOf !== hub.outletId) continue;
+    const r = await db.query(
+      `INSERT INTO sync_conflicts(restaurant_id, outlet_id, terminal_id, kind, entity, entity_id, change_id, details)
+       VALUES ($1, $2, $3, 'replaced_pc', $4, $5, $6, $7) ON CONFLICT (change_id, kind) WHERE change_id IS NOT NULL DO NOTHING`,
+      [hub.restaurantId, hub.outletId, hub.terminalId, ch.entity.slice(0, 60), String(row.id ?? '').slice(0, 80), ch.changeId, JSON.stringify({ op: ch.op ?? null, row })],
+    );
+    kept += r.rowCount ?? 0;
+  }
+  return kept;
 }

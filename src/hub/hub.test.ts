@@ -8,6 +8,7 @@ import { seed, seedOutlet } from '../db/seed.ts';
 import { createClient, startTestServer, type TestServer } from '../testing/harness.ts';
 import { createHub, WRONG_PAIRING, type Hub } from './hub.ts';
 import { ALREADY_CONNECTED, NOT_CLEAR, REPLACED, VIEW_ONLY } from '../services/sync.ts';
+import { bumpSyncEpoch, readTenant, restoreTenant } from '../ops/tenant-data.ts';
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 const dir = () => mkdtempSync(join(tmpdir(), 'tableos-hub-unit-'));
@@ -153,5 +154,38 @@ describe.skipIf(!hasDb)('outlet hub', () => {
     expect(failed.status).toBe('failed');
     expect(failed.error).toContain('refused the connection');
     printer.close();
+  });
+
+  it('after the cloud is restored to an earlier time, the hub sends its bills again (sync epoch)', async () => {
+    const h = await hub('restore');
+    const pc = local(h);
+    expect((await pc.post('/api/pos/switch-user', { pin: '1212' })).status).toBe(200);
+    const restaurantId = (await owner.get('/api/me')).body.restaurant?.id ?? (await getOwnerPool().query(`SELECT restaurant_id FROM outlets WHERE code = $1`, [CODE])).rows[0].restaurant_id;
+    await h.sync();
+    const before = new Date();
+    const copy = await readTenant(getOwnerPool(), restaurantId);
+    const t = (await pc.get('/api/tables')).body.tables.find((x: { status: string }) => x.status === 'free');
+    const coffee = (await pc.get('/api/menu')).body.categories[0].items[0];
+    expect((await pc.post(`/api/tables/${t.id}/items`, { menuItemId: coffee.id })).status).toBe(201);
+    const bill = (await pc.post(`/api/tables/${t.id}/bill`, {})).body.bill;
+    expect((await pc.post(`/api/bills/${bill.id}/payments`, { method: 'cash', tenderedPaise: 20000 })).status).toBe(201);
+    await h.sync();
+    expect((await owner.get(`/api/bills/${bill.id}`)).body.bill.status).toBe('paid');
+
+    // The cloud goes back to the copy taken before the bill, and tells the outlet's hubs.
+    const db = await getOwnerPool().connect();
+    try {
+      await db.query('BEGIN');
+      await restoreTenant(db, copy, 'replace');
+      expect(await bumpSyncEpoch(db, before, restaurantId)).toBe(1);
+      await db.query('COMMIT');
+    } finally {
+      db.release();
+    }
+    expect((await owner.get(`/api/bills/${bill.id}`)).status).toBe(404);
+    await h.sync();
+    const back = (await owner.get(`/api/bills/${bill.id}`)).body.bill;
+    expect([back.invoice, back.status]).toEqual([bill.invoice, 'paid']);
+    expect(await h.syncStatus()).toBe('All changes synced');
   });
 });
