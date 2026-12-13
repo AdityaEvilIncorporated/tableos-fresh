@@ -8,4 +8,7 @@ export const OUTLET_TABLES = [
 ] as const;
 
 /** Cloud-only tables with restaurant_id (also under row-level security). */
-export const CLOUD_TENANT_TABLES = ['restaurant_members', 'invitations'] as const;
+export const CLOUD_TENANT_TABLES = [
+  'restaurant_members', 'invitations',
+  'restaurant_addons', 'feature_overrides', 'feature_settings', 'feature_requests', 'feature_snapshots',
+] as const;

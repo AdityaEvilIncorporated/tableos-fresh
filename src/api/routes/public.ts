@@ -5,6 +5,8 @@ import { resolveTableCode, withTenant } from '../../db/tenant.ts';
 import { readMenu } from '../../services/menu.ts';
 import { UNAVAILABLE, outletAvailable, placeQrOrder, publicOrderStatus } from '../../services/qr.ts';
 import type { AppEnv } from '../app.ts';
+import { assertOn, featuresFor } from '../../services/features.ts';
+import { guardedInHandler } from '../middleware/features.ts';
 
 export const INVALID_TABLE_CODE = 'This table code is not valid. Please ask the staff.';
 const CODE = /^[A-Z0-9]{1,4}-[A-Z0-9-]{1,10}$/;
@@ -16,11 +18,21 @@ async function table(c: Context<AppEnv>) {
   return { ...t, code };
 }
 
+export const QR_OFF = 'QR ordering is not available at this restaurant. Please ask the staff.';
+
+/** Guests reach a restaurant by table code, so its features decide (spec section 4: QR public routes). */
+async function qrOn(c: Context<AppEnv>, t: { restaurant_id: string; outlet_id: string }) {
+  const f = await featuresFor(getOwnerPool(), { restaurantId: t.restaurant_id, outletId: t.outlet_id }, c.get('clock').now());
+  assertOn(f, 'qr_menu_and_ordering', QR_OFF);
+}
+
 /** Routes for QR customers: no login and no personal details. Table codes are the only key. */
 export function publicRoutes() {
   const r = new Hono<AppEnv>();
+  guardedInHandler('qr_menu_and_ordering');
   r.get('/tables/:code/menu', async (c) => {
     const t = await table(c);
+    await qrOn(c, t);
     const now = c.get('clock').now();
     const body = await withTenant({ restaurantId: t.restaurant_id, outletId: t.outlet_id }, async (db) => {
       const head = await db.query(
@@ -52,6 +64,7 @@ export function publicRoutes() {
 
   r.post('/tables/:code/orders', async (c) => {
     const t = await table(c);
+    await qrOn(c, t);
     let body: unknown;
     try {
       body = await c.req.json();

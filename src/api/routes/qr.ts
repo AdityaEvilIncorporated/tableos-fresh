@@ -11,6 +11,7 @@ import { operational, posOf, requirePos } from '../middleware/pos.ts';
 import { planWritable } from '../middleware/pos.ts';
 import { publicBaseUrl } from './admin.ts';
 import { scope } from './orders.ts';
+import { requireFeature } from '../middleware/features.ts';
 
 const body = async (c: Context) => {
   const text = await c.req.text();
@@ -53,7 +54,7 @@ export function qrRoutes() {
   });
 
   /** Every table's QR code on A4 sheets, 12 a page, ready to print and cut. */
-  r.get('/tables/qr-sheet.pdf', requirePos(), async (c) => {
+  r.get('/tables/qr-sheet.pdf', requirePos(), requireFeature('qr_menu_and_ordering'), async (c) => {
     const p = posOf(c);
     if (p.staff.role !== 'owner') throw forbidden('Only the owner can download QR codes.', 'permission_denied');
     const tables = await withTenant(p, (db) => listTables(db, p.outletId));
@@ -65,7 +66,7 @@ export function qrRoutes() {
   });
 
   for (const ext of ['svg', 'png'] as const) {
-    r.get(`/tables/:id/qr.${ext}`, requirePos(), async (c) => {
+    r.get(`/tables/:id/qr.${ext}`, requirePos(), requireFeature('qr_menu_and_ordering'), async (c) => {
       const p = posOf(c);
       if (p.staff.role !== 'owner') throw forbidden('Only the owner can download QR codes.', 'permission_denied');
       const t = await withTenant(p, (db) => getTable(db, p.outletId, c.req.param('id')));

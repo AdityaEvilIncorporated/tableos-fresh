@@ -13,6 +13,7 @@ import { parseRange } from '../../services/reports.ts';
 import { checkPin } from '../../services/staff.ts';
 import type { AppEnv } from '../app.ts';
 import { STAFF_COOKIE, STAFF_SESSION_HOURS, cloudOnly, newToken, posOf, requirePos, setPosCookie, tokenHash } from '../middleware/pos.ts';
+import { requireFeature } from '../middleware/features.ts';
 
 export const OWNER_ONLY = 'Only the owner can see all outlets together.';
 
@@ -46,7 +47,7 @@ export function ownerRoutes() {
   });
 
   /** Move this browser till to another outlet. Needs the PIN of an owner or manager there. */
-  r.post('/pos/switch-outlet', anyone, async (c) => {
+  r.post('/pos/switch-outlet', anyone, requireFeature('multiple_outlets'), async (c) => {
     const p = posOf(c);
     if (hubContext()) throw conflict(SWITCH_HUB, 'hub_till');
     if (!(SWITCH_ROLES as readonly string[]).includes(p.staff.role)) throw forbidden(SWITCH_NOT_ALLOWED, 'permission_denied');
@@ -107,7 +108,7 @@ export function ownerRoutes() {
     return { p, range };
   }
 
-  r.get('/owner/reports', ...owner, async (c) => {
+  r.get('/owner/reports', ...owner, requireFeature('full_reports'), async (c) => {
     const { p, range } = await scope(c);
     const out = await withTenant({ restaurantId: p.restaurantId }, async (db) => {
       const rest = (await db.query(`SELECT id, name, gstin FROM restaurants WHERE id = $1`, [p.restaurantId])).rows[0];
@@ -117,7 +118,7 @@ export function ownerRoutes() {
     return c.json(out);
   });
 
-  r.get('/owner/reports/compare', ...owner, async (c) => {
+  r.get('/owner/reports/compare', ...owner, requireFeature('full_reports'), requireFeature('multiple_outlets'), async (c) => {
     const { p, range } = await scope(c);
     const out = await withTenant({ restaurantId: p.restaurantId }, async (db) => {
       const outlets = pickOutlets(await restaurantOutlets(db, p.restaurantId), c.req.query('outlets'));
@@ -133,7 +134,7 @@ export function ownerRoutes() {
     await next();
   };
 
-  r.post('/owner/menu/copy', requirePos('menu.manage'), requireOwner, cloudOnly, limited, async (c) => {
+  r.post('/owner/menu/copy', requirePos('menu.manage'), requireOwner, requireFeature('multiple_outlets'), cloudOnly, limited, async (c) => {
     const p = posOf(c);
     const b = await json(c);
     const now = c.get('clock').now();
@@ -148,7 +149,7 @@ export function ownerRoutes() {
     return c.json(out);
   });
 
-  r.post('/owner/menu/share', requirePos('menu.manage'), requireOwner, cloudOnly, limited, async (c) => {
+  r.post('/owner/menu/share', requirePos('menu.manage'), requireOwner, requireFeature('multiple_outlets'), cloudOnly, limited, async (c) => {
     const p = posOf(c);
     const b = await json(c);
     const now = c.get('clock').now();

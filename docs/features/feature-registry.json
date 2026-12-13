@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "Seed for the feature registry. key is the stable id used in code, plan_features, overrides and tests. min_level is the lowest preset (1 Basic .. 5 Automated) that has it on; pack is a paid pack that also turns it on; optional means off unless an admin turns it on; usage_addon means billed by use. level is outlet unless listed in restaurant_level_keys.",
+ "note": "Seed for the feature registry. key is the stable id used in code, plan_features, overrides and tests. min_level is the lowest preset (1 Basic .. 5 Automated) that has it on; pack is a paid pack that also turns it on; optional means off unless an admin turns it on; usage_addon means billed by use. level is outlet unless listed in restaurant_level_keys. offline: works_offline (runs in the outlet hub), hub_snapshot (the hub works from the copy received at the last sync; changes wait for sync) or needs_internet (never in the hub). never_block_close: switching it off still lets staff finish what is already open. when_off: one plain sentence for the UI. business_type_adds lists the packs and extra features each business type adds.",
  "restaurant_level_keys": [
   "multiple_outlets",
   "business_customer_gstin",
@@ -36,27 +36,43 @@
   "bar": "Alcohol billing"
  },
  "business_type_adds": {
-  "cafe": [
-   "cafe_pack"
-  ],
-  "dhaba": [
-   "parcel_and_packing_charge",
-   "credit_accounts"
-  ],
-  "fine_dining": [
-   "floor_sections",
-   "guest_count",
-   "waitlist",
-   "service_charge_voluntary"
-  ],
-  "qsr": [
-   "combos_and_thalis",
-   "customer_token_screen"
-  ],
-  "bar": [
-   "bar_pack",
-   "time_based_menus"
-  ]
+  "cafe": {
+   "packs": [
+    "cafe"
+   ],
+   "features": []
+  },
+  "dhaba": {
+   "packs": [],
+   "features": [
+    "parcel_and_packing_charge",
+    "credit_accounts"
+   ]
+  },
+  "fine_dining": {
+   "packs": [],
+   "features": [
+    "floor_sections",
+    "guest_count",
+    "waitlist",
+    "service_charge_voluntary"
+   ]
+  },
+  "qsr": {
+   "packs": [],
+   "features": [
+    "combos_and_thalis",
+    "customer_token_screen"
+   ]
+  },
+  "bar": {
+   "packs": [
+    "bar"
+   ],
+   "features": [
+    "time_based_menus"
+   ]
+  }
  },
  "features": [
   {
@@ -71,7 +87,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "New orders cannot be taken; open orders can still be billed and closed."
   },
   {
    "key": "mark_cash_or_upi_paid_by_hand",
@@ -85,7 +104,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Cash and UPI payments cannot be recorded by hand; open bills can still be settled another way."
   },
   {
    "key": "card_payment_record",
@@ -99,7 +121,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Card is not offered as a payment method; past card payments stay in reports."
   },
   {
    "key": "split_payment",
@@ -113,7 +138,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "A bill is paid with one payment method only."
   },
   {
    "key": "void_and_refund",
@@ -127,7 +155,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Refunds are not offered; open bills can still be voided."
   },
   {
    "key": "order_notes",
@@ -141,7 +172,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Kitchen notes are hidden on the order screen."
   },
   {
    "key": "cancel_kitchen_ticket",
@@ -155,7 +189,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Items already sent to the kitchen cannot be cancelled with a ticket."
   },
   {
    "key": "out_of_stock_flag",
@@ -169,7 +206,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Items cannot be marked out of stock and stock alerts are hidden."
   },
   {
    "key": "variants_and_add_ons",
@@ -183,7 +223,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Items are sold at one price without variants or add-ons."
   },
   {
    "key": "discounts_with_pin",
@@ -197,7 +240,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Bills cannot be discounted."
   },
   {
    "key": "token_numbers",
@@ -213,7 +259,10 @@
    "depends_on": [
     "menu_and_order_taking"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "pay_first_then_kitchen",
@@ -229,7 +278,10 @@
    "depends_on": [
     "token_numbers"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "parcel_and_packing_charge",
@@ -243,7 +295,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "hold_order",
@@ -257,7 +312,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "complimentary_and_staff_meals",
@@ -271,7 +329,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "split_bill_by_item",
@@ -287,7 +348,10 @@
    "depends_on": [
     "split_payment"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "combos_and_thalis",
@@ -301,7 +365,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "time_based_menus",
@@ -315,7 +382,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "hub_snapshot",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "coupons_and_happy_hour",
@@ -329,7 +399,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "hub_snapshot",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "tips",
@@ -343,7 +416,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "service_charge_voluntary",
@@ -357,7 +433,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "tax_inclusive_prices",
@@ -371,7 +450,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "business_customer_gstin",
@@ -385,7 +467,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "credit_accounts",
@@ -401,7 +486,10 @@
    "depends_on": [
     "customer_profiles"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "hub_snapshot",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "delivery_and_phone_orders",
@@ -415,7 +503,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "tables_move_and_merge",
@@ -429,7 +520,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Orders cannot be moved or merged between tables."
   },
   {
    "key": "waiter_phones",
@@ -445,7 +539,10 @@
    "depends_on": [
     "tables_move_and_merge"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Waiter phones cannot be paired."
   },
   {
    "key": "staff_roles",
@@ -459,7 +556,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Only owner, manager and cashier accounts can be added; waiter and kitchen accounts are hidden."
   },
   {
    "key": "floor_sections",
@@ -475,7 +575,10 @@
    "depends_on": [
     "tables_move_and_merge"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "guest_count",
@@ -491,7 +594,10 @@
    "depends_on": [
     "tables_move_and_merge"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "waitlist",
@@ -507,7 +613,10 @@
    "depends_on": [
     "tables_move_and_merge"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "attendance_and_salary_record",
@@ -521,7 +630,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "staff_performance",
@@ -537,7 +649,10 @@
    "depends_on": [
     "attendance_and_salary_record"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "printed_bill",
@@ -551,7 +666,10 @@
    "built": true,
    "note": "Can be switched off",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Bills are shown on screen and not printed."
   },
   {
    "key": "printed_kitchen_ticket",
@@ -565,7 +683,10 @@
    "built": true,
    "note": "Optional at level 1",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Kitchen tickets are not printed."
   },
   {
    "key": "network_printer",
@@ -579,7 +700,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "The printer cannot be set to a network printer."
   },
   {
    "key": "usb_or_bluetooth_printer",
@@ -593,7 +717,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "58_mm_paper",
@@ -607,7 +734,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "cash_drawer_kick",
@@ -623,7 +753,10 @@
    "depends_on": [
     "printed_bill"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "cash_shifts",
@@ -637,7 +770,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "New cash shifts cannot be opened; an open shift can still be closed."
   },
   {
    "key": "petty_cash",
@@ -653,7 +789,10 @@
    "depends_on": [
     "cash_shifts"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "blind_shift_close",
@@ -669,7 +808,10 @@
    "depends_on": [
     "cash_shifts"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "bill_specific_upi_qr",
@@ -683,7 +825,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "kitchen_screen_and_stations",
@@ -697,7 +842,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "The kitchen screen is hidden; tickets already on it can still be finished."
   },
   {
    "key": "multiple_printer_routing",
@@ -713,7 +861,10 @@
    "depends_on": [
     "kitchen_screen_and_stations"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "customer_token_screen",
@@ -729,7 +880,10 @@
    "depends_on": [
     "token_numbers"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "regional_language_tickets",
@@ -743,7 +897,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "qr_menu_and_ordering",
@@ -755,9 +912,14 @@
    "usage_addon": false,
    "from_text": "4 or Cafe pack",
    "built": true,
-   "note": "Level 4 or Cafe pack (level 2 and up)",
-   "depends_on": [],
-   "level": "outlet"
+   "note": "Level 4 or Cafe pack (level 2 and up). Needs tables until a counter QR path exists; the Cafe pack brings tables with it.",
+   "depends_on": [
+    "tables_move_and_merge"
+   ],
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": true,
+   "when_off": "Guests cannot open the QR menu or order; pending QR orders can still be accepted or rejected."
   },
   {
    "key": "themed_menu",
@@ -773,7 +935,10 @@
    "depends_on": [
     "qr_menu_and_ordering"
    ],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "live_order_tracker",
@@ -789,7 +954,10 @@
    "depends_on": [
     "qr_menu_and_ordering"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "call_waiter_water_bill",
@@ -805,7 +973,10 @@
    "depends_on": [
     "qr_menu_and_ordering"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "diet_filters_and_badges",
@@ -821,7 +992,10 @@
    "depends_on": [
     "qr_menu_and_ordering"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "ratings_and_feedback",
@@ -837,7 +1011,10 @@
    "depends_on": [
     "qr_menu_and_ordering"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "digital_stamp_card",
@@ -853,7 +1030,10 @@
    "depends_on": [
     "customer_profiles"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "the_usual_shared_cart_suggestions",
@@ -869,7 +1049,10 @@
    "depends_on": [
     "qr_menu_and_ordering"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "scratch_rewards_and_birthday_treats",
@@ -885,7 +1068,10 @@
    "depends_on": [
     "customer_profiles"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "customer_profiles",
@@ -899,7 +1085,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "hub_snapshot",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "points_tiers_prepaid_credit",
@@ -915,7 +1104,10 @@
    "depends_on": [
     "customer_profiles"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "hub_snapshot",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "daily_sales_summary",
@@ -929,7 +1121,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "The daily sales summary is hidden."
   },
   {
    "key": "full_reports",
@@ -943,7 +1138,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Reports over several days and outlets are hidden."
   },
   {
    "key": "expenses_and_vendor_dues",
@@ -957,7 +1155,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "profit_and_loss",
@@ -973,7 +1174,10 @@
    "depends_on": [
     "expenses_and_vendor_dues"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "gstr_1_and_tally_export",
@@ -987,7 +1191,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "stock_quantities_and_wastage",
@@ -1001,7 +1208,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "recipes_and_auto_deduct",
@@ -1017,7 +1227,10 @@
    "depends_on": [
     "stock_quantities_and_wastage"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "offline_windows_app",
@@ -1031,7 +1244,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "A new billing PC cannot be connected; a connected PC keeps syncing."
   },
   {
    "key": "photo_menu_import",
@@ -1045,7 +1261,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Menus cannot be read from a photo or PDF; file and paste import still work."
   },
   {
    "key": "email_summary",
@@ -1059,7 +1278,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "The day summary is not emailed at shift close."
   },
   {
    "key": "whatsapp_messages",
@@ -1073,7 +1295,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "payment_auto_confirm",
@@ -1089,7 +1314,10 @@
    "depends_on": [
     "bill_specific_upi_qr"
    ],
-   "level": "outlet"
+   "level": "outlet",
+   "offline": "needs_internet",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "swiggy_zomato_ondc",
@@ -1105,7 +1333,10 @@
    "depends_on": [
     "menu_and_order_taking"
    ],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "needs_internet",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "card_machine_link",
@@ -1119,7 +1350,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "e_invoicing",
@@ -1135,7 +1369,10 @@
    "depends_on": [
     "business_customer_gstin"
    ],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "needs_internet",
+   "never_block_close": false,
+   "when_off": "Hidden from the POS; past records stay readable."
   },
   {
    "key": "multiple_outlets",
@@ -1149,7 +1386,10 @@
    "built": true,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "hub_snapshot",
+   "never_block_close": false,
+   "when_off": "Outlet switching, menu sharing and outlet comparison are hidden."
   },
   {
    "key": "alcohol_billing",
@@ -1163,7 +1403,10 @@
    "built": false,
    "note": "",
    "depends_on": [],
-   "level": "outlet"
+   "level": "restaurant",
+   "offline": "works_offline",
+   "never_block_close": true,
+   "when_off": "Hidden from the POS; past records stay readable."
   }
  ]
 }

@@ -7,6 +7,7 @@ import {
 import type { AppEnv } from '../app.ts';
 import { operational, posOf, requirePos } from '../middleware/pos.ts';
 import { planWritable } from '../middleware/pos.ts';
+import { assertFeature, guardedInHandler, requireFeature } from '../middleware/features.ts';
 
 const body = async (c: Context) => {
   const text = await c.req.text();
@@ -38,6 +39,7 @@ export function scope(c: Context<AppEnv>): OrderScope {
 export function orderRoutes() {
   const r = new Hono<AppEnv>();
   const take = requirePos('orders.take');
+  guardedInHandler('order_notes');
 
   r.get('/tables/:id/order', take, async (c) => {
     const s = scope(c);
@@ -46,6 +48,7 @@ export function orderRoutes() {
   r.post('/tables/:id/items', take, operational, planWritable, async (c) => {
     const s = scope(c);
     const b = await body(c);
+    if (typeof b.note === 'string' && b.note.trim()) await assertFeature(c, 'order_notes');
     const out = await withTenant(s, (db) => addItem(db, s, c.req.param('id'), b));
     return c.json({ ...out.order, lineId: out.lineId, message: 'Added.' }, 201);
   });
@@ -57,13 +60,13 @@ export function orderRoutes() {
       : 'Sent to kitchen';
     return c.json({ ...out.order, ticket: out.ticket, tickets: out.tickets, message });
   });
-  r.post('/tables/:id/move', take, operational, async (c) => {
+  r.post('/tables/:id/move', take, requireFeature('tables_move_and_merge'), operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     const out = await withTenant(s, (db) => moveOrder(db, s, c.req.param('id'), b));
     return c.json({ ...out.order, message: out.message });
   });
-  r.post('/tables/:id/merge', take, operational, async (c) => {
+  r.post('/tables/:id/merge', take, requireFeature('tables_move_and_merge'), operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     const out = await withTenant(s, (db) => mergeOrders(db, s, c.req.param('id'), b));
@@ -73,6 +76,7 @@ export function orderRoutes() {
   r.patch('/order-items/:id', take, operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
+    if (typeof b.note === 'string' && b.note.trim()) await assertFeature(c, 'order_notes');
     return c.json({ ...(await withTenant(s, (db) => updateLine(db, s, c.req.param('id'), b))), message: 'Saved.' });
   });
   r.delete('/order-items/:id', take, operational, async (c) => {
@@ -80,7 +84,7 @@ export function orderRoutes() {
     const out = await withTenant(s, (db) => removeLine(db, s, c.req.param('id')));
     return c.json({ ...out.order, message: `${out.removed} removed.` });
   });
-  r.post('/order-items/:id/cancel', take, operational, async (c) => {
+  r.post('/order-items/:id/cancel', take, requireFeature('cancel_kitchen_ticket'), operational, async (c) => {
     const s = scope(c);
     const b = await body(c);
     const out = await withTenant(s, (db) => cancelLine(db, s, c.req.param('id'), b));

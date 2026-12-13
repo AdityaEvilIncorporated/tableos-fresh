@@ -6,6 +6,7 @@ import { withTenant } from '../../db/tenant.ts';
 import { boardVersion, moveTicket, readBoard, saveStations, setCategoryStation, stationSettings } from '../../services/kds.ts';
 import type { AppEnv } from '../app.ts';
 import { cloudOnly, operational, posOf, requirePos } from '../middleware/pos.ts';
+import { requireFeature } from '../middleware/features.ts';
 
 const body = async (c: Context) => {
   const text = await c.req.text();
@@ -41,12 +42,12 @@ export function kdsRoutes() {
     return { restaurantId: p.restaurantId, outletId: p.outletId };
   };
 
-  r.get('/kds/board', use, async (c) => {
+  r.get('/kds/board', use, requireFeature('kitchen_screen_and_stations'), async (c) => {
     const t = tenant(c);
     return c.json(await withTenant(t, (db) => readBoard(db, t.outletId, c.req.query('station'), c.get('clock').now())));
   });
 
-  r.get('/kds/stream', use, async (c) => {
+  r.get('/kds/stream', use, requireFeature('kitchen_screen_and_stations'), async (c) => {
     const t = tenant(c);
     const clock = c.get('clock');
     // Check the station first, so a wrong one is a plain 404 rather than a broken stream.
@@ -109,12 +110,12 @@ export function kdsRoutes() {
     const t = tenant(c);
     return c.json(await withTenant(t, (db) => stationSettings(db, t.outletId, t.restaurantId)));
   });
-  r.put('/kds/stations', manage, cloudOnly, async (c) => {
+  r.put('/kds/stations', manage, requireFeature('kitchen_screen_and_stations'), cloudOnly, async (c) => {
     const t = tenant(c);
     const b = await body(c);
     return c.json(await withTenant(t, (db) => saveStations(db, t, b, c.get('clock').now())));
   });
-  r.put('/kds/categories/:id/station', manage, cloudOnly, async (c) => {
+  r.put('/kds/categories/:id/station', manage, requireFeature('kitchen_screen_and_stations'), cloudOnly, async (c) => {
     const t = tenant(c);
     const b = await body(c);
     return c.json(await withTenant(t, (db) => setCategoryStation(db, t, c.req.param('id'), b)));
