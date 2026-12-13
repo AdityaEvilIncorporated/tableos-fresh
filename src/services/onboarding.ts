@@ -3,6 +3,7 @@ import { conflict, invalid, notFound } from '../core/errors.ts';
 import type { AdminActor } from './admin-audit.ts';
 import { getRestaurant, insertRestaurant, issueInvite, type NewRestaurant } from './restaurants.ts';
 import { applyTemplate, getTemplate } from './templates.ts';
+import { lockPrice } from './pricing.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
 
@@ -34,7 +35,7 @@ export async function setStage(db: Db, restaurantId: string, stage: Stage, now: 
 }
 
 async function checkPlan(db: Db, planId: string) {
-  const p = await db.query(`SELECT id, trial_days FROM plans WHERE id = $1 AND active`, [planId]);
+  const p = await db.query(`SELECT id, trial_days FROM plans WHERE id = $1 AND active AND kind = 'legacy'`, [planId]);
   if (!p.rowCount) throw invalid({ planId: 'Choose a plan from the list.' });
   return p.rows[0] as { id: string; trial_days: number };
 }
@@ -57,6 +58,7 @@ export async function quickCreate(
     return { restaurant: rest, invite, applied: { items: 0, tables: 0 }, template: null, repeated: true };
   }
   await db.query(`INSERT INTO subscriptions(restaurant_id, plan_id, status) VALUES ($1, $2, 'trial')`, [created.id, input.planId]);
+  await lockPrice(db, created.id, input.planId, now, 'onboarding');
   const stage: Stage = input.draft ? 'draft' : 'created';
   await db.query(
     `INSERT INTO onboarding(restaurant_id, stage, stage_started_at, stage_times, template_key, template_version, template_data, assigned_agent_id, created_by_email, created_at)

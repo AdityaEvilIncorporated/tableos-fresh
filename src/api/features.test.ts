@@ -250,11 +250,13 @@ describe.skipIf(!hasDb)('feature switches', () => {
 
   it('legacy plans keep their limits, now read through the feature system; an override lifts one', async () => {
     const levels = (await admin.get('/api/admin/plans')).body;
-    expect(levels.plans.map((p: { id: string }) => p.id)).toEqual(['starter', 'growth', 'chain']);
+    const ids = levels.plans.map((p: { id: string }) => p.id);
+    expect(ids.slice(0, 3)).toEqual(['starter', 'growth', 'chain']);
+    expect(ids.filter((x: string) => x.startsWith('level_'))).toEqual([]);
     expect(levels.levels.map((p: { name: string; pricePaiseMonth: number }) => [p.name, p.pricePaiseMonth])).toEqual([
       ['Basic', 0], ['Counter', 0], ['Dine-in', 0], ['Smart', 0], ['Automated', 0],
     ]);
-    const limits = await getOwnerPool().query(`SELECT plan_id, feature_key, limit_value FROM plan_features WHERE feature_key LIKE 'limit\\_%' ORDER BY plan_id, feature_key`);
+    const limits = await getOwnerPool().query(`SELECT plan_id, feature_key, limit_value FROM plan_features WHERE feature_key LIKE 'limit\\_%' AND plan_id IN ('starter', 'growth', 'chain') ORDER BY plan_id, feature_key`);
     expect(limits.rows.map((x) => `${x.plan_id}.${x.feature_key}=${x.limit_value}`)).toEqual([
       'growth.limit_outlets=3', 'growth.limit_staff=40', 'growth.limit_tills=8', 'starter.limit_outlets=1', 'starter.limit_staff=10', 'starter.limit_tills=2',
     ]);
@@ -316,5 +318,92 @@ describe.skipIf(!hasDb)('feature switches', () => {
     await expect(withTenant({ restaurantId: a.id }, (db) =>
       db.query(`INSERT INTO feature_requests(restaurant_id, feature_key, requested_by) VALUES ($1, 'tips', 'owner')`, [b.id]),
     )).rejects.toThrow(/row-level security/);
+  });
+
+  it('an owner requests a feature; support quotes, records the owner\'s yes and switches it on; the owner sees it on', async () => {
+    const { id, owner } = await restaurant();
+    resetAdminLimits();
+    expect((await admin.patch(`/api/admin/restaurants/${id}/level`, { level: 2 })).status).toBe(200);
+    expect((await owner.get('/api/kds/board')).body.error.code).toBe('plan_feature');
+    const asked = await owner.post('/api/features/requests', { featureKey: 'kitchen_screen_and_stations', note: 'Kitchen wants a screen' });
+    expect(asked.status, asked.text).toBe(201);
+    expect(asked.body.message).toBe('Request sent. TableOS support will call you about Kitchen screen and stations.');
+    expect((await owner.post('/api/features/requests', { featureKey: 'kitchen_screen_and_stations' })).body.error.code).toBe('request_open');
+    const rid = asked.body.request.id as string;
+    const inbox = (await admin.get('/api/admin/feature-requests')).body.requests;
+    expect(inbox.find((r: { id: string }) => r.id === rid)).toMatchObject({ status: 'open', featureName: 'Kitchen screen and stations', note: 'Kitchen wants a screen' });
+    const act = (b: Record<string, unknown>) => { resetAdminLimits(); return admin.post(`/api/admin/feature-requests/${rid}`, b); };
+    expect((await act({ action: 'switch_on' })).body.error.code).toBe('not_accepted');
+    expect((await act({ action: 'approve', approvedBy: 'Owner', how: 'phone' })).body.error.code).toBe('not_quoted');
+    expect((await act({ action: 'quote', monthlyPaise: 49900 })).body.request.status).toBe('quoted');
+    expect((await act({ action: 'approve', approvedBy: 'Meera (owner)', how: 'whatsapp' })).body.request).toMatchObject({ status: 'accepted', ownerApprovedBy: 'Meera (owner)', ownerApprovalHow: 'whatsapp' });
+    const on = await act({ action: 'switch_on' });
+    expect(on.status, on.text).toBe(200);
+    expect(on.body.request.status).toBe('done');
+    expect((await owner.get('/api/kds/board')).status).toBe(200);
+    const mine = (await owner.get('/api/features/requests')).body.requests;
+    expect(mine[0]).toMatchObject({ id: rid, status: 'done' });
+    const prices = (await admin.get(`/api/admin/restaurants/${id}/prices`)).body;
+    expect(prices.items).toEqual(expect.arrayContaining([expect.objectContaining({ itemKey: 'kitchen_screen_and_stations', monthlyPaise: 49900, source: 'custom' })]));
+    // Declining needs a reason the owner can read.
+    const second = await owner.post('/api/features/requests', { featureKey: 'tips' });
+    resetAdminLimits();
+    expect((await admin.post(`/api/admin/feature-requests/${second.body.request.id}`, { action: 'decline' })).body.error.fields.note).toBeTruthy();
+    resetAdminLimits();
+    expect((await admin.post(`/api/admin/feature-requests/${second.body.request.id}`, { action: 'decline', note: 'Tips come in Wave 3.' })).body.request).toMatchObject({ status: 'declined', declineNote: 'Tips come in Wave 3.' });
+  });
+
+  it('only the owner can request; agents cannot answer requests', async () => {
+    const { owner } = await restaurant();
+    expect((await owner.post('/api/staff', { name: 'Kavi', role: 'cashier', pin: '1357' })).status).toBe(201);
+    expect((await owner.post('/api/pos/switch-user', { pin: '1357' })).status).toBe(200);
+    expect((await owner.post('/api/features/requests', { featureKey: 'tips' })).status).toBe(403);
+    const agent = await adminAs('agent@tableos.test', 'demo-agent-pass');
+    expect((await agent.post(`/api/admin/feature-requests/${NO_ID}`, { action: 'decline', note: 'nope' })).body.error.code).toBe('support_only');
+  });
+
+  it('the level selector previews what turns on and off, and its price', async () => {
+    const { id } = await restaurant();
+    resetAdminLimits();
+    expect((await admin.patch(`/api/admin/restaurants/${id}/level`, { level: 5 })).status).toBe(200);
+    const pv = (await admin.get(`/api/admin/restaurants/${id}/features/preview?level=1&businessType=fine_dining`)).body;
+    expect(pv.level).toBe(1);
+    expect(pv.changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'kitchen_screen_and_stations', from: true, to: false }),
+    ]));
+    expect(pv.businessType).toBe('fine_dining');
+    expect(pv.turnsOff).toBeGreaterThan(5);
+    expect(pv.priceToPaise).toBe(0);
+    expect((await admin.get(`/api/admin/restaurants/${id}/features/preview?level=9`)).status).toBe(422);
+  });
+
+  it('create with a level, business type and packs; without them a restaurant has every built feature', async () => {
+    resetAdminLimits();
+    const c = rnd(4);
+    const r = await admin.post('/api/admin/restaurants', { name: `Max ${c} Bar`, ownerEmail: `max-${c.toLowerCase()}@example.test`, city: 'Goa', planId: 'chain', templateKey: 'bar', level: 5, packs: ['cafe', 'outlet', 'bar'] });
+    expect(r.status, r.text).toBe(201);
+    const v = (await admin.get(`/api/admin/restaurants/${r.body.restaurant.id}/features`)).body;
+    expect(v).toMatchObject({ level: 5, businessType: 'bar' });
+    expect(v.addons.map((a: { addonKey: string }) => a.addonKey).sort()).toEqual(['bar', 'cafe', 'outlet']);
+    const on = Object.fromEntries(v.features.map((f: { key: string; on: boolean }) => [f.key, f.on]));
+    for (const k of ['kitchen_screen_and_stations', 'qr_menu_and_ordering', 'multiple_outlets', 'tables_move_and_merge']) expect(on[k], k).toBe(true);
+    resetAdminLimits();
+    const plain = await admin.post('/api/admin/restaurants', { name: `Plain ${c} Dhaba`, ownerEmail: `plain-${c.toLowerCase()}@example.test`, city: 'Goa', planId: 'chain', templateKey: 'dhaba' });
+    const pv = (await admin.get(`/api/admin/restaurants/${plain.body.restaurant.id}/features`)).body;
+    expect(pv).toMatchObject({ level: null, businessType: 'dhaba' });
+    for (const f of pv.features) if (FEATURES.find((x) => x.key === f.key)!.built) expect(f.on, f.key).toBe(true);
+  });
+
+  it('the setup wizard leaves out steps for features that are off', async () => {
+    const { id, owner } = await restaurant();
+    const before = (await owner.get('/api/setup/wizard')).body.wizard;
+    expect(before.gate.map((g: { key: string }) => g.key)).toEqual(expect.arrayContaining(['printer', 'windows_app']));
+    await toggle(id, 'printed_bill', false);
+    await toggle(id, 'printed_kitchen_ticket', false);
+    await toggle(id, 'offline_windows_app', false);
+    const after = (await owner.get('/api/setup/wizard')).body.wizard;
+    expect(after.gate.map((g: { key: string }) => g.key)).not.toContain('printer');
+    expect(after.gate.map((g: { key: string }) => g.key)).not.toContain('windows_app');
+    expect(after.steps.printer).toBe(true);
   });
 });

@@ -87,6 +87,8 @@ export interface FeatureInputs {
   planFeatures?: string[] | null;
   /** Grandfathered entitlement (restaurant_addons 'grandfathered'). */
   grandfathered: boolean;
+  /** Business type: adds its extra features (business_type_adds). */
+  businessType?: string | null;
   /** Paid packs and usage add-ons held now (restaurant_addons keys). */
   addons: string[];
   /** Admin overrides for this outlet or the whole restaurant (outlet beats restaurant), not expired. */
@@ -110,6 +112,7 @@ export function entitled(inp: FeatureInputs, key: string): boolean {
   if ((inp.grandfathered || inp.level == null) && f.built) return true;
   if (inp.level != null && (inp.planFeatures ?? levelFeatures(inp.level)).includes(key)) return true;
   if (inp.addons.includes(key)) return true;
+  if (inp.businessType && BUSINESS_TYPE_ADDS[inp.businessType]?.features.includes(key)) return true;
   return inp.addons.some((a) => a in PACK_NAMES && packFeatures(a).includes(key));
 }
 
