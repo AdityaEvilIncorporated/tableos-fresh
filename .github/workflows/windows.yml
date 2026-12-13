@@ -71,6 +71,8 @@ jobs:
           # Multi-outlet: the Windows app at a chain's second outlet (chain menu with outlet prices, offline bill, stock sync).
           # Database management: status reports, forced resync, conflict reports, replacing a PC, resend after a cloud restore.
           npx vitest run src/hub/multi-outlet-hub.test.ts src/hub/hub-health.test.ts src/hub/hub.test.ts
+          # Kitchen display: KOTs split per station, a paired kitchen tablet moves them offline, states sync back.
+          npx vitest run src/hub/kds-hub.test.ts
 
       - name: Bake in the server address
         shell: bash

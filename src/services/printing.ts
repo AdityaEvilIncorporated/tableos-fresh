@@ -38,6 +38,7 @@ export function ticketDoc(t: TicketView): PrintDoc {
     table: t.table,
     ...istParts(new Date(t.createdAt)),
     staff: t.staff,
+    station: t.stationName ?? null,
     lines: t.lines.map((l) => ({ qty: l.qty, name: l.name, variant: l.variant, addons: l.addons, note: l.note || null })),
   };
   return t.kind === 'cancel' ? { type: 'cancel', ...base, reason: t.reason ?? '' } : { type: 'kot', ...base };

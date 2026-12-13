@@ -14,6 +14,7 @@ import { authRoutes } from './routes/auth.ts';
 import { billRoutes } from './routes/bills.ts';
 import { menuRoutes } from './routes/menu.ts';
 import { orderRoutes } from './routes/orders.ts';
+import { kdsRoutes } from './routes/kds.ts';
 import { qrRoutes } from './routes/qr.ts';
 import { printRoutes } from './routes/printing.ts';
 import { shiftRoutes } from './routes/shifts.ts';
@@ -93,6 +94,7 @@ export function createApp(opts: AppOptions = {}) {
   app.route('/api', menuRoutes());
   app.route('/api', tableRoutes());
   app.route('/api', orderRoutes());
+  app.route('/api', kdsRoutes());
   app.route('/api', billRoutes());
   app.route('/api', qrRoutes());
   app.route('/api', printRoutes());

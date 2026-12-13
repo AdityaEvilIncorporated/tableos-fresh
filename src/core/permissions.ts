@@ -1,19 +1,22 @@
 /** Permissions by staff role (spec: Common rules > Permissions). */
-export type StaffRole = 'owner' | 'manager' | 'cashier' | 'waiter';
+export type StaffRole = 'owner' | 'manager' | 'cashier' | 'waiter' | 'kitchen';
+export const STAFF_ROLE_NAMES: Record<StaffRole, string> = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter', kitchen: 'Kitchen' };
 
 export const PERMISSIONS = [
   'orders.take', 'stock.mark', 'qr.decide', 'bill.issue', 'payment.record', 'shift.manage',
   'discount.apply', 'bill.void', 'bill.refund', 'approval.give', 'reports.view',
-  'menu.manage', 'tables.manage', 'staff.manage', 'printer.manage',
+  'menu.manage', 'tables.manage', 'staff.manage', 'printer.manage', 'kds.use',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 const WAITER: Permission[] = ['orders.take', 'stock.mark', 'qr.decide'];
 const CASHIER: Permission[] = [...WAITER, 'bill.issue', 'payment.record', 'shift.manage'];
-const MANAGER: Permission[] = [...CASHIER, 'discount.apply', 'bill.void', 'bill.refund', 'approval.give', 'reports.view'];
+const MANAGER: Permission[] = [...CASHIER, 'discount.apply', 'bill.void', 'bill.refund', 'approval.give', 'reports.view', 'kds.use'];
+/** Kitchen staff use the kitchen display screen and nothing else. */
+const KITCHEN: Permission[] = ['kds.use'];
 const OWNER: Permission[] = [...MANAGER, 'menu.manage', 'tables.manage', 'staff.manage', 'printer.manage'];
 
-export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = { waiter: WAITER, cashier: CASHIER, manager: MANAGER, owner: OWNER };
+export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = { waiter: WAITER, cashier: CASHIER, manager: MANAGER, owner: OWNER, kitchen: KITCHEN };
 
 export const can = (role: StaffRole, p: Permission) => ROLE_PERMISSIONS[role].includes(p);
 
@@ -34,13 +37,14 @@ const ACTION: Record<Permission, string> = {
   'tables.manage': 'change tables',
   'staff.manage': 'manage staff',
   'printer.manage': 'change printer settings',
+  'kds.use': 'use the kitchen display',
 };
 
 const OWNER_ONLY: Permission[] = ['menu.manage', 'tables.manage', 'staff.manage', 'printer.manage'];
 
 export function refusal(role: StaffRole, p: Permission): string {
   if (OWNER_ONLY.includes(p)) return `Only the owner can ${ACTION[p]}.`;
-  const who = `${role[0].toUpperCase()}${role.slice(1)}s`;
+  const who = role === 'kitchen' ? 'Kitchen staff' : `${role[0].toUpperCase()}${role.slice(1)}s`;
   return `${who} cannot ${ACTION[p]}. Ask a manager or owner.`;
 }
 
@@ -61,4 +65,5 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   'tables.manage': 'Add and change tables, download QR codes',
   'staff.manage': 'Add and change staff',
   'printer.manage': 'Change printer settings',
+  'kds.use': 'Use the kitchen display: start, ready and served',
 };

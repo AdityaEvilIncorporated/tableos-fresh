@@ -51,7 +51,10 @@ export function orderRoutes() {
   r.post('/tables/:id/send', take, operational, async (c) => {
     const s = scope(c);
     const out = await withTenant(s, (db) => sendToKitchen(db, s, c.req.param('id')));
-    return c.json({ ...out.order, ticket: out.ticket, message: 'Sent to kitchen' });
+    const message = out.tickets.length > 1
+      ? `Sent to kitchen: ${out.tickets.map((k) => `KOT ${k.number}${k.stationName ? ` (${k.stationName})` : ''}`).join(', ')}.`
+      : 'Sent to kitchen';
+    return c.json({ ...out.order, ticket: out.ticket, tickets: out.tickets, message });
   });
   r.post('/tables/:id/move', take, operational, async (c) => {
     const s = scope(c);
