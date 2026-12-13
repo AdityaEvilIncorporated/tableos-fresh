@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COSTS, usd } from './costs.ts';
-import { createSteps, migrateCmd, setUrlCmd, teardownSteps, urlCmd, type Cmd, type Config } from './resources.ts';
+import { createSteps, finalExportCmd, migrateCmd, NAMES, setUrlCmd, teardownSteps, urlCmd, type Cmd, type Config, type Step } from './resources.ts';
 import { gcloudRunner, show, type Runner } from './runner.ts';
 import { smoke } from './smoke.ts';
 
@@ -64,6 +64,25 @@ export function installerNote(url: string) {
   return `Windows app: set the GitHub repository variable TABLEOS_DEFAULT_SERVER_URL to ${url} (Settings > Secrets and variables > Actions > Variables), then run the "Windows app" workflow. Its installer's first-run screen is then prefilled with this address.`;
 }
 
+/** Runs a read-only gcloud command and returns its output ('' on failure). */
+const reader = (io: Io) => (args: string[]) => {
+  const r = io.run({ args });
+  return r.code === 0 ? r.stdout.trim() : '';
+};
+
+/** Creates a step unless it exists, then runs its follow-up commands. */
+function ensure(io: Io, c: Config, s: Step) {
+  if (s.exists && exists(io, s.exists, s.existsMatch)) io.log(`- ${s.title}: exists, skipping`);
+  else {
+    io.log(`- ${s.title}: creating`);
+    for (const cmd of s.create(c)) exec(io, cmd);
+  }
+  for (const cmd of s.after?.(c, reader(io)) ?? []) exec(io, cmd);
+}
+
+/** Backup pieces that update also brings in line, so deployments made before backups existed get them. */
+const BACKUP_KEYS = ['backup-service-account', 'backup-bucket', 'sql-backups', 'backup-job', 'backup-schedule'];
+
 async function runSmoke(io: Io, url: string): Promise<boolean> {
   io.log(`Smoke checks against ${url}:`);
   const results = await io.smoke(url);
@@ -108,6 +127,7 @@ async function create(io: Io, flags: Flags): Promise<number> {
       io.log(`${i + 1}. ${s.title}`);
       io.log(`   Estimated ${usd(cost.usd)} per month (${cost.basis})`);
       for (const cmd of s.create(c)) io.log(`   ${show(cmd)}`);
+      for (const cmd of s.after?.(c, () => '') ?? []) io.log(`   ${show(cmd)}`);
     });
     io.log(`${steps.length + 1}. Run database migrations and create the first admin${adminEmail ? ` (${adminEmail})` : ''}, then deploy and run smoke checks`);
     io.log(`   ${show(migrateCmd(c))}`);
@@ -120,12 +140,7 @@ async function create(io: Io, flags: Flags): Promise<number> {
   io.log(`Creating TableOS in project ${c.project} (${c.region}).`);
   for (const s of steps) {
     if (s.key === 'service') continue; // deployed after migrations
-    if (s.exists && exists(io, s.exists, s.existsMatch)) {
-      io.log(`- ${s.title}: exists, skipping`);
-      continue;
-    }
-    io.log(`- ${s.title}: creating`);
-    for (const cmd of s.create(c)) exec(io, cmd);
+    ensure(io, c, s);
   }
   return deployAndCheck(io, c, { email: adminEmail!, token: randomBytes(24).toString('base64url') });
 }
@@ -137,14 +152,24 @@ async function update(io: Io, flags: Flags): Promise<number> {
     tag: typeof flags.tag === 'string' ? flags.tag : `v${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`,
   };
   const steps = createSteps(c);
-  const plan = [...steps.find((s) => s.key === 'image')!.create(c), ...steps.find((s) => s.key === 'job')!.create(c), migrateCmd(c), ...steps.find((s) => s.key === 'service')!.create(c)];
+  const backups = steps.filter((s) => BACKUP_KEYS.includes(s.key));
+  const plan = [
+    ...steps.find((s) => s.key === 'image')!.create(c), ...steps.find((s) => s.key === 'job')!.create(c),
+    ...backups.flatMap((s) => [...s.create(c), ...(s.after?.(c, () => '') ?? [])]),
+    migrateCmd(c), ...steps.find((s) => s.key === 'service')!.create(c),
+  ];
   if (flags.apply !== true) {
-    io.log(`Update plan for project ${c.project} (${c.region}): build a new image, migrate, deploy a new revision, run smoke checks.`);
+    io.log(`Update plan for project ${c.project} (${c.region}): build a new image, migrate, bring backups in line (created only if missing), deploy a new revision, run smoke checks.`);
     for (const cmd of plan) io.log(`   ${show(cmd)}`);
     io.log('Plan only. Nothing was changed. Run again with --apply to update.');
     return 0;
   }
   for (const cmd of [...steps.find((s) => s.key === 'image')!.create(c), ...steps.find((s) => s.key === 'job')!.create(c)]) exec(io, cmd);
+  for (const s of backups) {
+    // The job is redeployed on every update so it runs the new image; the rest only if missing.
+    if (s.key === 'backup-job' || s.key === 'sql-backups') for (const cmd of s.create(c)) exec(io, cmd);
+    else ensure(io, c, s);
+  }
   return deployAndCheck(io, c);
 }
 
@@ -155,9 +180,19 @@ function teardown(io: Io, flags: Flags): number {
   const steps = teardownSteps(c);
   if (flags.apply !== true) {
     io.log(`Teardown plan for project ${project} (the project itself is kept):`);
+    io.log(`   First, a full export that is kept: ${show(finalExportCmd(c, '<time>'))}`);
     for (const s of steps) io.log(`   ${s.title}: ${show({ args: s.del })}`);
-    io.log('Plan only. Nothing was deleted. Run again with --apply to delete.');
+    io.log('The backup bucket is kept. Plan only. Nothing was deleted. Run again with --apply to delete.');
     return 0;
+  }
+  // Never delete the data without a copy outside the instance: refuse if the export fails.
+  if (exists(io, ['sql', 'instances', 'describe', NAMES.sql, '--project', project])) {
+    const cmd = finalExportCmd(c, new Date().toISOString().replace(/\D/g, '').slice(0, 14));
+    io.log(`- Final export before deleting the database: ${show(cmd)}`);
+    const r = io.run(cmd);
+    if (r.code !== 0) {
+      throw new Error(`The final export failed, so nothing was deleted. Fix it (does the backup bucket exist? run go-live update --apply), then run teardown again.\n${r.stderr.trim()}`);
+    }
   }
   for (const s of steps) {
     if (!exists(io, s.exists)) {
@@ -167,7 +202,7 @@ function teardown(io: Io, flags: Flags): number {
     io.log(`- ${s.title}: deleting`);
     exec(io, { args: s.del });
   }
-  io.log(`TableOS was removed from project ${project}. The project, its billing link and the service account were kept.`);
+  io.log(`TableOS was removed from project ${project}. The project, its billing link, the service accounts and the backup bucket were kept.`);
   return 0;
 }
 

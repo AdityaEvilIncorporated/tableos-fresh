@@ -8,6 +8,8 @@ export interface Config {
   region: string;
   adminEmail?: string;
   tag: string;
+  /** Second region for the off-site export bucket (default: asia-south2 for asia-south1, else asia). */
+  backupRegion?: string;
 }
 
 export const NAMES = {
@@ -18,12 +20,49 @@ export const NAMES = {
   serviceAccount: 'tableos-run',
   job: 'tableos-migrate',
   service: 'tableos',
+  backupJob: 'tableos-backup',
+  backupSchedule: 'tableos-nightly-backup',
+  backupServiceAccount: 'tableos-backup',
   secrets: { dbUrl: 'tableos-database-url', appDbUrl: 'tableos-app-database-url', auth: 'tableos-auth-secret' },
 } as const;
 
 export const APIS = [
   'run.googleapis.com', 'sqladmin.googleapis.com', 'secretmanager.googleapis.com',
   'artifactregistry.googleapis.com', 'cloudbuild.googleapis.com', 'iam.googleapis.com',
+  'cloudscheduler.googleapis.com', 'storage.googleapis.com', 'monitoring.googleapis.com',
+];
+
+/** Backup settings (docs/database-plan.md section 6). */
+export const BACKUP = {
+  startTime: '21:30', // UTC = 03:00 IST, after closing
+  retainedBackups: 30,
+  logDays: 7,
+  /** Nightly export, verify and alert job (UTC). */
+  schedule: '30 22 * * *',
+  dailyDays: 35,
+  monthlyDays: 400,
+  finalBackupDays: 365,
+} as const;
+
+/** The backup job can export, import into scratch databases and clone for drills; it never serves traffic. */
+export const BACKUP_SA_ROLES = ['roles/cloudsql.admin', 'roles/cloudsql.client', 'roles/secretmanager.secretAccessor', 'roles/run.invoker'];
+
+export const bucketName = (c: Config) => `${c.project}-tableos-backups`;
+export const backupRegion = (c: Config) => c.backupRegion ?? (c.region === 'asia-south1' ? 'asia-south2' : 'asia');
+export const backupSaEmail = (c: Config) => `${NAMES.backupServiceAccount}@${c.project}.iam.gserviceaccount.com`;
+
+/** Object lifecycle: daily exports kept 35 days, first-of-month exports 13 months, teardown exports kept. */
+export const LIFECYCLE = JSON.stringify({
+  rule: [
+    { action: { type: 'Delete' }, condition: { age: BACKUP.dailyDays + 1, matchesPrefix: ['daily/'] } },
+    { action: { type: 'Delete' }, condition: { age: BACKUP.monthlyDays, matchesPrefix: ['monthly/'] } },
+    { action: { type: 'Delete' }, condition: { daysSinceNoncurrentTime: 7 } },
+  ],
+});
+
+export const sqlBackupFlags = [
+  `--backup-start-time=${BACKUP.startTime}`, `--retained-backups-count=${BACKUP.retainedBackups}`,
+  '--enable-point-in-time-recovery', `--retained-transaction-log-days=${BACKUP.logDays}`,
 ];
 
 /** Least privilege for the runtime service account: reach Cloud SQL and read its own secrets. */
@@ -51,6 +90,11 @@ export interface Step {
   /** What gets created, for the plan. */
   title: string;
   cost: CostKey;
+  /**
+   * Commands that need a value read from the project first (e.g. the Cloud SQL service agent). Runs after create,
+   * and also when the resource already exists. `read` runs a read-only gcloud command and returns its output.
+   */
+  after?: (c: Config, read: (args: string[]) => string) => Cmd[];
   /** Read-only check: exit 0 with output (matching existsMatch, if set) means it exists, so create is skipped. */
   exists?: string[];
   existsMatch?: string;
@@ -111,8 +155,34 @@ export function createSteps(c: Config): Step[] {
       exists: ['sql', 'instances', 'describe', NAMES.sql, ...P],
       create: () => [
         g('sql', 'instances', 'create', NAMES.sql, '--database-version=POSTGRES_16', '--edition=ENTERPRISE', '--tier=db-g1-small',
-          '--storage-type=SSD', '--storage-size=10', '--storage-auto-increase', '--backup-start-time=21:30', ...R, ...P),
+          '--storage-type=SSD', '--storage-size=10', '--storage-auto-increase', ...sqlBackupFlags, ...R, ...P),
       ],
+    },
+    {
+      key: 'sql-backups',
+      title: `Backups on ${NAMES.sql}: daily at 03:00 IST, ${BACKUP.retainedBackups} kept, point-in-time recovery for ${BACKUP.logDays} days`,
+      cost: 'pitr',
+      // No exists check: patching is idempotent, so apply and update always bring an older instance up to these settings.
+      create: () => [g('sql', 'instances', 'patch', NAMES.sql, ...sqlBackupFlags, '--quiet', ...P)],
+    },
+    {
+      key: 'backup-bucket',
+      title: `Off-site export bucket gs://${bucketName(c)} (${backupRegion(c)}, private, versioned, ${BACKUP.dailyDays}-day retention)`,
+      cost: 'backupBucket',
+      exists: ['storage', 'buckets', 'describe', `gs://${bucketName(c)}`, ...P],
+      create: () => [
+        { args: ['storage', 'buckets', 'create', `gs://${bucketName(c)}`, `--location=${backupRegion(c)}`, '--uniform-bucket-level-access',
+          '--public-access-prevention', `--retention-period=${BACKUP.dailyDays}d`, '--lifecycle-file=/dev/stdin', ...P], input: LIFECYCLE },
+        g('storage', 'buckets', 'update', `gs://${bucketName(c)}`, '--versioning', ...P),
+      ],
+      // Cloud SQL writes exports with its own service agent, which needs write access to the bucket.
+      after: (cfg, read) => {
+        const agent = read(['sql', 'instances', 'describe', NAMES.sql, '--format=value(serviceAccountEmailAddress)', ...P]) || '<cloud-sql-service-agent>';
+        return [
+          g('storage', 'buckets', 'add-iam-policy-binding', `gs://${bucketName(cfg)}`, `--member=serviceAccount:${agent}`, '--role=roles/storage.objectAdmin', ...P),
+          g('storage', 'buckets', 'add-iam-policy-binding', `gs://${bucketName(cfg)}`, `--member=serviceAccount:${backupSaEmail(cfg)}`, '--role=roles/storage.objectViewer', ...P),
+        ];
+      },
     },
     {
       key: 'database',
@@ -140,6 +210,16 @@ export function createSteps(c: Config): Step[] {
       ],
     },
     {
+      key: 'backup-service-account',
+      title: `Backup service account ${backupSaEmail(c)} with roles ${BACKUP_SA_ROLES.join(', ')}`,
+      cost: 'free',
+      exists: ['iam', 'service-accounts', 'describe', backupSaEmail(c), ...P],
+      create: () => [
+        g('iam', 'service-accounts', 'create', NAMES.backupServiceAccount, '--display-name=TableOS backups', ...P),
+        ...BACKUP_SA_ROLES.map((role) => g('projects', 'add-iam-policy-binding', c.project, `--member=serviceAccount:${backupSaEmail(c)}`, `--role=${role}`, '--condition=None')),
+      ],
+    },
+    {
       key: 'job',
       title: `Cloud Run job ${NAMES.job} (database migrations and first admin)`,
       cost: 'migrationJob',
@@ -147,6 +227,28 @@ export function createSteps(c: Config): Step[] {
         g('run', 'jobs', 'deploy', NAMES.job, `--image=${image(c)}`, ...R, ...P, `--service-account=${saEmail(c)}`,
           `--set-cloudsql-instances=${sqlConnection(c)}`, `--set-secrets=${secretsFlags}`, '--set-env-vars=NODE_ENV=production',
           '--command=node', '--args=dist/db/deploy-setup.js', '--max-retries=0', '--task-timeout=600s'),
+      ],
+    },
+    {
+      key: 'backup-job',
+      title: `Cloud Run job ${NAMES.backupJob} (nightly export to gs://${bucketName(c)}, restore check, alerts)`,
+      cost: 'backupJob',
+      create: () => [
+        g('run', 'jobs', 'deploy', NAMES.backupJob, `--image=${image(c)}`, ...R, ...P, `--service-account=${backupSaEmail(c)}`,
+          `--set-cloudsql-instances=${sqlConnection(c)}`, `--set-secrets=DATABASE_URL=${NAMES.secrets.dbUrl}:latest`,
+          `--update-env-vars=NODE_ENV=production,BACKUP_BACKEND=cloudsql,BACKUP_BUCKET=${bucketName(c)},GCP_PROJECT=${c.project},CLOUDSQL_INSTANCE=${NAMES.sql}`,
+          '--command=node', '--args=dist/ops/db-jobs.js,nightly', '--max-retries=1', '--task-timeout=10800s'),
+      ],
+    },
+    {
+      key: 'backup-schedule',
+      title: `Cloud Scheduler job ${NAMES.backupSchedule} (runs ${NAMES.backupJob} daily at 04:00 IST)`,
+      cost: 'free',
+      exists: ['scheduler', 'jobs', 'describe', NAMES.backupSchedule, `--location=${c.region}`, ...P],
+      create: () => [
+        g('scheduler', 'jobs', 'create', 'http', NAMES.backupSchedule, `--location=${c.region}`, `--schedule=${BACKUP.schedule}`, '--time-zone=Etc/UTC',
+          `--uri=https://run.googleapis.com/v2/projects/${c.project}/locations/${c.region}/jobs/${NAMES.backupJob}:run`, '--http-method=POST',
+          `--oauth-service-account-email=${backupSaEmail(c)}`, ...P),
       ],
     },
     {
@@ -174,14 +276,25 @@ export const urlCmd = (c: Config): Cmd => g('run', 'services', 'describe', NAMES
 export const setUrlCmd = (c: Config, url: string): Cmd =>
   g('run', 'services', 'update', NAMES.service, '--region', c.region, '--project', c.project, `--update-env-vars=BETTER_AUTH_URL=${url},PUBLIC_BASE_URL=${url}`);
 
-/** What teardown removes, in order. The project itself is never deleted. */
+/** Before teardown deletes the instance: a full export to the off-site bucket, which is never deleted. */
+export const finalExportCmd = (c: Config, stamp: string): Cmd =>
+  g('sql', 'export', 'sql', NAMES.sql, `gs://${bucketName(c)}/final/${NAMES.database}-${stamp}.sql.gz`, `--database=${NAMES.database}`, '--project', c.project);
+
+/** What teardown removes, in order. The project and the backup bucket are never deleted. */
 export function teardownSteps(c: Config): { title: string; exists: string[]; del: string[] }[] {
   const P = ['--project', c.project];
   const R = ['--region', c.region];
   return [
     { title: `Cloud Run service ${NAMES.service}`, exists: ['run', 'services', 'describe', NAMES.service, ...R, ...P], del: ['run', 'services', 'delete', NAMES.service, ...R, ...P, '--quiet'] },
     { title: `Cloud Run job ${NAMES.job}`, exists: ['run', 'jobs', 'describe', NAMES.job, ...R, ...P], del: ['run', 'jobs', 'delete', NAMES.job, ...R, ...P, '--quiet'] },
-    { title: `Cloud SQL instance ${NAMES.sql} (all restaurant data)`, exists: ['sql', 'instances', 'describe', NAMES.sql, ...P], del: ['sql', 'instances', 'delete', NAMES.sql, ...P, '--quiet'] },
+    { title: `Cloud Scheduler job ${NAMES.backupSchedule}`, exists: ['scheduler', 'jobs', 'describe', NAMES.backupSchedule, `--location=${c.region}`, ...P], del: ['scheduler', 'jobs', 'delete', NAMES.backupSchedule, `--location=${c.region}`, ...P, '--quiet'] },
+    { title: `Cloud Run job ${NAMES.backupJob}`, exists: ['run', 'jobs', 'describe', NAMES.backupJob, ...R, ...P], del: ['run', 'jobs', 'delete', NAMES.backupJob, ...R, ...P, '--quiet'] },
+    {
+      title: `Cloud SQL instance ${NAMES.sql} (all restaurant data; a final backup is kept ${BACKUP.finalBackupDays} days)`,
+      exists: ['sql', 'instances', 'describe', NAMES.sql, ...P],
+      del: ['sql', 'instances', 'delete', NAMES.sql, '--enable-final-backup', `--final-backup-retention-days=${BACKUP.finalBackupDays}`,
+        '--final-backup-description=go-live teardown', ...P, '--quiet'],
+    },
     ...Object.values(NAMES.secrets).map((s) => ({ title: `Secret ${s}`, exists: ['secrets', 'describe', s, ...P], del: ['secrets', 'delete', s, ...P, '--quiet'] })),
     { title: `Artifact Registry repository ${NAMES.repo}`, exists: ['artifacts', 'repositories', 'describe', NAMES.repo, `--location=${c.region}`, ...P], del: ['artifacts', 'repositories', 'delete', NAMES.repo, `--location=${c.region}`, ...P, '--quiet'] },
   ];

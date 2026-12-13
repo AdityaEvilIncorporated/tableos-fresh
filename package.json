@@ -20,7 +20,8 @@
     "db:demo": "tsx src/db/demo.ts",
     "admin:create": "tsx src/server/create-admin.ts",
     "go-live": "tsx tools/go-live/cli.ts",
-    "desktop:dist": "npm run build && electron-builder --win nsis --publish never"
+    "desktop:dist": "npm run build && electron-builder --win nsis --publish never",
+    "db:backup": "tsx src/ops/db-jobs.ts"
   },
   "dependencies": {
     "@fontsource/material-symbols-rounded": "^5.3.13",
