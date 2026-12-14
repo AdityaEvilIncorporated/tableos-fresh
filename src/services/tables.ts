@@ -34,7 +34,7 @@ export async function listTables(db: Db, outletId: string): Promise<TableView[]>
        LEFT JOIN orders o ON o.id = (
          SELECT id FROM orders WHERE table_id = t.id AND status IN ('open', 'billed') AND merged_into IS NULL
           ORDER BY created_at DESC LIMIT 1)
-      WHERE t.outlet_id = $1 AND t.deleted_at IS NULL
+      WHERE t.outlet_id = $1 AND t.deleted_at IS NULL AND t.kind = 'table'
       ORDER BY t.position, length(t.label), t.label`,
     [outletId],
   );
@@ -92,7 +92,7 @@ export async function createTable(db: Db, s: Scope & { outletCode: string }, bod
   const r = await db
     .query(
       `INSERT INTO tables(restaurant_id, outlet_id, label, seats, code, position)
-       VALUES ($1, $2, $3, $4, $5, (SELECT coalesce(max(position), 0) + 1 FROM tables WHERE outlet_id = $2))
+       VALUES ($1, $2, $3, $4, $5, (SELECT coalesce(max(position), 0) + 1 FROM tables WHERE outlet_id = $2 AND kind = 'table'))
        RETURNING id`,
       [s.restaurantId, s.outletId, input.label, input.seats, code],
     )
@@ -109,7 +109,7 @@ export async function updateTable(db: Db, outletId: string, id: string, body: Re
   if (input.label) await assertLabelFree(db, outletId, input.label, id);
   const r = await db.query(
     `UPDATE tables SET label = coalesce($3, label), seats = coalesce($4, seats), updated_at = now()
-      WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`,
+      WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL AND kind = 'table'`,
     [id, outletId, input.label ?? null, input.seats ?? null],
   );
   if (!r.rowCount) throw notFound('This table no longer exists. Go back to Tables and choose another table.');

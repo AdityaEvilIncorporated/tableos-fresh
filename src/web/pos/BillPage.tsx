@@ -7,6 +7,7 @@ import { splitAmount } from '../../core/gst.ts';
 import { ApiError, get, post, errorText } from '../api.ts';
 import { ReceiptPreview } from '../components/receipt-preview.ts';
 import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
+import { isOrderLabel, placeOf } from '../../shared/place.ts';
 import { usePos } from './session.tsx';
 
 interface Bill extends BillLike {
@@ -58,8 +59,8 @@ export function BillPage() {
       <section className="stack" aria-label="Bill">
         <div className="row toolbar">
           <div>
-            <Link to={bill.status === 'unpaid' || bill.status === 'void' ? `/tables/${bill.tableId}` : '/tables'} className="back">
-              <Icon name="arrow_back" /> {bill.status === 'unpaid' || bill.status === 'void' ? `Table ${bill.table}` : 'Tables'}
+            <Link to={bill.status === 'unpaid' || bill.status === 'void' ? `/tables/${bill.tableId}` : isOrderLabel(bill.table) ? '/orders' : '/tables'} className="back">
+              <Icon name="arrow_back" /> {bill.status === 'unpaid' || bill.status === 'void' ? placeOf(bill.table) : isOrderLabel(bill.table) ? 'Orders' : 'Tables'}
             </Link>
             <h1 className="page-title">Bill {bill.invoice}</h1>
           </div>

@@ -77,7 +77,7 @@ export async function resolveTableCode(code: string, pool: pg.Pool = getOwnerPoo
   const r = await pool.query<{ table_id: string; restaurant_id: string; outlet_id: string; restaurant_status: string }>(
     `SELECT t.id AS table_id, t.restaurant_id, t.outlet_id, r.status AS restaurant_status
        FROM tables t JOIN restaurants r ON r.id = t.restaurant_id
-      WHERE t.code = $1 AND t.deleted_at IS NULL AND r.status NOT IN ('archived', 'deleted')`,
+      WHERE t.code = $1 AND t.deleted_at IS NULL AND t.kind = 'table' AND r.status NOT IN ('archived', 'deleted')`,
     [code],
   );
   return r.rows[0] ?? null;

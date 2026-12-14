@@ -1,3 +1,4 @@
+import { isOrderLabel, placeOf } from '../shared/place.ts';
 import { formatPrintRupees } from '../core/money.ts';
 import { billTitle, COMPOSITION_NOTE, type TaxRegime } from '../core/tax.ts';
 import { COLS, encodeLines, toPrintable, type PrintLine } from './encode.ts';
@@ -120,7 +121,7 @@ function billLines(d: BillDoc): PrintLine[] {
     ...(d.regime === 'composition' ? wrap(COMPOSITION_NOTE, COLS).map((l) => T(center(l))) : []),
     ...(d.void ? [T(center('*** VOID ***'), { bold: true })] : []),
     T(rule()),
-    T(lr(`Invoice: ${d.invoiceNumber}`, `Table ${d.table}`)),
+    T(lr(`Invoice: ${d.invoiceNumber}`, placeOf(d.table))),
     T(lr(d.date, d.time)),
     T(rule('=')),
     T(row('Item', 'Qty', 'Rate', 'Amount')),
@@ -162,8 +163,8 @@ function kotLines(d: KotDoc | CancelDoc): PrintLine[] {
   out.push(
     T(center(d.type === 'cancel' ? 'CANCELLED ITEMS' : 'KITCHEN TICKET')),
     T(rule('=')),
-    T(`TABLE ${toPrintable(d.table)}`, { bold: true, size: 2 }),
-    T(`KOT #${d.number}   Table ${toPrintable(d.table)}`, { bold: true }),
+    T(`${isOrderLabel(d.table) ? 'ORDER' : 'TABLE'} ${toPrintable(d.table)}`, { bold: true, size: 2 }),
+    T(`KOT #${d.number}   ${placeOf(toPrintable(d.table))}`, { bold: true }),
     T(lr(d.date, d.time)),
     T(`Staff: ${toPrintable(d.staff)}`),
     ...(d.station ? [T(`Station: ${toPrintable(d.station)}`, { bold: true })] : []),

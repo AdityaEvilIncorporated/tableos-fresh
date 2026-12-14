@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ApiError, errorText, get, post, put } from '../api.ts';
 import { Banner, EmptyState, Field, Icon, Loading } from '../components/ui.tsx';
+import { placeOf } from '../../shared/place.ts';
 import { usePos } from './session.tsx';
 
 /** Kitchen display screen (docs/v2-spec.md section 5.3). */
@@ -303,7 +304,7 @@ function TicketCard({ t, age, late, busy, onTap, onUndo }: { t: Ticket; age: num
       <div className="kds-tap">
         <span className="kds-head">
           <strong className="kds-no">{cancel ? `Cancel ${t.number}` : `KOT ${t.number}`}</strong>
-          <strong>Table {t.table}</strong>
+          <strong>{placeOf(t.table)}</strong>
           <span className={`kds-timer${late ? ' late' : ''}`} aria-label={`Waiting ${Math.floor(age / 60)} minutes`}>
             <Icon name="timer" /> {mmss(age)}
           </span>

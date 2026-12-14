@@ -171,3 +171,12 @@ cannot be changed or removed. Admin changes are limited to 60 a minute per admin
 - Never refused at sync: a bill or shift the PC made offline that used a feature you switched off meanwhile is kept as made,
   and the outlet's activity log gets a `feature.applied_after_off` entry saying what and which feature.
 - The last 50 snapshots per PC are kept in `feature_snapshots` (with the exact signed text) for support.
+
+## 11. Restaurants without tables (Basic level)
+- With **Tables, move and merge** off (Basic level, below level 3), the owner's POS takes orders by number (`Order #1`, `#2`, …)
+  on the **Orders** page; new orders at real tables are refused with the plain reason, open ones can still be finished.
+  The setup wizard drops the tables step and the "At least one table" go-live check.
+- Switch **Printed bill** off for a counter that shows bills on screen only. With it (or **Printed kitchen ticket**) off,
+  sending, billing and accepting QR orders print nothing.
+- Order numbers are per outlet and business day. Up to 60 orders without a table can be open per outlet. They also work at
+  every other level (takeaway) and on the Windows app offline; the cloud keeps the same order numbers after sync.

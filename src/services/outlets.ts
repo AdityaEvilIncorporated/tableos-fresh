@@ -161,7 +161,7 @@ export async function ownerOverview(db: Db, restaurantId: string, now: Date) {
       await db.query(
         `SELECT t.outlet_id, count(*)::int AS n,
                 count(*) FILTER (WHERE EXISTS (SELECT 1 FROM orders o WHERE o.table_id = t.id AND o.status IN ('open', 'billed')))::int AS busy
-           FROM tables t WHERE t.restaurant_id = $1 AND t.deleted_at IS NULL GROUP BY t.outlet_id`,
+           FROM tables t WHERE t.restaurant_id = $1 AND t.deleted_at IS NULL AND t.kind = 'table' GROUP BY t.outlet_id`,
         [restaurantId],
       )
     ).rows.map((r) => [r.outlet_id, r]),

@@ -5,6 +5,7 @@ import type { StaffRole } from '../core/permissions.ts';
 import { AppError, conflict, invalid, notFound } from '../core/errors.ts';
 import { printTicket } from './printing.ts';
 import { listStations, pendingByStation, stationFor, type KdsStatus } from './kds.ts';
+import { PLACE_SQL, placeOf } from '../shared/place.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
 
@@ -16,18 +17,22 @@ export interface OrderScope {
   staffName: string;
   staffRole: StaffRole;
   now: Date;
+  /** Print kitchen tickets and bills (false when printed_kitchen_ticket / printed_bill are switched off). Default true. */
+  print?: { kot?: boolean; bill?: boolean };
 }
 
 export const NOTHING_TO_SEND = 'There are no new items to send.';
 export const SUSPENDED_NEW_ORDER = 'This restaurant is suspended. You can finish open bills, but new orders are blocked.';
 export const CANCEL_REASON_NEEDED = 'Enter a reason to cancel a sent item.';
-export const billedMessage = (label: string) => `Table ${label} has a bill issued. Void the bill to change the order.`;
+export const billedMessage = (label: string) => `${placeOf(label)} has a bill issued. Void the bill to change the order.`;
 export const outOfStockMessage = (name: string) => `${name} is out of stock. Choose another item.`;
 
 interface TableRow {
   id: string;
+  /** The table's label, or "#<order no>" for a counter slot with a live order. */
   label: string;
   code: string;
+  kind: 'table' | 'counter';
 }
 interface LiveOrder {
   id: string;
@@ -77,9 +82,33 @@ const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{
 /** Lock the table row so changes to one table's order happen one at a time. */
 export async function lockTable(db: Db, outletId: string, id: unknown): Promise<TableRow> {
   if (!isUuid(id)) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
-  const r = await db.query(`SELECT id, label, code FROM tables WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL FOR UPDATE`, [id, outletId]);
+  const r = await db.query(`SELECT id, label, code, kind FROM tables WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL FOR UPDATE`, [id, outletId]);
   if (!r.rowCount) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
-  return r.rows[0];
+  const t = r.rows[0] as TableRow;
+  if (t.kind === 'counter') {
+    const o = await db.query(`SELECT order_no FROM orders WHERE table_id = $1 AND status IN ('open', 'billed') ORDER BY created_at DESC LIMIT 1`, [t.id]);
+    if (o.rows[0]?.order_no) t.label = `#${o.rows[0].order_no}`;
+  }
+  return t;
+}
+
+/** Start the live order of a table; a counter slot's order gets the outlet's next order number of the business date. */
+export async function newOrder(db: Db, s: OrderScope, t: { id: string; kind: string }, opts: { source?: 'pos' | 'qr' } = {}): Promise<LiveOrder & { orderNo: number | null }> {
+  if (s.restaurantStatus === 'suspended') throw conflict(SUSPENDED_NEW_ORDER, 'restaurant_suspended');
+  const date = businessDate(s.now);
+  let orderNo: number | null = null;
+  if (t.kind === 'counter') {
+    // One writer per outlet at a time: the outlet row lock (cloud) or the hub's single write transaction.
+    await db.query(`SELECT 1 FROM outlets WHERE id = $1 FOR UPDATE`, [s.outletId]);
+    const r = await db.query(`SELECT coalesce(max(order_no), 0) + 1 AS n FROM orders WHERE outlet_id = $1 AND business_date = $2`, [s.outletId, date]);
+    orderNo = Number(r.rows[0].n);
+  }
+  const o = await db.query(
+    `INSERT INTO orders(restaurant_id, outlet_id, table_id, created_by, business_date, order_no, source)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, status`,
+    [s.restaurantId, s.outletId, t.id, s.staffId, date, orderNo, opts.source ?? 'pos'],
+  );
+  return { ...(o.rows[0] as LiveOrder), orderNo };
 }
 
 export async function liveOrder(db: Db, tableId: string): Promise<LiveOrder | null> {
@@ -124,10 +153,15 @@ export async function orderLines(db: Db, orderId: string): Promise<OrderLine[]> 
 
 export async function readOrder(db: Db, outletId: string, tableId: string) {
   if (!isUuid(tableId)) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
-  const t = await db.query(`SELECT id, label, code, seats FROM tables WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`, [tableId, outletId]);
+  const t = await db.query(`SELECT id, label, code, seats, kind FROM tables WHERE id = $1 AND outlet_id = $2 AND deleted_at IS NULL`, [tableId, outletId]);
   if (!t.rowCount) throw notFound('This table no longer exists. Go back to Tables and choose another table.');
-  const o = await db.query(`SELECT id, status, created_at FROM orders WHERE table_id = $1 AND status IN ('open', 'billed') ORDER BY created_at DESC LIMIT 1`, [tableId]);
-  const table = { id: t.rows[0].id, label: t.rows[0].label, code: t.rows[0].code, seats: t.rows[0].seats };
+  const o = await db.query(`SELECT id, status, created_at, order_no FROM orders WHERE table_id = $1 AND status IN ('open', 'billed') ORDER BY created_at DESC LIMIT 1`, [tableId]);
+  const counter = t.rows[0].kind === 'counter';
+  const orderNo = (o.rows[0]?.order_no ?? null) as number | null;
+  const table = {
+    id: t.rows[0].id, label: counter && orderNo ? `#${orderNo}` : t.rows[0].label, code: t.rows[0].code, seats: t.rows[0].seats,
+    kind: (counter ? 'counter' : 'table') as 'table' | 'counter', orderNo,
+  };
   if (!o.rowCount) return { table, status: 'free' as const, order: null };
   const items = await orderLines(db, o.rows[0].id);
   const bill = await db.query(`SELECT id FROM bills WHERE order_id = $1 AND status = 'unpaid' ORDER BY created_at DESC LIMIT 1`, [o.rows[0].id]);
@@ -200,14 +234,7 @@ export async function addItem(db: Db, s: OrderScope, tableId: string, body: Reco
 
   const { item, variant, addons, addonsPaise, unit, qty, note } = await resolveLine(db, s.outletId, body);
 
-  if (!order) {
-    if (s.restaurantStatus === 'suspended') throw conflict(SUSPENDED_NEW_ORDER, 'restaurant_suspended');
-    const o = await db.query(
-      `INSERT INTO orders(restaurant_id, outlet_id, table_id, created_by, business_date) VALUES ($1, $2, $3, $4, $5) RETURNING id, status`,
-      [s.restaurantId, s.outletId, t.id, s.staffId, businessDate(s.now)],
-    );
-    order = o.rows[0] as LiveOrder;
-  }
+  if (!order) order = await newOrder(db, s, t);
 
   // Tapping the same item again adds to its unsent line.
   const same = await db.query(
@@ -304,8 +331,8 @@ const ticketLine = (x: { qty: number; name: string; variant_name: string | null;
 export async function readTicket(db: Db, id: string): Promise<TicketView> {
   if (!isUuid(id)) throw notFound('This ticket does not exist. Reload the order to see its tickets.');
   const k = await db.query(
-    `SELECT k.id, k.kind, k.ticket_no, k.business_date, k.created_at, k.station, k.outlet_id, t.label, t.code, coalesce(s.name, '') AS staff
-       FROM kitchen_tickets k JOIN tables t ON t.id = k.table_id LEFT JOIN staff s ON s.id = k.staff_id WHERE k.id = $1`,
+    `SELECT k.id, k.kind, k.ticket_no, k.business_date, k.created_at, k.station, k.outlet_id, ${PLACE_SQL()} AS label, t.code, coalesce(s.name, '') AS staff
+       FROM kitchen_tickets k JOIN tables t ON t.id = k.table_id JOIN orders o ON o.id = k.order_id LEFT JOIN staff s ON s.id = k.staff_id WHERE k.id = $1`,
     [id],
   );
   if (!k.rowCount) throw notFound('This ticket does not exist. Reload the order to see its tickets.');
@@ -355,7 +382,7 @@ export async function sendPendingAll(db: Db, s: OrderScope, t: { id: string }, o
     tickets.push(await readTicket(db, k.rows[0].id));
   }
   await touch(db, orderId);
-  for (const ticket of tickets) await printTicket(db, s, ticket);
+  if (s.print?.kot !== false) for (const ticket of tickets) await printTicket(db, s, ticket);
   return tickets;
 }
 
@@ -401,7 +428,7 @@ export async function cancelLine(db: Db, s: OrderScope, id: string, body: Record
   );
   await closeIfEmpty(db, line.order_id, s.now);
   const ticket = await readTicket(db, k.rows[0].id);
-  await printTicket(db, s, ticket);
+  if (s.print?.kot !== false) await printTicket(db, s, ticket);
   return { ticket, order: await readOrder(db, s.outletId, table.id) };
 }
 
@@ -414,6 +441,7 @@ async function lockPair(db: Db, outletId: string, a: unknown, b: unknown) {
   const [first, second] = a < b ? [a, b] : [b, a];
   const x = await lockTable(db, outletId, first);
   const y = await lockTable(db, outletId, second);
+  if (x.kind === 'counter' || y.kind === 'counter') throw conflict('Orders without a table cannot be moved or merged.', 'counter_order');
   return a === first ? [x, y] : [y, x];
 }
 
