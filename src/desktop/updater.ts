@@ -36,6 +36,8 @@ export interface UpdaterConfig {
   updateCheckEveryMs?: number;
   /** How long a new version must stay up before the update counts as done. */
   updateHealthyMs?: number;
+  /** Wait before running the old installer, so the installer that just ran has finished (default 10 s). */
+  updateRollbackDelayMs?: number;
   /** Drill only: this build fails to start (proves the rollback in Windows CI). */
   drillFailStart?: boolean;
 }
@@ -122,7 +124,7 @@ export class HubUpdater implements UpdatesBridge {
   }
 
   /** The new version could not start: reinstall the previous one and put the data copy back. */
-  rollback(reason: string): boolean {
+  async rollback(reason: string): Promise<boolean> {
     const s = this.state;
     if (!s.rollbackInstaller || !existsSync(s.rollbackInstaller)) {
       this.log(`rollback impossible: no installer for ${s.from} (${reason})`);
@@ -135,8 +137,14 @@ export class HubUpdater implements UpdatesBridge {
       copyFileSync(s.preUpdateDb, db);
     }
     this.log(`rolling back ${s.to} -> ${s.from}: ${reason}`);
-    const child = spawn(s.rollbackInstaller, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' });
+    // The new version's installer started this app as its last step and may still be closing: running the old
+    // installer at the same moment makes it give up.
+    await new Promise((r) => setTimeout(r, this.d.config.updateRollbackDelayMs ?? 10_000));
+    const child = spawn(s.rollbackInstaller, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.on('error', (e) => this.log(`rollback installer failed to start: ${e.message}`));
     child.unref();
+    this.log(`rollback installer started (pid ${child.pid ?? 'none'})`);
+    await new Promise((r) => setTimeout(r, 1000));
     this.d.exit();
     return true;
   }

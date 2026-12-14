@@ -50,7 +50,7 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 | 0.3 | Hub entitlement snapshot | feat/hub-entitlements | merged | unit 333, acceptance 98, e2e 69, hub 14, Windows job + snapshot tests | See below |
 | 0.4 | Basic level without tables | feat/basic-level | not started | | Also: skip automatic bill/KOT printing when printed_bill / printed_kitchen_ticket are off |
 | 0.5 | Tax-class model | feat/tax-classes | merged (PR #26) | unit 367, acceptance 98, e2e 69, hub 14 | See below; docs/features/tax-classes.md |
-| 0.6 | Signed hub auto-updater | feat/hub-updater | in review | unit 402, acceptance 98, e2e 75, hub 14, Windows update drill | See below; needs secret UPDATE_SIGNING_KEY before the next release (Blocked) |
+| 0.6 | Signed hub auto-updater | feat/hub-updater | in review | unit 402, acceptance 98, e2e 75, hub 14, Windows update drill | See below; signing secret added by the owner 14 Dec 2026 |
 
 ### 0.1 (feat/features-core)
 - Registry: `src/shared/features.ts` (types, `resolveFeatures`, `isOn`, `explain`, `dependenciesOf`, `dependantsOf`, level and pack presets, `GRANDFATHERED`, `UI_ONLY`) and `src/shared/feature-data.ts` (data). `src/shared/features.test.ts` fails if the data and the JSON disagree. The JSON gained `offline`, `never_block_close` and `when_off`; `business_type_adds` now names packs and features separately; `level` now follows `restaurant_level_keys` (every entry said `outlet`); QR ordering depends on tables (Questions 1 to 3).
@@ -419,7 +419,7 @@ Found while checking `docs/features/` (product-roadmap.md, feature-switches-spec
 9. **Owner decisions** (decided 13 Dec 2026): prices live in the control center price list (0 until set, never hard-coded); build for the biggest restaurants (Level 5 with every pack) first, not for the first five customers. See 0.2.
 
 ## Blocked
-- **0.6 update signing key (owner action, before the next release):** add a repository secret `UPDATE_SIGNING_KEY` (Settings > Secrets and variables > Actions) holding 64 hex characters, for example from `openssl rand -hex 32`. Keep it the same for every release. Until it exists, releases build but their Windows app does not update itself.
+Nothing open. (0.6: the owner added the `UPDATE_SIGNING_KEY` secret on 14 Dec 2026; the next release run confirms it.)
 
 ## Notes for later tasks
 - auth-roles: Better Auth config is in `src/server/auth.ts`; schema in `002_auth.sql`. Regenerate SQL with `scripts/auth-schema.ts` if the config changes. Invitation tokens are stored as SHA-256 hex.

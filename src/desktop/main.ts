@@ -48,13 +48,13 @@ async function start() {
   });
   updater = u;
   const boot = u.boot();
-  if (boot.kind === 'rollback' && u.rollback(boot.reason)) return;
+  if (boot.kind === 'rollback' && (await u.rollback(boot.reason))) return;
   try {
     if (cfg.drillFailStart) throw new Error('This build is made to fail at start (update rollback drill).');
     running = await startDesktopHub({ dataDir, localKey, webDir, appVersion: app.getVersion(), updates: u });
   } catch (e) {
     // A new version that cannot start goes back to the one before it.
-    if (boot.kind === 'verify' && u.rollback(`Version ${app.getVersion()} could not start: ${e instanceof Error ? e.message : String(e)}`)) return;
+    if (boot.kind === 'verify' && (await u.rollback(`Version ${app.getVersion()} could not start: ${e instanceof Error ? e.message : String(e)}`))) return;
     dialog.showErrorBox('TableOS could not start', `${e instanceof Error ? e.message : String(e)}\n\nIf another copy of TableOS is open, close it and try again.`);
     app.quit();
     return;

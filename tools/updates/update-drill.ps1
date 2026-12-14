@@ -48,6 +48,8 @@ function Show-Logs {
   Write-Host '--- updater.log'; Get-Content (Join-Path $updates 'updater.log') -ErrorAction SilentlyContinue | Select-Object -Last 80
   Write-Host '--- state.json'; Get-Content (Join-Path $updates 'state.json') -ErrorAction SilentlyContinue
   Write-Host '--- status.json'; Get-Content (Join-Path $updates 'status.json') -ErrorAction SilentlyContinue
+  Write-Host '--- processes'; Get-Process | Where-Object { $_.Name -like 'TableOS*' -or $_.Name -like 'Un_*' -or $_.Name -like '*Setup*' } | Format-Table Id, Name, StartTime | Out-String | Write-Host
+  Write-Host '--- installed version'; try { & $exeVersion } catch { 'none' }
   Write-Host '--- feed'; Get-Content (Join-Path $work 'feed.log') -ErrorAction SilentlyContinue | Select-Object -Last 40
 }
 
