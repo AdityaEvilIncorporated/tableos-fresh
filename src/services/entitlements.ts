@@ -4,6 +4,7 @@ import { SNAPSHOT_DAYS_DEFAULT, type EntitlementPayload, type SignedEntitlements
 import { FEATURES, featureDef, isFeatureKey, isOn, resolveFeatures, type FeatureState } from '../shared/features.ts';
 import { recordAudit } from './audit.ts';
 import { featureInputs, limitOf } from './features.ts';
+import { updateAllowance } from './hub-updates.ts';
 import { planState } from './plans.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
@@ -46,6 +47,7 @@ async function content(db: Db, hub: HubRef, now: Date) {
     killed: Object.keys(inp.killed).sort(),
     features: Object.fromEntries(FEATURES.map((f) => [f.key, { on: resolved[f.key].on, reason: resolved[f.key].reason }])),
     limits: { outlets: await limit('outlets'), staff: await limit('staff'), tills: await limit('tills') },
+    updates: await updateAllowance(db, hub.restaurantId),
   };
 }
 

@@ -171,3 +171,27 @@ cannot be changed or removed. Admin changes are limited to 60 a minute per admin
 - Never refused at sync: a bill or shift the PC made offline that used a feature you switched off meanwhile is kept as made,
   and the outlet's activity log gets a `feature.applied_after_off` entry saying what and which feature.
 - The last 50 snapshots per PC are kept in `feature_snapshots` (with the exact signed text) for support.
+
+## 11. Windows app updates (signed, staged)
+- **Releasing**: run the Release workflow from main as before. It signs the installer with the GitHub secret
+  `UPDATE_SIGNING_KEY` (64 hex characters, the seed of an Ed25519 key) and uploads `latest.yml`, the installer, its `.sig`
+  and `.blockmap` to the GitHub release. The installer build carries only the public half. Without the secret the release
+  still builds, but its app does not update itself and Windows apps do not take it (the job summary says so). Keep the secret
+  the same from release to release: a new key means apps built with the old key refuse updates signed with the new one.
+- **Staged rollout** (`Control center > App updates`, `/admin/updates`; super admins change, other admins read). A new release
+  reaches no restaurant until you start its rollout. Offer it to early restaurants only (0%), then 10, 25, 50 and 100 per cent.
+  Which restaurants fall in a share is fixed per version, so raising the share keeps the earlier ones in. `Paused for everyone`
+  stops it everywhere that has not installed it yet. Every change is in the audit log (`hub_update.*`).
+- **Early and held restaurants**: put a pilot restaurant in `Early` (gets every running rollout, even at 0%) or a busy one `On
+  hold` (no updates, for example during a wedding season), with a reason. `Back to normal` undoes it.
+- The decision reaches each Windows app in its signed feature snapshot (`updates.upTo`, the newest version it may install) at its
+  next sync. Apps always move to the newest release, once its rollout covers them; an app offline for long keeps its version.
+- **What the PC checks before installing**: the installer's SHA-512 (from `latest.yml`) and its Ed25519 signature; no open shift;
+  no unsent print jobs (queued, or failed in the last 12 hours); no open orders or bills; no billing for 15 minutes. It also keeps a
+  signed copy of the version it runs and a copy of the outlet data first.
+- **Rollback**: if the new version cannot start (or fails to start 3 times), the PC puts the data copy back, reinstalls the
+  previous version silently and never tries that version again. A version that rolled back on a PC needs a newer release to move
+  that PC on. `Windows apps by version` on the same page shows how many billing PCs run each version (from their status reports).
+- Logs on the PC: `%APPDATA%\TableOS\updates\updater.log`, with `state.json` and `status.json` next to it.
+- The Windows CI job runs an update drill against a local update server (`tools/updates/update-drill.ps1`): an update,
+  a wrongly signed installer refused, and a broken build rolled back.

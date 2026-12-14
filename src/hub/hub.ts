@@ -22,6 +22,8 @@ import { applySnapshot, ensureSyncTriggers, getMeta, setMeta } from './store.ts'
 import { hubEntitlements, noteClock, storeEntitlements } from './entitlements.ts';
 import { featureStatus } from '../shared/entitlements.ts';
 import { SyncClient, cloudFetch } from './sync-client.ts';
+import { rolloutUpTo, updateBlockers } from './updates.ts';
+import type { UpdateStatusView } from '../shared/updates.ts';
 
 export const HUB_PORT = 8787;
 export const SYNC_EVERY_MS = 15_000;
@@ -48,6 +50,17 @@ export interface HubOptions {
   syncIntervalMs?: number;
   clock?: Clock;
   webDir?: string;
+  /** The Windows app's own version (reported to the cloud); the server's version when not set. */
+  appVersion?: string;
+  /** The Windows app's updater, for the Updates screen (absent outside the Windows app). */
+  updates?: UpdatesBridge;
+}
+
+/** What the Electron updater offers the hub's Updates screen. */
+export interface UpdatesBridge {
+  status(): Omit<UpdateStatusView, 'blockers'>;
+  checkNow(): Promise<void>;
+  notesSeen(): void;
 }
 
 export interface Hub {
@@ -65,6 +78,10 @@ export interface Hub {
   backupNow(): Promise<void>;
   restoreBackup(name: string): Promise<void>;
   resendLastBatch(): Promise<void>;
+  /** Why an app update cannot install now (empty when it can). */
+  updateBlockers(): string[];
+  /** The newest app version the staged rollout allows for this outlet. */
+  rolloutUpTo(): string | null;
 }
 
 const dbFile = (dataDir: string) => path.join(dataDir, 'tableos.db');
@@ -127,7 +144,7 @@ export async function createHub(o: HubOptions): Promise<Hub> {
   if (o.mode === 'existing' && o.serverUrl) setMeta(store.db, 'server_url', o.serverUrl);
 
   const localKey = o.localKey ?? randomBytes(24).toString('base64url');
-  const sync = new SyncClient(store, { appVersion: APP_VERSION, dataDir: o.dataDir, now: () => clock.now() });
+  const sync = new SyncClient(store, { appVersion: o.appVersion ?? APP_VERSION, dataDir: o.dataDir, now: () => clock.now() });
   const ctx: HubContext = {
     store,
     localKey,
@@ -191,8 +208,35 @@ export async function createHub(o: HubOptions): Promise<Hub> {
     return c.json({ message: 'Restored from backup. Connect to the internet once so invoice numbers continue correctly.' });
   });
 
+  // Windows app updates (Wave 0 task 0.6): status and release notes for everyone on this PC, actions on the PC only.
+  let lastWriteAt: number | null = null;
+  const blockers = () => updateBlockers(store.db, clock.now(), lastWriteAt);
+  local.get('/hub/update', (c) => {
+    c.header('cache-control', 'no-store');
+    const s = o.updates?.status() ?? {
+      current: o.appVersion ?? APP_VERSION, stage: 'disabled' as const, message: 'Updates are managed by the TableOS Windows app.', available: null,
+      progress: null, lastCheckAt: null, notes: [], showNotesFor: null, rolledBack: null,
+    };
+    return c.json({ ...s, blockers: s.stage === 'waiting' || s.stage === 'not_yet' || s.stage === 'up_to_date' || s.stage === 'idle' ? blockers() : [] });
+  });
+  local.post('/hub/update/check', async (c) => {
+    if (c.req.header('x-tableos-local-key') !== localKey) throw new AppError(403, 'local_only', 'Updates are managed on the billing PC.');
+    if (!o.updates) throw new AppError(409, 'no_updater', 'Updates are managed by the TableOS Windows app.');
+    await o.updates.checkNow();
+    return c.json({ message: 'Checked for updates.' });
+  });
+  local.post('/hub/update/notes-seen', (c) => {
+    if (c.req.header('x-tableos-local-key') !== localKey) throw new AppError(403, 'local_only', 'Updates are managed on the billing PC.');
+    o.updates?.notesSeen();
+    return c.json({ message: 'OK' });
+  });
+
   const app = buildApp({ mode: 'hub', clock, extraRoutes: local, webDir: o.webDir, testClock: false });
-  const handler = getRequestListener((req) => runInHub(ctx, () => app.fetch(req)));
+  const handler = getRequestListener((req) => {
+    // Any change counts as billing activity: an update waits for a quiet spell.
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !new URL(req.url).pathname.startsWith('/api/hub/update')) lastWriteAt = clock.now().getTime();
+    return runInHub(ctx, () => app.fetch(req));
+  });
   const port = o.port ?? Number(process.env.HUB_PORT ?? HUB_PORT);
   let running: Running | null = await listen(handler, port, o.host);
   const url = `http://127.0.0.1:${running.port}`;
@@ -258,5 +302,7 @@ export async function createHub(o: HubOptions): Promise<Hub> {
     backupNow: backup,
     restoreBackup: restore,
     resendLastBatch: () => sync.resendLastBatch(),
+    updateBlockers: blockers,
+    rolloutUpTo: () => rolloutUpTo(store.db),
   };
 }

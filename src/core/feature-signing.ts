@@ -30,10 +30,15 @@ export function signingSeed(): string {
 export function signingKey() {
   const seed = signingSeed();
   if (cached?.seed === seed) return cached;
+  cached = { seed, ...ed25519FromSeed(seed) };
+  return cached;
+}
+
+/** An Ed25519 key from a seed (64 hex characters, or any other text hashed to 32 bytes), with its public half and id. */
+export function ed25519FromSeed(seed: string): { key: KeyObject; publicKey: string; keyId: string } {
   const key = createPrivateKey({ key: Buffer.concat([PKCS8_ED25519, seedBytes(seed)]), format: 'der', type: 'pkcs8' });
   const raw = createPublicKey(key).export({ format: 'jwk' }).x as string;
-  cached = { seed, key, publicKey: raw, keyId: keyIdOf(raw) };
-  return cached;
+  return { key, publicKey: raw, keyId: keyIdOf(raw) };
 }
 
 export const keyIdOf = (publicKey: string) => createHash('sha256').update(publicKey).digest('base64url').slice(0, 12);
