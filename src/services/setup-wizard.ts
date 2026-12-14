@@ -3,6 +3,7 @@ import { businessDate } from '../core/clock.ts';
 import { conflict, invalid } from '../core/errors.ts';
 import { isTaxRegime, type TaxRegime } from '../core/tax.ts';
 import { issueBill, readBill } from './billing.ts';
+import { ensureCounterSlots } from './counter.ts';
 import { lockTable, type OrderScope } from './orders.ts';
 import { startTrial } from './plans.ts';
 import { STAGES, setStage, type Stage } from './onboarding.ts';
@@ -41,7 +42,7 @@ async function facts(db: Db, restaurantId: string, outletId: string) {
               (SELECT count(*)::int FROM menu_items m WHERE m.outlet_id = o.id AND m.deleted_at IS NULL) AS items,
               (SELECT count(*)::int FROM menu_items m WHERE m.outlet_id = o.id AND m.deleted_at IS NULL AND m.price_paise > 0
                   OR m.outlet_id = o.id AND m.deleted_at IS NULL AND EXISTS (SELECT 1 FROM item_variants v WHERE v.item_id = m.id AND v.price_paise > 0)) AS priced,
-              (SELECT count(*)::int FROM tables t WHERE t.outlet_id = o.id AND t.deleted_at IS NULL) AS tables,
+              (SELECT count(*)::int FROM tables t WHERE t.outlet_id = o.id AND t.deleted_at IS NULL AND t.kind = 'table') AS tables,
               (SELECT count(*)::int FROM staff s WHERE s.outlet_id = o.id AND s.role = 'owner' AND s.active AND s.deleted_at IS NULL AND s.pin_hash IS NOT NULL) AS owner_pins,
               (SELECT count(*)::int FROM staff s WHERE s.outlet_id = o.id AND s.role <> 'owner' AND s.active AND s.deleted_at IS NULL) AS staff,
               (SELECT b.id FROM bills b WHERE b.outlet_id = o.id AND b.is_test ORDER BY b.created_at DESC LIMIT 1) AS test_bill
@@ -68,7 +69,7 @@ export function gateRows(f: Record<string, unknown>, on: (key: string) => boolea
       ok: Boolean(String(f.address ?? '').trim()) && typeof f.fssai === 'string' && FSSAI.test(f.fssai), hint: 'Add the address and the 14-digit FSSAI licence number.' },
     { key: 'gst', label: 'GSTIN, or "Not registered for GST"', required: true, ok: gstOk, hint: 'Enter the 15-character GSTIN, or tick "Not registered for GST".' },
     { key: 'menu', label: 'At least one menu item with a price', required: true, ok: Number(f.priced) > 0, hint: 'Add or import the menu.' },
-    { key: 'tables', label: 'At least one table', required: true, ok: Number(f.tables) > 0, hint: 'Add tables, or one counter table for token orders.' },
+    { key: 'tables', label: 'At least one table', required: true, ok: Number(f.tables) > 0, hint: 'Add tables, or switch tables off to take orders by number.' },
     { key: 'owner_pin', label: 'Owner PIN set', required: true, ok: Number(f.owner_pins) > 0, hint: 'Set the owner PIN on the Staff page.' },
     { key: 'printer', label: 'Printer tested, or virtual printer chosen', required: true,
       ok: Boolean(f.printer_tested_at) || Boolean(f.printer_virtual_ok), hint: 'Print a test page, or choose "Use virtual printer for now".' },
@@ -80,6 +81,8 @@ export function gateRows(f: Record<string, unknown>, on: (key: string) => boolea
   const hidden = new Set<string>();
   if (!on('printed_bill') && !on('printed_kitchen_ticket')) hidden.add('printer');
   if (!on('offline_windows_app')) hidden.add('windows_app');
+  // Without tables, orders are taken by number (spec section 8): no table is needed to go live.
+  if (!on('tables_move_and_merge')) hidden.add('tables');
   if (alcohol) {
     rows.push({ key: 'alcohol', label: 'Alcohol items need VAT, which bills do not show yet', required: false, ok: false,
       hint: 'Bill alcohol separately until VAT on bills is available.' });
@@ -98,7 +101,7 @@ export async function wizardOf(db: Db, restaurantId: string, outletId: string, o
     details: Boolean(steps.details),
     tax: Boolean(steps.tax),
     menu: Boolean(steps.menu),
-    tables: Boolean(steps.tables),
+    tables: Boolean(steps.tables) || !on('tables_move_and_merge'),
     staff: Boolean(steps.staff),
     // A step for a feature that is off counts as done, so the wizard skips it.
     printer: row('printer')?.ok ?? true,
@@ -211,14 +214,21 @@ export async function chooseVirtualPrinter(db: Db, restaurantId: string, now: Da
 export async function makeTestBill(db: Db, s: OrderScope) {
   const st = (await db.query(`SELECT stage FROM onboarding WHERE restaurant_id = $1`, [s.restaurantId])).rows[0]?.stage ?? null;
   notLive(st);
-  const table = (
-    await db.query(
-      `SELECT t.id FROM tables t WHERE t.outlet_id = $1 AND t.deleted_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.table_id = t.id AND o.status IN ('open', 'billed'))
-        ORDER BY t.position, t.label LIMIT 1`,
-      [s.outletId],
-    )
-  ).rows[0];
+  const freeTable = async () =>
+    (
+      await db.query(
+        `SELECT t.id, t.kind FROM tables t WHERE t.outlet_id = $1 AND t.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.table_id = t.id AND o.status IN ('open', 'billed'))
+          ORDER BY (t.kind = 'table') DESC, t.position, t.label LIMIT 1`,
+        [s.outletId],
+      )
+    ).rows[0] as { id: string; kind: string } | undefined;
+  let table = await freeTable();
+  // Without tables (Basic level) the training order goes on an order-number slot instead.
+  if (!table) {
+    await ensureCounterSlots(db, s.restaurantId, s.outletId);
+    table = await freeTable();
+  }
   if (!table) throw conflict('Add a table first, or close the open order on your tables.', 'no_free_table');
   const items = (
     await db.query(
@@ -232,9 +242,11 @@ export async function makeTestBill(db: Db, s: OrderScope) {
   await lockTable(db, s.outletId, table.id);
   const order = (
     await db.query(
-      `INSERT INTO orders(restaurant_id, outlet_id, table_id, created_by, business_date, is_test, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, true, $6, $6) RETURNING id`,
-      [s.restaurantId, s.outletId, table.id, s.staffId, businessDate(s.now), s.now],
+      `INSERT INTO orders(restaurant_id, outlet_id, table_id, created_by, business_date, is_test, created_at, updated_at, order_no)
+       VALUES ($1, $2, $3, $4, $5, true, $6, $6,
+               CASE WHEN $7 THEN (SELECT coalesce(max(order_no), 0) + 1 FROM orders WHERE outlet_id = $2 AND business_date = $5) END)
+       RETURNING id`,
+      [s.restaurantId, s.outletId, table.id, s.staffId, businessDate(s.now), s.now, table.kind === 'counter'],
     )
   ).rows[0].id as string;
   for (const it of items) {

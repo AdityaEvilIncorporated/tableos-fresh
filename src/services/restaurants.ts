@@ -101,7 +101,7 @@ export interface ChecklistRow {
 
 export const CHECKS: [ChecklistRow['key'], string, string][] = [
   ['menu', 'Menu', `EXISTS (SELECT 1 FROM menu_items WHERE restaurant_id = r.id AND deleted_at IS NULL)`],
-  ['tables', 'Tables', `EXISTS (SELECT 1 FROM tables WHERE restaurant_id = r.id AND deleted_at IS NULL)`],
+  ['tables', 'Tables', `EXISTS (SELECT 1 FROM tables WHERE restaurant_id = r.id AND deleted_at IS NULL AND kind = 'table')`],
   ['staff', 'Staff', `EXISTS (SELECT 1 FROM staff WHERE restaurant_id = r.id AND role <> 'owner' AND active AND deleted_at IS NULL)`],
   ['printer', 'Printer', `EXISTS (SELECT 1 FROM outlets WHERE restaurant_id = r.id AND printer_tested_at IS NOT NULL)`],
   ['first_bill', 'First bill', `EXISTS (SELECT 1 FROM bills WHERE restaurant_id = r.id AND NOT is_test)`],

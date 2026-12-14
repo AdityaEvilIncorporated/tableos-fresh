@@ -50,3 +50,9 @@ export function guardedInHandler(...keys: string[]) {
     GUARDED_FEATURES.add(k);
   }
 }
+
+/** Whether this outlet prints kitchen tickets and bills automatically (off: shown on screen only). */
+export async function printFlags(c: Context<AppEnv>) {
+  const f = await posFeatures(c);
+  return { kot: Boolean(f.printed_kitchen_ticket?.on), bill: Boolean(f.printed_bill?.on) };
+}

@@ -6,7 +6,7 @@ import { issueBill, listApprovals, listBills, previewBill, readBill, recordPayme
 import type { AppEnv } from '../app.ts';
 import { operational, requirePos } from '../middleware/pos.ts';
 import { planWritable } from '../middleware/pos.ts';
-import { scope } from './orders.ts';
+import { printScope, scope } from './orders.ts';
 import { assertFeature, guardedInHandler, requireFeature } from '../middleware/features.ts';
 
 export const body = async (c: Context) => {
@@ -40,7 +40,7 @@ export function billRoutes() {
     return c.json(await withTenant(s, (db) => previewBill(db, s, c.req.param('id'), b)));
   });
   r.post('/tables/:id/bill', issue, operational, planWritable, async (c) => {
-    const s = scope(c);
+    const s = await printScope(c);
     if (hubContext()?.billingBlocked()) throw new AppError(409, 'resync_needed', RESYNC_NEEDED);
     const b = await body(c);
     await discount(c, b);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { formatPaise } from '../../shared/money.ts';
 import { ApiError, del, get, patch, post, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading, EmptyState } from '../components/ui.tsx';
@@ -25,7 +25,9 @@ const STATUS = {
 const message = errorText;
 
 export function TablesPage() {
-  const { can, me } = usePos();
+  const { can, me, feature } = usePos();
+  // Levels without tables take orders by number instead (spec section 8).
+  const tablesOn = feature('tables_move_and_merge').on;
   const owner = can('tables.manage');
   // QR codes carry the public web address, so they are downloaded in the browser POS, not the Windows app.
   const qrDownloads = owner && me?.app !== 'hub';
@@ -64,6 +66,8 @@ export function TablesPage() {
 
   const count = (s: TableRow['status']) => tables.filter((t) => t.status === s).length;
   const shown = find.trim() ? tables.filter((t) => t.label.toLowerCase().includes(find.trim().toLowerCase())) : tables;
+
+  if (!tablesOn) return <Navigate to="/orders" replace />;
 
   return (
     <div className="stack">

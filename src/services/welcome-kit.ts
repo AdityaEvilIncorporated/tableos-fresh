@@ -42,7 +42,7 @@ export async function kitInfo(db: Db, restaurantId: string, baseUrl: string): Pr
   ).rows[0];
   if (!r) throw notFound('This restaurant does not exist.');
   const tables = (
-    await db.query(`SELECT label, code FROM tables WHERE outlet_id = $1 AND deleted_at IS NULL ORDER BY position, label`, [r.outlet_id])
+    await db.query(`SELECT label, code FROM tables WHERE outlet_id = $1 AND deleted_at IS NULL AND kind = 'table' ORDER BY position, label`, [r.outlet_id])
   ).rows as { label: string; code: string }[];
   return {
     restaurant: r.name,

@@ -68,6 +68,16 @@ Keyboard shortcuts on a desktop till: `F1` Tables, `F3` or `/` search the menu, 
 - **Out of stock**: on **Menu**, anyone can switch an item to `Out of stock` and back. It is greyed out and cannot be ordered, and Tables
   shows `Out of stock: …` until it is back.
 
+### Orders without a table (Basic level, takeaway)
+- At the Basic level there are no tables: the POS opens on **Orders** instead of **Tables**. At other levels **Orders** is there
+  too, for takeaway at the counter.
+- `New order` starts **Order #1**, then #2 and so on; numbers start again at #1 each business day and are never reused that day.
+- Tap items, `Send to kitchen` and `Bill` as for a table. The kitchen ticket says `ORDER #N` and the bill says `Order #N`.
+- **Orders** lists the open and billed orders, and the ones paid today. An order tapped by mistake can be dropped with
+  `Cancel empty order` while it has no items. Orders without a table cannot be moved or merged.
+- If your plan has no printed bill or kitchen ticket (or they are switched off), nothing prints: the bill shows on the screen.
+- At most 60 orders without a table can be open at once; bill or cancel one to start another.
+
 ## 5. QR orders from guests
 Guests scan the table's QR code, choose items and press `Place order`; they do not sign in or give any details.
 Their order waits under **QR orders** (the badge shows how many). `Accept` adds it to the table and prints a KOT; `Reject` takes an

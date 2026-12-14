@@ -65,7 +65,7 @@ describe.skipIf(!url)('max features restaurant (npm run db:max)', () => {
     const count = async () =>
       (await db.query(
         `SELECT (SELECT count(*) FROM outlets WHERE restaurant_id = $1)::int AS outlets, (SELECT count(*) FROM staff WHERE restaurant_id = $1)::int AS staff,
-                (SELECT count(*) FROM terminals WHERE restaurant_id = $1 AND name LIKE 'Till %')::int AS tills, (SELECT count(*) FROM tables WHERE restaurant_id = $1)::int AS tables,
+                (SELECT count(*) FROM terminals WHERE restaurant_id = $1 AND name LIKE 'Till %')::int AS tills, (SELECT count(*) FROM tables WHERE restaurant_id = $1 AND kind = 'table')::int AS tables,
                 (SELECT count(*) FROM kitchen_stations WHERE restaurant_id = $1 AND deleted_at IS NULL)::int AS stations,
                 (SELECT count(*) FROM bills WHERE restaurant_id = $1)::int AS bills`,
         [rid],
@@ -155,12 +155,21 @@ describe.skipIf(!url)('max features restaurant (npm run db:max)', () => {
     expect((await owner.get('/api/owner/reports/compare')).body.error.code).toBe('plan_feature');
     expect((await owner.post('/api/pos/switch-outlet', { outletId: ids.outlet('GPA'), pin: MAX_OWNER.pin })).body.error.code).toBe('plan_feature');
     const tables = (await owner.get('/api/tables')).body.tables as { id: string; status: string }[];
-    const t = tables.find((x) => x.status === 'free')!;
+    const free = tables.find((x) => x.status === 'free')!;
     const menu = (await owner.get('/api/menu')).body.categories.flatMap((c: { items: unknown[] }) => c.items) as { id: string; name: string }[];
-    expect((await owner.post(`/api/tables/${t.id}/items`, { menuItemId: menu.find((i) => i.name === 'Dal Tadka')!.id, qty: 1 })).status).toBe(201);
-    expect((await owner.post(`/api/tables/${t.id}/send`, {})).status).toBe(200);
+    const dal = menu.find((i) => i.name === 'Dal Tadka')!.id;
+    // Tables are off: a new table order is refused, an order without a table works (kitchen ticket on screen, not printed).
+    expect((await owner.post(`/api/tables/${free.id}/items`, { menuItemId: dal, qty: 1 })).body.error.code).toBe('plan_feature');
+    const started = await owner.post('/api/counter-orders', {});
+    expect(started.status, started.text).toBe(201);
+    const t = started.body.table as { id: string; label: string };
+    expect(t.label).toBe(`#${started.body.orderNo}`);
+    expect((await owner.post(`/api/tables/${t.id}/items`, { menuItemId: dal, qty: 1 })).status).toBe(201);
+    const sent = await owner.post(`/api/tables/${t.id}/send`, {});
+    expect(sent.status, sent.text).toBe(200);
     const bill = await owner.post(`/api/tables/${t.id}/bill`, {});
     expect(bill.status, bill.text).toBe(201);
+    expect(bill.body.bill.table).toBe(t.label);
     expect((await owner.post(`/api/bills/${bill.body.bill.id}/payments`, { method: 'cash', received: 100000 })).status).toBe(201);
     expect((await owner.get('/api/reports/daily')).status).toBe(200);
 

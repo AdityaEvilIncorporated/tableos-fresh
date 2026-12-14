@@ -1,3 +1,4 @@
+import { PLACE_SQL } from '../shared/place.ts';
 import type pg from 'pg';
 import { AppError, conflict, invalid, notFound } from '../core/errors.ts';
 
@@ -91,8 +92,8 @@ export async function readBoard(db: Db, outletId: string, stationCode: unknown, 
   if (!station) throw notFound(UNKNOWN_STATION);
   const since = new Date(now.getTime() - BOARD_HOURS * 3600_000);
   const k = await db.query(
-    `SELECT k.id, k.kind, k.ticket_no, k.created_at, k.kds_status, k.station, t.label, coalesce(s.name, '') AS staff
-       FROM kitchen_tickets k JOIN tables t ON t.id = k.table_id LEFT JOIN staff s ON s.id = k.staff_id
+    `SELECT k.id, k.kind, k.ticket_no, k.created_at, k.kds_status, k.station, ${PLACE_SQL()} AS label, coalesce(s.name, '') AS staff
+       FROM kitchen_tickets k JOIN tables t ON t.id = k.table_id JOIN orders o ON o.id = k.order_id LEFT JOIN staff s ON s.id = k.staff_id
       WHERE k.outlet_id = $1 AND k.kds_status <> 'served' AND k.created_at >= $2 AND k.station = $3
       ORDER BY k.created_at, k.ticket_no`,
     [outletId, since, station.code],

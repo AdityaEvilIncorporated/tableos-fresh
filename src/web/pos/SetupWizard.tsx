@@ -5,6 +5,7 @@ import { GateList, type GateRow } from '../admin/Onboarding.tsx';
 import { ReceiptPreview } from '../components/receipt-preview.ts';
 import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 import type { PrintJob } from './PrintsPage.tsx';
+import { placeOf } from '../../shared/place.ts';
 import { usePos } from './session.tsx';
 
 type Step = 'details' | 'tax' | 'menu' | 'tables' | 'staff' | 'printer' | 'test' | 'live';
@@ -34,10 +35,14 @@ const STEPS: { key: Step; title: string; help: string }[] = [
   { key: 'live', title: 'Go live', help: 'Your next bill is a real tax invoice, numbered from 1.' },
 ];
 
+/** Without tables (Basic level) orders are taken by number, so the tables step is left out. */
+const stepsFor = (tablesOn: boolean) => STEPS.filter((s) => s.key !== 'tables' || tablesOn);
+
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Owner: set up the restaurant step by step (docs/onboarding-plan.md 8). Progress is saved on the server after each step. */
 export function SetupWizardPage() {
+  const tablesOn = usePos().feature('tables_move_and_merge').on;
   const [w, setW] = useState<Wizard | null>(null);
   const [step, setStep] = useState<Step>('details');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -82,9 +87,10 @@ export function SetupWizardPage() {
       </section>
     );
   }
-  const index = STEPS.findIndex((s) => s.key === step);
-  const meta = STEPS[index];
-  const nextOf = (s: Step) => STEPS[STEPS.findIndex((x) => x.key === s) + 1]?.key ?? 'live';
+  const steps = stepsFor(tablesOn);
+  const index = steps.findIndex((s) => s.key === step);
+  const meta = steps[index];
+  const nextOf = (s: Step) => steps[steps.findIndex((x) => x.key === s) + 1]?.key ?? 'live';
   const confirm = (s: Step) => run(() => post(`/api/setup/steps/${s}/done`), nextOf(s));
 
   return (
@@ -93,7 +99,7 @@ export function SetupWizardPage() {
       {w.live ? <Banner kind="ok">You are live. Bills are real tax invoices now.</Banner> : null}
       <nav aria-label="Setup steps">
         <ol className="setup-steps">
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <li key={s.key}>
               <button
                 type="button"
@@ -112,8 +118,8 @@ export function SetupWizardPage() {
         </ol>
       </nav>
 
-      <div className="card pad stack" role="region" aria-label={`Step ${index + 1} of ${STEPS.length}: ${meta.title}`}>
-        <p className="muted small">Step {index + 1} of {STEPS.length}</p>
+      <div className="card pad stack" role="region" aria-label={`Step ${index + 1} of ${steps.length}: ${meta.title}`}>
+        <p className="muted small">Step {index + 1} of {steps.length}</p>
         <h2 className="section-title">{meta.title}</h2>
         <p className="muted">{meta.help}</p>
         {notice ? <Banner kind={notice.kind}>{notice.text}</Banner> : null}
@@ -205,11 +211,11 @@ export function SetupWizardPage() {
           <>
             {w.testBill ? (
               <p>
-                Test bill <strong>{w.testBill.invoice}</strong> on table {w.testBill.table}, {rupees(w.testBill.total)}.{' '}
+                Test bill <strong>{w.testBill.invoice}</strong> for {placeOf(w.testBill.table).replace(/^T/, 't').replace(/^O/, 'o')}, {rupees(w.testBill.total)}.{' '}
                 <Link to={`/bills/${w.testBill.id}`}>Open the test bill</Link>
               </p>
             ) : (
-              <p>This makes a practice order with one or two menu items on a free table, and bills it.</p>
+              <p>This makes a practice order with one or two menu items{tablesOn ? ' on a free table' : ''}, and bills it.</p>
             )}
             <div className="row-left">
               <button
@@ -396,6 +402,7 @@ export function QrOkPage() {
 /** A short line at the top of the POS while the owner has setup left to do. */
 export function SetupBanner() {
   const enabled = true;
+  const tablesOn = usePos().feature('tables_move_and_merge').on;
   const { pathname } = useLocation();
   const [w, setW] = useState<Pick<Wizard, 'applies' | 'live' | 'current'> | null>(null);
   useEffect(() => {
@@ -410,10 +417,11 @@ export function SetupBanner() {
     };
   }, [enabled, pathname]);
   if (!w || !w.applies || w.live || pathname.startsWith('/setup')) return null;
-  const n = STEPS.findIndex((s) => s.key === w.current) + 1;
+  const steps = stepsFor(tablesOn);
+  const n = steps.findIndex((s) => s.key === w.current) + 1;
   return (
     <div className="ban wn" role="note" aria-label="Setup">
-      <Icon name="checklist" /> Setup is not finished (step {n} of {STEPS.length}). <Link to="/setup">Continue setup</Link>
+      <Icon name="checklist" /> Setup is not finished (step {n} of {steps.length}). <Link to="/setup">Continue setup</Link>
     </div>
   );
 }

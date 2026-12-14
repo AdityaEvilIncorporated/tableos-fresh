@@ -7,7 +7,8 @@ import {
 import type { AppEnv } from '../app.ts';
 import { operational, posOf, requirePos } from '../middleware/pos.ts';
 import { planWritable } from '../middleware/pos.ts';
-import { assertFeature, guardedInHandler, requireFeature } from '../middleware/features.ts';
+import { assertFeature, guardedInHandler, printFlags, requireFeature } from '../middleware/features.ts';
+import { cancelEmptyCounterOrder, createCounterOrder, listCounterOrders, tableState } from '../../services/counter.ts';
 
 const body = async (c: Context) => {
   const text = await c.req.text();
@@ -35,11 +36,33 @@ export function scope(c: Context<AppEnv>): OrderScope {
   };
 }
 
+/** The order scope with this outlet's print switches (kitchen tickets and bills are only printed when switched on). */
+export async function printScope(c: Context<AppEnv>): Promise<OrderScope> {
+  return { ...scope(c), print: await printFlags(c) };
+}
+
 /** Orders and kitchen tickets. Every role with a PIN may take orders. */
 export function orderRoutes() {
   const r = new Hono<AppEnv>();
   const take = requirePos('orders.take');
-  guardedInHandler('order_notes');
+  guardedInHandler('order_notes', 'tables_move_and_merge');
+
+  // Orders without a table (Basic and Counter levels, and takeaway anywhere).
+  r.get('/counter-orders', take, async (c) => {
+    const s = scope(c);
+    c.header('cache-control', 'no-store');
+    return c.json(await withTenant(s, (db) => listCounterOrders(db, s.outletId, s.now)));
+  });
+  r.post('/counter-orders', take, operational, planWritable, async (c) => {
+    const s = scope(c);
+    const out = await withTenant(s, (db) => createCounterOrder(db, s));
+    return c.json({ ...out, message: `Order #${out.orderNo} started.` }, 201);
+  });
+  r.post('/counter-orders/:id/cancel', take, operational, async (c) => {
+    const s = scope(c);
+    const out = await withTenant(s, (db) => cancelEmptyCounterOrder(db, s, c.req.param('id')));
+    return c.json({ message: `Order ${out.label} cancelled.` });
+  });
 
   r.get('/tables/:id/order', take, async (c) => {
     const s = scope(c);
@@ -49,11 +72,14 @@ export function orderRoutes() {
     const s = scope(c);
     const b = await body(c);
     if (typeof b.note === 'string' && b.note.trim()) await assertFeature(c, 'order_notes');
+    // A new order at a table needs tables; an open one can always be finished, and counter orders never need them.
+    const t = await withTenant(s, (db) => tableState(db, s.outletId, c.req.param('id')));
+    if (t?.kind === 'table' && !t.live) await assertFeature(c, 'tables_move_and_merge');
     const out = await withTenant(s, (db) => addItem(db, s, c.req.param('id'), b));
     return c.json({ ...out.order, lineId: out.lineId, message: 'Added.' }, 201);
   });
   r.post('/tables/:id/send', take, operational, async (c) => {
-    const s = scope(c);
+    const s = await printScope(c);
     const out = await withTenant(s, (db) => sendToKitchen(db, s, c.req.param('id')));
     const message = out.tickets.length > 1
       ? `Sent to kitchen: ${out.tickets.map((k) => `KOT ${k.number}${k.stationName ? ` (${k.stationName})` : ''}`).join(', ')}.`
