@@ -91,7 +91,7 @@ export async function daySummary(db: Db, outletId: string, date: string) {
       net,
       discounts: day.totals.discount,
       refunds: day.totals.refunds,
-      tax: day.totals.cgst + day.totals.sgst,
+      tax: day.totals.cgst + day.totals.sgst + day.totals.vat,
       averageBill: bills ? Math.round(day.totals.total / bills) : 0,
     },
     lastWeek: { date: lastWeekDate, net: before, changePercent: before > 0 ? Math.round(((net - before) / before) * 1000) / 10 : null },

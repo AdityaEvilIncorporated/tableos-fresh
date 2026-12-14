@@ -1,0 +1,1196 @@
+{
+ "bills": [
+  {
+   "invoice": "GOLD/2627/000001",
+   "invoiceNumber": "GOLD/2627/000001",
+   "status": "paid",
+   "table": "G1",
+   "businessDate": "2026-09-17",
+   "issuedAt": "2026-09-17T06:01:00.000Z",
+   "date": "17-09-2026",
+   "time": "11:31",
+   "issuedBy": "Gold gold",
+   "restaurant": {
+    "name": "Golden Thali House",
+    "address": "9 Civil Lines, Jaipur 302006",
+    "gstin": "08GOLDN0000G1Z0",
+    "fssai": "00000000000000"
+   },
+   "discountKind": null,
+   "discountValue": null,
+   "subtotal": 120045,
+   "discount": 0,
+   "taxable": 120045,
+   "cgst": 5637,
+   "sgst": 5637,
+   "roundOff": -19,
+   "total": 131300,
+   "paid": 131300,
+   "refunded": 0,
+   "balance": 0,
+   "voidReason": null,
+   "isTest": false,
+   "taxes": [
+    {
+     "rate": 0,
+     "taxable": 4000,
+     "cgst": 0,
+     "sgst": 0
+    },
+    {
+     "rate": 5,
+     "taxable": 70368,
+     "cgst": 1759,
+     "sgst": 1759
+    },
+    {
+     "rate": 12,
+     "taxable": 7777,
+     "cgst": 467,
+     "sgst": 467
+    },
+    {
+     "rate": 18,
+     "taxable": 37900,
+     "cgst": 3411,
+     "sgst": 3411
+    }
+   ],
+   "lines": [
+    {
+     "name": "Plain Water",
+     "variant": null,
+     "qty": 2,
+     "rate": 2000,
+     "amount": 4000,
+     "gstRate": 0
+    },
+    {
+     "name": "Veg Thali",
+     "variant": null,
+     "qty": 3,
+     "rate": 23456,
+     "amount": 70368,
+     "gstRate": 5
+    },
+    {
+     "name": "Packaged Juice",
+     "variant": null,
+     "qty": 1,
+     "rate": 7777,
+     "amount": 7777,
+     "gstRate": 12
+    },
+    {
+     "name": "Mocktail",
+     "variant": null,
+     "qty": 2,
+     "rate": 18950,
+     "amount": 37900,
+     "gstRate": 18
+    }
+   ],
+   "payments": [
+    {
+     "method": "cash",
+     "amount": 131300,
+     "reference": null,
+     "by": "Gold gold",
+     "at": "2026-09-17T10:30:00.000Z"
+    }
+   ],
+   "refunds": []
+  },
+  {
+   "invoice": "GOLD/2627/000002",
+   "invoiceNumber": "GOLD/2627/000002",
+   "status": "paid",
+   "table": "G2",
+   "businessDate": "2026-09-17",
+   "issuedAt": "2026-09-17T06:42:00.000Z",
+   "date": "17-09-2026",
+   "time": "12:12",
+   "issuedBy": "Gold gold",
+   "restaurant": {
+    "name": "Golden Thali House",
+    "address": "9 Civil Lines, Jaipur 302006",
+    "gstin": "08GOLDN0000G1Z0",
+    "fssai": "00000000000000"
+   },
+   "discountKind": "percent",
+   "discountValue": 7,
+   "subtotal": 187328,
+   "discount": 13113,
+   "taxable": 174215,
+   "cgst": 11160,
+   "sgst": 11160,
+   "roundOff": -35,
+   "total": 196500,
+   "paid": 196500,
+   "refunded": 0,
+   "balance": 0,
+   "voidReason": null,
+   "isTest": false,
+   "taxes": [
+    {
+     "rate": 5,
+     "taxable": 59518,
+     "cgst": 1488,
+     "sgst": 1488
+    },
+    {
+     "rate": 12,
+     "taxable": 21698,
+     "cgst": 1302,
+     "sgst": 1302
+    },
+    {
+     "rate": 18,
+     "taxable": 92999,
+     "cgst": 8370,
+     "sgst": 8370
+    }
+   ],
+   "lines": [
+    {
+     "name": "Paneer Lababdar",
+     "variant": null,
+     "qty": 2,
+     "rate": 31999,
+     "amount": 63998,
+     "gstRate": 5
+    },
+    {
+     "name": "Hookah Mint",
+     "variant": null,
+     "qty": 1,
+     "rate": 99999,
+     "amount": 99999,
+     "gstRate": 18
+    },
+    {
+     "name": "Packaged Juice",
+     "variant": null,
+     "qty": 3,
+     "rate": 7777,
+     "amount": 23331,
+     "gstRate": 12
+    }
+   ],
+   "payments": [
+    {
+     "method": "card",
+     "amount": 50000,
+     "reference": "TXN1",
+     "by": "Gold gold",
+     "at": "2026-09-17T10:30:00.000Z"
+    },
+    {
+     "method": "upi",
+     "amount": 146500,
+     "reference": "UPI1",
+     "by": "Gold gold",
+     "at": "2026-09-17T10:30:00.000Z"
+    }
+   ],
+   "refunds": []
+  },
+  {
+   "invoice": "GOLD/2627/000003",
+   "invoiceNumber": "GOLD/2627/000003",
+   "status": "void",
+   "table": "G3",
+   "businessDate": "2026-09-17",
+   "issuedAt": "2026-09-17T07:13:00.000Z",
+   "date": "17-09-2026",
+   "time": "12:43",
+   "issuedBy": "Gold gold",
+   "restaurant": {
+    "name": "Golden Thali House",
+    "address": "9 Civil Lines, Jaipur 302006",
+    "gstin": "08GOLDN0000G1Z0",
+    "fssai": "00000000000000"
+   },
+   "discountKind": "amount",
+   "discountValue": 1234,
+   "subtotal": 42406,
+   "discount": 1234,
+   "taxable": 41172,
+   "cgst": 2225,
+   "sgst": 2225,
+   "roundOff": -22,
+   "total": 45600,
+   "paid": 0,
+   "refunded": 0,
+   "balance": 0,
+   "voidReason": "Wrong table",
+   "isTest": false,
+   "taxes": [
+    {
+     "rate": 5,
+     "taxable": 22773,
+     "cgst": 569,
+     "sgst": 569
+    },
+    {
+     "rate": 18,
+     "taxable": 18399,
+     "cgst": 1656,
+     "sgst": 1656
+    }
+   ],
+   "lines": [
+    {
+     "name": "Veg Thali",
+     "variant": null,
+     "qty": 1,
+     "rate": 23456,
+     "amount": 23456,
+     "gstRate": 5
+    },
+    {
+     "name": "Mocktail",
+     "variant": null,
+     "qty": 1,
+     "rate": 18950,
+     "amount": 18950,
+     "gstRate": 18
+    }
+   ],
+   "payments": [],
+   "refunds": []
+  },
+  {
+   "invoice": "GOLD/2627/000004",
+   "invoiceNumber": "GOLD/2627/000004",
+   "status": "paid",
+   "table": "G4",
+   "businessDate": "2026-09-17",
+   "issuedAt": "2026-09-17T08:20:00.000Z",
+   "date": "17-09-2026",
+   "time": "13:50",
+   "issuedBy": "Gold gold",
+   "restaurant": {
+    "name": "Golden Thali House",
+    "address": "9 Civil Lines, Jaipur 302006",
+    "gstin": "08GOLDN0000G1Z0",
+    "fssai": "00000000000000"
+   },
+   "discountKind": "percent",
+   "discountValue": 13,
+   "subtotal": 800006,
+   "discount": 104001,
+   "taxable": 696005,
+   "cgst": 33974,
+   "sgst": 33974,
+   "roundOff": 47,
+   "total": 764000,
+   "paid": 764000,
+   "refunded": 12345,
+   "balance": 0,
+   "voidReason": null,
+   "isTest": false,
+   "taxes": [
+    {
+     "rate": 0,
+     "taxable": 15660,
+     "cgst": 0,
+     "sgst": 0
+    },
+    {
+     "rate": 5,
+     "taxable": 419348,
+     "cgst": 10484,
+     "sgst": 10484
+    },
+    {
+     "rate": 18,
+     "taxable": 260997,
+     "cgst": 23490,
+     "sgst": 23490
+    }
+   ],
+   "lines": [
+    {
+     "name": "Veg Thali",
+     "variant": null,
+     "qty": 11,
+     "rate": 23456,
+     "amount": 258016,
+     "gstRate": 5
+    },
+    {
+     "name": "Paneer Lababdar",
+     "variant": null,
+     "qty": 7,
+     "rate": 31999,
+     "amount": 223993,
+     "gstRate": 5
+    },
+    {
+     "name": "Hookah Mint",
+     "variant": null,
+     "qty": 3,
+     "rate": 99999,
+     "amount": 299997,
+     "gstRate": 18
+    },
+    {
+     "name": "Plain Water",
+     "variant": null,
+     "qty": 9,
+     "rate": 2000,
+     "amount": 18000,
+     "gstRate": 0
+    }
+   ],
+   "payments": [
+    {
+     "method": "cash",
+     "amount": 764000,
+     "reference": null,
+     "by": "Gold gold",
+     "at": "2026-09-17T10:30:00.000Z"
+    }
+   ],
+   "refunds": [
+    {
+     "method": "cash",
+     "amount": 12345,
+     "reason": "Cold food",
+     "by": "Gold gold",
+     "at": "2026-09-17T10:30:00.000Z"
+    }
+   ]
+  },
+  {
+   "invoice": "GOLD/2627/000005",
+   "invoiceNumber": "GOLD/2627/000005",
+   "status": "paid",
+   "table": "G5",
+   "businessDate": "2026-09-17",
+   "issuedAt": "2026-09-17T09:05:00.000Z",
+   "date": "17-09-2026",
+   "time": "14:35",
+   "issuedBy": "Gold gold",
+   "restaurant": {
+    "name": "Golden Thali House",
+    "address": "9 Civil Lines, Jaipur 302006",
+    "gstin": "08GOLDN0000G1Z0",
+    "fssai": "00000000000000"
+   },
+   "discountKind": null,
+   "discountValue": null,
+   "subtotal": 2000,
+   "discount": 0,
+   "taxable": 2000,
+   "cgst": 0,
+   "sgst": 0,
+   "roundOff": 0,
+   "total": 2000,
+   "paid": 2000,
+   "refunded": 0,
+   "balance": 0,
+   "voidReason": null,
+   "isTest": false,
+   "taxes": [
+    {
+     "rate": 0,
+     "taxable": 2000,
+     "cgst": 0,
+     "sgst": 0
+    }
+   ],
+   "lines": [
+    {
+     "name": "Plain Water",
+     "variant": null,
+     "qty": 1,
+     "rate": 2000,
+     "amount": 2000,
+     "gstRate": 0
+    }
+   ],
+   "payments": [
+    {
+     "method": "upi",
+     "amount": 2000,
+     "reference": null,
+     "by": "Gold gold",
+     "at": "2026-09-17T10:30:00.000Z"
+    }
+   ],
+   "refunds": []
+  },
+  {
+   "invoice": "GOLD/2627/000006",
+   "invoiceNumber": "GOLD/2627/000006",
+   "status": "paid",
+   "table": "G6",
+   "businessDate": "2026-09-17",
+   "issuedAt": "2026-09-17T10:10:00.000Z",
+   "date": "17-09-2026",
+   "time": "15:40",
+   "issuedBy": "Gold gold",
+   "restaurant": {
+    "name": "Golden Thali House",
+    "address": "9 Civil Lines, Jaipur 302006",
+    "gstin": "08GOLDN0000G1Z0",
+    "fssai": "00000000000000"
+   },
+   "discountKind": "amount",
+   "discountValue": 7700,
+   "subtotal": 7777,
+   "discount": 7700,
+   "taxable": 77,
+   "cgst": 5,
+   "sgst": 5,
+   "roundOff": 13,
+   "total": 100,
+   "paid": 100,
+   "refunded": 0,
+   "balance": 0,
+   "voidReason": null,
+   "isTest": false,
+   "taxes": [
+    {
+     "rate": 12,
+     "taxable": 77,
+     "cgst": 5,
+     "sgst": 5
+    }
+   ],
+   "lines": [
+    {
+     "name": "Packaged Juice",
+     "variant": null,
+     "qty": 1,
+     "rate": 7777,
+     "amount": 7777,
+     "gstRate": 12
+    }
+   ],
+   "payments": [
+    {
+     "method": "cash",
+     "amount": 100,
+     "reference": null,
+     "by": "Gold gold",
+     "at": "2026-09-17T10:30:00.000Z"
+    }
+   ],
+   "refunds": []
+  }
+ ],
+ "previews": [
+  {
+   "subtotal": 120045,
+   "discount": 0,
+   "taxable": 120045,
+   "cgst": 5637,
+   "sgst": 5637,
+   "roundOff": -19,
+   "total": 131300,
+   "lines": [
+    {
+     "name": "Plain Water",
+     "variant": null,
+     "qty": 2,
+     "rate": 2000,
+     "amount": 4000,
+     "gstRate": 0,
+     "discount": 0,
+     "taxable": 4000
+    },
+    {
+     "name": "Veg Thali",
+     "variant": null,
+     "qty": 3,
+     "rate": 23456,
+     "amount": 70368,
+     "gstRate": 5,
+     "discount": 0,
+     "taxable": 70368
+    },
+    {
+     "name": "Packaged Juice",
+     "variant": null,
+     "qty": 1,
+     "rate": 7777,
+     "amount": 7777,
+     "gstRate": 12,
+     "discount": 0,
+     "taxable": 7777
+    },
+    {
+     "name": "Mocktail",
+     "variant": null,
+     "qty": 2,
+     "rate": 18950,
+     "amount": 37900,
+     "gstRate": 18,
+     "discount": 0,
+     "taxable": 37900
+    }
+   ],
+   "taxes": [
+    {
+     "rate": 0,
+     "taxable": 4000,
+     "cgst": 0,
+     "sgst": 0
+    },
+    {
+     "rate": 5,
+     "taxable": 70368,
+     "cgst": 1759,
+     "sgst": 1759
+    },
+    {
+     "rate": 12,
+     "taxable": 7777,
+     "cgst": 467,
+     "sgst": 467
+    },
+    {
+     "rate": 18,
+     "taxable": 37900,
+     "cgst": 3411,
+     "sgst": 3411
+    }
+   ]
+  },
+  {
+   "subtotal": 187328,
+   "discount": 13113,
+   "taxable": 174215,
+   "cgst": 11160,
+   "sgst": 11160,
+   "roundOff": -35,
+   "total": 196500,
+   "lines": [
+    {
+     "name": "Paneer Lababdar",
+     "variant": null,
+     "qty": 2,
+     "rate": 31999,
+     "amount": 63998,
+     "gstRate": 5,
+     "discount": 4480,
+     "taxable": 59518
+    },
+    {
+     "name": "Hookah Mint",
+     "variant": null,
+     "qty": 1,
+     "rate": 99999,
+     "amount": 99999,
+     "gstRate": 18,
+     "discount": 7000,
+     "taxable": 92999
+    },
+    {
+     "name": "Packaged Juice",
+     "variant": null,
+     "qty": 3,
+     "rate": 7777,
+     "amount": 23331,
+     "gstRate": 12,
+     "discount": 1633,
+     "taxable": 21698
+    }
+   ],
+   "taxes": [
+    {
+     "rate": 5,
+     "taxable": 59518,
+     "cgst": 1488,
+     "sgst": 1488
+    },
+    {
+     "rate": 12,
+     "taxable": 21698,
+     "cgst": 1302,
+     "sgst": 1302
+    },
+    {
+     "rate": 18,
+     "taxable": 92999,
+     "cgst": 8370,
+     "sgst": 8370
+    }
+   ]
+  },
+  {
+   "subtotal": 42406,
+   "discount": 1234,
+   "taxable": 41172,
+   "cgst": 2225,
+   "sgst": 2225,
+   "roundOff": -22,
+   "total": 45600,
+   "lines": [
+    {
+     "name": "Veg Thali",
+     "variant": null,
+     "qty": 1,
+     "rate": 23456,
+     "amount": 23456,
+     "gstRate": 5,
+     "discount": 683,
+     "taxable": 22773
+    },
+    {
+     "name": "Mocktail",
+     "variant": null,
+     "qty": 1,
+     "rate": 18950,
+     "amount": 18950,
+     "gstRate": 18,
+     "discount": 551,
+     "taxable": 18399
+    }
+   ],
+   "taxes": [
+    {
+     "rate": 5,
+     "taxable": 22773,
+     "cgst": 569,
+     "sgst": 569
+    },
+    {
+     "rate": 18,
+     "taxable": 18399,
+     "cgst": 1656,
+     "sgst": 1656
+    }
+   ]
+  },
+  {
+   "subtotal": 800006,
+   "discount": 104001,
+   "taxable": 696005,
+   "cgst": 33974,
+   "sgst": 33974,
+   "roundOff": 47,
+   "total": 764000,
+   "lines": [
+    {
+     "name": "Veg Thali",
+     "variant": null,
+     "qty": 11,
+     "rate": 23456,
+     "amount": 258016,
+     "gstRate": 5,
+     "discount": 33542,
+     "taxable": 224474
+    },
+    {
+     "name": "Paneer Lababdar",
+     "variant": null,
+     "qty": 7,
+     "rate": 31999,
+     "amount": 223993,
+     "gstRate": 5,
+     "discount": 29119,
+     "taxable": 194874
+    },
+    {
+     "name": "Hookah Mint",
+     "variant": null,
+     "qty": 3,
+     "rate": 99999,
+     "amount": 299997,
+     "gstRate": 18,
+     "discount": 39000,
+     "taxable": 260997
+    },
+    {
+     "name": "Plain Water",
+     "variant": null,
+     "qty": 9,
+     "rate": 2000,
+     "amount": 18000,
+     "gstRate": 0,
+     "discount": 2340,
+     "taxable": 15660
+    }
+   ],
+   "taxes": [
+    {
+     "rate": 0,
+     "taxable": 15660,
+     "cgst": 0,
+     "sgst": 0
+    },
+    {
+     "rate": 5,
+     "taxable": 419348,
+     "cgst": 10484,
+     "sgst": 10484
+    },
+    {
+     "rate": 18,
+     "taxable": 260997,
+     "cgst": 23490,
+     "sgst": 23490
+    }
+   ]
+  },
+  {
+   "subtotal": 2000,
+   "discount": 0,
+   "taxable": 2000,
+   "cgst": 0,
+   "sgst": 0,
+   "roundOff": 0,
+   "total": 2000,
+   "lines": [
+    {
+     "name": "Plain Water",
+     "variant": null,
+     "qty": 1,
+     "rate": 2000,
+     "amount": 2000,
+     "gstRate": 0,
+     "discount": 0,
+     "taxable": 2000
+    }
+   ],
+   "taxes": [
+    {
+     "rate": 0,
+     "taxable": 2000,
+     "cgst": 0,
+     "sgst": 0
+    }
+   ]
+  },
+  {
+   "subtotal": 7777,
+   "discount": 7700,
+   "taxable": 77,
+   "cgst": 5,
+   "sgst": 5,
+   "roundOff": 13,
+   "total": 100,
+   "lines": [
+    {
+     "name": "Packaged Juice",
+     "variant": null,
+     "qty": 1,
+     "rate": 7777,
+     "amount": 7777,
+     "gstRate": 12,
+     "discount": 7700,
+     "taxable": 77
+    }
+   ],
+   "taxes": [
+    {
+     "rate": 12,
+     "taxable": 77,
+     "cgst": 5,
+     "sgst": 5
+    }
+   ]
+  }
+ ],
+ "receipts": [
+  "e951ceac8d92da8fdef35b49681218fba1507f8ccadaccdfd6dfc27461743033",
+  "039df5d15d657d856dfcd382229e7d5c5670d96ade93a91b1999c0d71f02351b",
+  "4806dd0fd18425e156bf8a7128d7791bef253caac377f17bca87bcbb020e5348",
+  "6eba74d23ef76a243c2bb9a768492577dcc65557c331afd3bbf14af734bfa736",
+  "bb52c146426712efb6bb8d3f5faf9174206f61fa4f6ab81e444cb2a5604c7f32",
+  "50cf5b64370af151423ed9f128481465adf118c60a5ad7ac0445ac3c12f2baea"
+ ],
+ "printed": [
+  [
+   "               Golden Thali House",
+   "          9 Civil Lines, Jaipur 302006",
+   "             GSTIN: 08GOLDN0000G1Z0",
+   "             FSSAI: 00000000000000",
+   "                  TAX INVOICE",
+   "------------------------------------------------",
+   "Invoice: GOLD/2627/000001               Table G1",
+   "17-09-2026                                 11:31",
+   "================================================",
+   "Item                   Qty      Rate      Amount",
+   "------------------------------------------------",
+   "Plain Water              2     20.00       40.00",
+   "Veg Thali                3    234.56      703.68",
+   "Packaged Juice           1     77.77       77.77",
+   "Mocktail                 2    189.50      379.00",
+   "------------------------------------------------",
+   "Subtotal                                1,200.45",
+   "CGST 0%                                     0.00",
+   "SGST 0%                                     0.00",
+   "CGST 2.5%                                  17.59",
+   "SGST 2.5%                                  17.59",
+   "CGST 6%                                     4.67",
+   "SGST 6%                                     4.67",
+   "CGST 9%                                    34.11",
+   "SGST 9%                                    34.11",
+   "Round off                                  -0.19",
+   "================================================",
+   "TOTAL                               Rs. 1,313.00",
+   "================================================",
+   "",
+   "         Thank you. Please visit again."
+  ],
+  [
+   "               Golden Thali House",
+   "          9 Civil Lines, Jaipur 302006",
+   "             GSTIN: 08GOLDN0000G1Z0",
+   "             FSSAI: 00000000000000",
+   "                  TAX INVOICE",
+   "------------------------------------------------",
+   "Invoice: GOLD/2627/000002               Table G2",
+   "17-09-2026                                 12:12",
+   "================================================",
+   "Item                   Qty      Rate      Amount",
+   "------------------------------------------------",
+   "Paneer Lababdar          2    319.99      639.98",
+   "Hookah Mint              1    999.99      999.99",
+   "Packaged Juice           3     77.77      233.31",
+   "------------------------------------------------",
+   "Subtotal                                1,873.28",
+   "Discount 7%                              -131.13",
+   "CGST 2.5%                                  14.88",
+   "SGST 2.5%                                  14.88",
+   "CGST 6%                                    13.02",
+   "SGST 6%                                    13.02",
+   "CGST 9%                                    83.70",
+   "SGST 9%                                    83.70",
+   "Round off                                  -0.35",
+   "================================================",
+   "TOTAL                               Rs. 1,965.00",
+   "================================================",
+   "",
+   "         Thank you. Please visit again."
+  ],
+  [
+   "               Golden Thali House",
+   "          9 Civil Lines, Jaipur 302006",
+   "             GSTIN: 08GOLDN0000G1Z0",
+   "             FSSAI: 00000000000000",
+   "                  TAX INVOICE",
+   "------------------------------------------------",
+   "Invoice: GOLD/2627/000003               Table G3",
+   "17-09-2026                                 12:43",
+   "================================================",
+   "Item                   Qty      Rate      Amount",
+   "------------------------------------------------",
+   "Veg Thali                1    234.56      234.56",
+   "Mocktail                 1    189.50      189.50",
+   "------------------------------------------------",
+   "Subtotal                                  424.06",
+   "Discount                                  -12.34",
+   "CGST 2.5%                                   5.69",
+   "SGST 2.5%                                   5.69",
+   "CGST 9%                                    16.56",
+   "SGST 9%                                    16.56",
+   "Round off                                  -0.22",
+   "================================================",
+   "TOTAL                                 Rs. 456.00",
+   "================================================",
+   "",
+   "         Thank you. Please visit again."
+  ],
+  [
+   "               Golden Thali House",
+   "          9 Civil Lines, Jaipur 302006",
+   "             GSTIN: 08GOLDN0000G1Z0",
+   "             FSSAI: 00000000000000",
+   "                  TAX INVOICE",
+   "------------------------------------------------",
+   "Invoice: GOLD/2627/000004               Table G4",
+   "17-09-2026                                 13:50",
+   "================================================",
+   "Item                   Qty      Rate      Amount",
+   "------------------------------------------------",
+   "Veg Thali               11    234.56    2,580.16",
+   "Paneer Lababdar          7    319.99    2,239.93",
+   "Hookah Mint              3    999.99    2,999.97",
+   "Plain Water              9     20.00      180.00",
+   "------------------------------------------------",
+   "Subtotal                                8,000.06",
+   "Discount 13%                           -1,040.01",
+   "CGST 0%                                     0.00",
+   "SGST 0%                                     0.00",
+   "CGST 2.5%                                 104.84",
+   "SGST 2.5%                                 104.84",
+   "CGST 9%                                   234.90",
+   "SGST 9%                                   234.90",
+   "Round off                                   0.47",
+   "================================================",
+   "TOTAL                               Rs. 7,640.00",
+   "================================================",
+   "",
+   "         Thank you. Please visit again."
+  ],
+  [
+   "               Golden Thali House",
+   "          9 Civil Lines, Jaipur 302006",
+   "             GSTIN: 08GOLDN0000G1Z0",
+   "             FSSAI: 00000000000000",
+   "                  TAX INVOICE",
+   "------------------------------------------------",
+   "Invoice: GOLD/2627/000005               Table G5",
+   "17-09-2026                                 14:35",
+   "================================================",
+   "Item                   Qty      Rate      Amount",
+   "------------------------------------------------",
+   "Plain Water              1     20.00       20.00",
+   "------------------------------------------------",
+   "Subtotal                                   20.00",
+   "CGST 0%                                     0.00",
+   "SGST 0%                                     0.00",
+   "================================================",
+   "TOTAL                                  Rs. 20.00",
+   "================================================",
+   "",
+   "         Thank you. Please visit again."
+  ],
+  [
+   "               Golden Thali House",
+   "          9 Civil Lines, Jaipur 302006",
+   "             GSTIN: 08GOLDN0000G1Z0",
+   "             FSSAI: 00000000000000",
+   "                  TAX INVOICE",
+   "------------------------------------------------",
+   "Invoice: GOLD/2627/000006               Table G6",
+   "17-09-2026                                 15:40",
+   "================================================",
+   "Item                   Qty      Rate      Amount",
+   "------------------------------------------------",
+   "Packaged Juice           1     77.77       77.77",
+   "------------------------------------------------",
+   "Subtotal                                   77.77",
+   "Discount                                  -77.00",
+   "CGST 6%                                     0.05",
+   "SGST 6%                                     0.05",
+   "Round off                                   0.13",
+   "================================================",
+   "TOTAL                                   Rs. 1.00",
+   "================================================",
+   "",
+   "         Thank you. Please visit again."
+  ]
+ ],
+ "list": [
+  {
+   "invoice": "GOLD/2627/000006",
+   "status": "paid",
+   "total": 100,
+   "paid": 100,
+   "businessDate": "2026-09-17",
+   "table": "G6",
+   "issuedAt": "2026-09-17T10:10:00.000Z"
+  },
+  {
+   "invoice": "GOLD/2627/000005",
+   "status": "paid",
+   "total": 2000,
+   "paid": 2000,
+   "businessDate": "2026-09-17",
+   "table": "G5",
+   "issuedAt": "2026-09-17T09:05:00.000Z"
+  },
+  {
+   "invoice": "GOLD/2627/000004",
+   "status": "paid",
+   "total": 764000,
+   "paid": 764000,
+   "businessDate": "2026-09-17",
+   "table": "G4",
+   "issuedAt": "2026-09-17T08:20:00.000Z"
+  },
+  {
+   "invoice": "GOLD/2627/000003",
+   "status": "void",
+   "total": 45600,
+   "paid": 0,
+   "businessDate": "2026-09-17",
+   "table": "G3",
+   "issuedAt": "2026-09-17T07:13:00.000Z"
+  },
+  {
+   "invoice": "GOLD/2627/000002",
+   "status": "paid",
+   "total": 196500,
+   "paid": 196500,
+   "businessDate": "2026-09-17",
+   "table": "G2",
+   "issuedAt": "2026-09-17T06:42:00.000Z"
+  },
+  {
+   "invoice": "GOLD/2627/000001",
+   "status": "paid",
+   "total": 131300,
+   "paid": 131300,
+   "businessDate": "2026-09-17",
+   "table": "G1",
+   "issuedAt": "2026-09-17T06:01:00.000Z"
+  }
+ ],
+ "daily": {
+  "from": "2026-09-17",
+  "to": "2026-09-17",
+  "days": [
+   {
+    "date": "2026-09-17",
+    "bills": 5,
+    "subtotal": 1117156,
+    "discount": 124814,
+    "taxable": 992342,
+    "cgst": 50776,
+    "sgst": 50776,
+    "roundOff": 6,
+    "total": 1093900,
+    "refunds": 12345,
+    "net": 1081555
+   }
+  ],
+  "totals": {
+   "bills": 5,
+   "subtotal": 1117156,
+   "discount": 124814,
+   "taxable": 992342,
+   "cgst": 50776,
+   "sgst": 50776,
+   "roundOff": 6,
+   "total": 1093900,
+   "refunds": 12345,
+   "net": 1081555
+  },
+  "topItems": [
+   {
+    "name": "Veg Thali",
+    "quantity": 14,
+    "amount": 294842
+   },
+   {
+    "name": "Plain Water",
+    "quantity": 12,
+    "amount": 21660
+   },
+   {
+    "name": "Paneer Lababdar",
+    "quantity": 9,
+    "amount": 254392
+   },
+   {
+    "name": "Packaged Juice",
+    "quantity": 5,
+    "amount": 29552
+   },
+   {
+    "name": "Hookah Mint",
+    "quantity": 4,
+    "amount": 353996
+   },
+   {
+    "name": "Mocktail",
+    "quantity": 2,
+    "amount": 37900
+   }
+  ],
+  "paymentMix": {
+   "cash": 883055,
+   "card": 50000,
+   "upi": 148500
+  },
+  "taxTotals": [
+   {
+    "rate": 0,
+    "taxable": 21660,
+    "cgst": 0,
+    "sgst": 0
+   },
+   {
+    "rate": 5,
+    "taxable": 549234,
+    "cgst": 13731,
+    "sgst": 13731
+   },
+   {
+    "rate": 12,
+    "taxable": 29552,
+    "cgst": 1774,
+    "sgst": 1774
+   },
+   {
+    "rate": 18,
+    "taxable": 391896,
+    "cgst": 35271,
+    "sgst": 35271
+   }
+  ]
+ },
+ "summary": {
+  "date": "2026-09-17",
+  "weekday": "Thursday",
+  "sales": {
+   "bills": 5,
+   "gross": 1093900,
+   "net": 1081555,
+   "discounts": 124814,
+   "refunds": 12345,
+   "tax": 101552,
+   "averageBill": 218780
+  },
+  "lastWeek": {
+   "date": "2026-09-10",
+   "net": 0,
+   "changePercent": null
+  },
+  "paymentMix": {
+   "cash": 883055,
+   "card": 50000,
+   "upi": 148500
+  },
+  "topItems": [
+   {
+    "name": "Veg Thali",
+    "quantity": 14,
+    "amount": 294842
+   },
+   {
+    "name": "Plain Water",
+    "quantity": 12,
+    "amount": 21660
+   },
+   {
+    "name": "Paneer Lababdar",
+    "quantity": 9,
+    "amount": 254392
+   }
+  ],
+  "voids": {
+   "count": 1,
+   "amount": 45600
+  },
+  "unpaid": {
+   "count": 0,
+   "amount": 0
+  },
+  "cancelledItems": 0,
+  "cashDifference": 0,
+  "qrOrders": {
+   "accepted": 0,
+   "rejected": 0,
+   "pending": 0
+  },
+  "refusedActions": 0,
+  "outOfStock": [],
+  "highlights": [
+   "Net sales ₹10,815.55 from 5 bills. Average bill ₹2,187.80.",
+   "Top seller: Veg Thali (14 sold).",
+   "Discounts given: ₹1,248.14.",
+   "1 bill voided (₹456.00).",
+   "Refunds: ₹123.45.",
+   "A shift opened by Gold gold is still open."
+  ]
+ }
+}

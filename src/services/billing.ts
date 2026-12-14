@@ -1,7 +1,8 @@
 import type pg from 'pg';
 import { businessDate, financialYear } from '../core/clock.ts';
 import { AppError, conflict, forbidden, invalid, notFound } from '../core/errors.ts';
-import { computeBill, type Discount } from '../core/gst.ts';
+import { type Discount } from '../core/gst.ts';
+import { computeTaxBill, isTaxRegime, lineTaxClass, type TaxRegime } from '../core/tax.ts';
 import { formatPaise } from '../core/money.ts';
 import { pinLookup, verifyPin } from '../core/pin.ts';
 import { TOO_MANY_APPROVER_PINS, approverFailures } from '../core/limiter.ts';
@@ -110,7 +111,7 @@ function parseDiscount(v: unknown): Discount | null {
 
 async function billableLines(db: Db, orderId: string) {
   const r = await db.query(
-    `SELECT name, variant_name, addons_json, qty, unit_price_paise + addons_paise AS rate, gst_rate
+    `SELECT name, variant_name, addons_json, qty, unit_price_paise + addons_paise AS rate, gst_rate, tax_class
        FROM order_items WHERE order_id = $1 AND status <> 'cancelled' ORDER BY created_at, id`,
     [orderId],
   );
@@ -123,8 +124,26 @@ async function billableLines(db: Db, orderId: string) {
       rate: Number(x.rate),
       amount: Number(x.rate) * x.qty,
       gstRate: x.gst_rate as number,
+      taxClass: lineTaxClass(x.tax_class as string | null, x.gst_rate as number),
     };
   });
+}
+
+/** The restaurant's GST regime (src/core/tax.ts): regular charges GST; composition and unregistered do not. */
+export async function taxRegime(db: Db, restaurantId: string): Promise<TaxRegime> {
+  const r = (await db.query(`SELECT tax_regime FROM restaurants WHERE id = $1`, [restaurantId])).rows[0]?.tax_regime;
+  return isTaxRegime(r) ? r : 'regular';
+}
+
+/** Bill totals in the shape bills had before tax classes, plus the tax-class fields. */
+function billTotals(lines: Awaited<ReturnType<typeof billableLines>>, discount: Discount | null, regime: TaxRegime) {
+  const t = computeTaxBill(lines, discount, regime);
+  return {
+    subtotal: t.subtotal, discount: t.discount, taxable: t.taxable, cgst: t.cgst, sgst: t.sgst, roundOff: t.roundOff, total: t.total,
+    lines: t.lines,
+    taxes: t.taxes,
+    taxRegime: regime, vat: t.vat, vatTotals: t.vatTotals,
+  };
 }
 
 /** Totals for the bill summary before it is issued (nothing is saved). */
@@ -134,9 +153,12 @@ export async function previewBill(db: Db, s: OrderScope, tableId: string, body: 
   if (!order) throw conflict(`Table ${t.label} has no order to bill.`, 'no_order');
   const lines = await billableLines(db, order.id);
   const discount = parseDiscount(body.discount);
-  const totals = computeBill(lines, discount);
+  const totals = billTotals(lines, discount, await taxRegime(db, s.restaurantId));
   if (discount?.type === 'amount' && discount.value > totals.subtotal) throw invalid({ discount: `The discount cannot be more than the subtotal of ${formatPaise(totals.subtotal)}.` });
-  return { ...totals, lines: lines.map((l, i) => ({ ...l, discount: totals.lines[i].discount, taxable: totals.lines[i].taxable })) };
+  return {
+    ...totals,
+    lines: lines.map((l, i) => ({ ...l, taxClass: l.taxClass.code, discount: totals.lines[i].discount, taxable: totals.lines[i].taxable })),
+  };
 }
 
 /**
@@ -155,7 +177,8 @@ export async function issueBill(db: Db, s: OrderScope, tableId: string, body: Re
   const ticket = await sendPending(db, s, t, order.id); // unsent items go to the kitchen first
   const lines = await billableLines(db, order.id);
   if (!lines.length) throw conflict(`Table ${t.label} has no items to bill.`, 'no_items');
-  const totals = computeBill(lines, discount);
+  const regime = await taxRegime(db, s.restaurantId);
+  const totals = billTotals(lines, discount, regime);
   if (discount?.type === 'amount' && discount.value > totals.subtotal) {
     throw invalid({ discount: `The discount cannot be more than the subtotal of ${formatPaise(totals.subtotal)}.` });
   }
@@ -175,19 +198,22 @@ export async function issueBill(db: Db, s: OrderScope, tableId: string, body: Re
   const invoice = opts.test ? `TEST-${String(seq).padStart(6, '0')}` : `${code}/${fy}/${String(seq).padStart(6, '0')}`;
   const b = await db.query(
     `INSERT INTO bills(restaurant_id, outlet_id, order_id, table_id, invoice_no, fy, seq, business_date, discount_kind, discount_value,
-                       subtotal_paise, discount_paise, taxable_paise, cgst_paise, sgst_paise, round_off_paise, total_paise, created_by, created_at, is_test)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
+                       subtotal_paise, discount_paise, taxable_paise, cgst_paise, sgst_paise, round_off_paise, total_paise, created_by, created_at, is_test,
+                       tax_regime, vat_paise)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) RETURNING id`,
     [s.restaurantId, s.outletId, order.id, t.id, invoice, fy, seq, businessDate(s.now), discount?.type ?? null, discount?.value ?? null,
-      totals.subtotal, totals.discount, totals.taxable, totals.cgst, totals.sgst, totals.roundOff, totals.total, s.staffId, s.now, Boolean(opts.test)],
+      totals.subtotal, totals.discount, totals.taxable, totals.cgst, totals.sgst, totals.roundOff, totals.total, s.staffId, s.now, Boolean(opts.test),
+      regime, totals.vat],
   );
   const billId = b.rows[0].id as string;
   for (const [i, l] of lines.entries()) {
     const tl = totals.lines[i];
     await db.query(
       `INSERT INTO bill_lines(restaurant_id, outlet_id, bill_id, position, name, variant_name, qty, rate_paise, amount_paise, discount_paise,
-                              taxable_paise, gst_rate, cgst_paise, sgst_paise)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-      [s.restaurantId, s.outletId, billId, i, l.name, l.variant, l.qty, l.rate, l.amount, tl.discount, tl.taxable, l.gstRate, tl.cgst, tl.sgst],
+                              taxable_paise, gst_rate, cgst_paise, sgst_paise, tax_class, vat_paise)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+      [s.restaurantId, s.outletId, billId, i, l.name, l.variant, l.qty, l.rate, l.amount, tl.discount, tl.taxable, l.gstRate, tl.cgst, tl.sgst,
+        l.taxClass.code, tl.vat],
     );
   }
   await db.query(`UPDATE orders SET status = 'billed', updated_at = now() WHERE id = $1`, [order.id]);
@@ -213,8 +239,20 @@ export async function readBill(db: Db, outletId: string, id: string) {
   const lines = (await db.query(`SELECT * FROM bill_lines WHERE bill_id = $1 ORDER BY position`, [id])).rows;
   const payments = (await db.query(`SELECT p.*, s.name AS staff_name FROM payments p LEFT JOIN staff s ON s.id = p.staff_id WHERE bill_id = $1 ORDER BY created_at, id`, [id])).rows;
   const refunds = (await db.query(`SELECT f.*, s.name AS staff_name FROM refunds f LEFT JOIN staff s ON s.id = f.staff_id WHERE bill_id = $1 ORDER BY created_at, id`, [id])).rows;
+  const regime: TaxRegime = isTaxRegime(b.tax_regime) ? b.tax_regime : 'regular';
   const byRate = new Map<number, { rate: number; taxable: number; cgst: number; sgst: number }>();
+  const vatByRate = new Map<number, { rate: number; taxable: number; vat: number }>();
   for (const l of lines) {
+    const c = lineTaxClass(l.tax_class, l.gst_rate);
+    if (c.kind === 'vat') {
+      const v = vatByRate.get(c.rateBp / 100) ?? { rate: c.rateBp / 100, taxable: 0, vat: 0 };
+      v.taxable += Number(l.taxable_paise);
+      v.vat += Number(l.vat_paise ?? 0);
+      vatByRate.set(v.rate, v);
+      continue;
+    }
+    // GST rows only on a regular restaurant's bill; exempt lines carry no tax row.
+    if (c.kind !== 'gst' || regime !== 'regular') continue;
     const t = byRate.get(l.gst_rate) ?? { rate: l.gst_rate, taxable: 0, cgst: 0, sgst: 0 };
     t.taxable += Number(l.taxable_paise);
     t.cgst += Number(l.cgst_paise);
@@ -254,9 +292,13 @@ export async function readBill(db: Db, outletId: string, id: string) {
     voidReason: b.void_reason as string | null,
     isTest: Boolean(b.is_test),
     taxes: [...byRate.values()].sort((a, c) => a.rate - c.rate),
+    taxRegime: regime,
+    vat: Number(b.vat_paise ?? 0),
+    vatTotals: [...vatByRate.values()].sort((a, c) => a.rate - c.rate),
     lines: lines.map((l) => ({
       name: l.name as string, variant: l.variant_name as string | null, qty: l.qty as number,
       rate: Number(l.rate_paise), amount: Number(l.amount_paise), gstRate: l.gst_rate as number,
+      taxClass: lineTaxClass(l.tax_class, l.gst_rate).code,
     })),
     payments: payments.map((p) => ({
       id: p.id as string, method: p.method as Method, amount: Number(p.amount_paise), reference: p.reference as string | null,

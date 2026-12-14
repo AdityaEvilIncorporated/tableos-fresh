@@ -49,7 +49,7 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 | 0.2 | Features screens | feat/features-screens | not started | | Uses the admin feature API from 0.1 |
 | 0.3 | Hub entitlement snapshot | feat/hub-entitlements | merged | unit 333, acceptance 98, e2e 69, hub 14, Windows job + snapshot tests | See below |
 | 0.4 | Basic level without tables | feat/basic-level | not started | | Also: skip automatic bill/KOT printing when printed_bill / printed_kitchen_ticket are off |
-| 0.5 | Tax-class model | feat/tax-classes | not started | | |
+| 0.5 | Tax-class model | feat/tax-classes | merged (PR #26) | unit 367, acceptance 98, e2e 69, hub 14 | See below; docs/features/tax-classes.md |
 | 0.6 | Signed hub auto-updater | feat/hub-updater | not started | | |
 
 ### 0.1 (feat/features-core)
@@ -69,6 +69,14 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 - Never refused at sync: rows the PC accepted offline that used a feature now off (discount, card payment, refund, shift, order note, cancel ticket) are applied and noted once per feature per batch as `feature.applied_after_off` in the outlet's activity log.
 - Tests: `src/shared/entitlements.test.ts` (signing, tamper, wrong key, production key check, expiry, skew, high water, Basic fallback, legacy, needs-internet), `src/hub/hub-entitlements-offline.test.ts` (no PostgreSQL, also on Windows: Automated level with every pack honoured offline 14 days with the PC clock 6 hours behind, warning, Basic after expiry with open bills paid, refund and shift close working, new shift refused, clock wound back, restart keeps the high-water mark, edited and wrong-outlet snapshots), `src/hub/hub-entitlements.test.ts` (cloud-connected, in the Windows job: level 5 + cafe/outlet/bar packs, connect needs the Windows app feature, signed snapshot matches `feature_snapshots`, no re-signing when unchanged, switch-off reaches the PC, a discounted card bill made offline syncs after both were switched off and is noted once, restore carries the snapshot, legacy PC until first sync).
 - Local run on a fresh PostgreSQL 16 database: typecheck clean, unit 333, acceptance 98, e2e 69, hub 14.
+
+### 0.5 (feat/tax-classes)
+- Engine `src/core/tax.ts`: classes `gst_0/5/12/18`, `exempt`, and (possible, not offered yet) `gst_<rate>_incl`, `vat_<bp>`, `vat_<bp>_incl`; GST regime `regular` / `composition` / `unregistered`. `computeBill` (src/core/gst.ts) runs through it unchanged. Design: docs/features/tax-classes.md.
+- Golden tests recorded from the GST-only code before the change: `src/core/tax-golden.test.ts`, `src/api/tax-golden.test.ts` (bills, invoice numbers, receipts byte for byte, reports).
+- Migrations: PG and SQLite `070_tax_classes.sql` (restaurants.tax_regime, tax_class on menu_items / order_items / bill_lines, bills.tax_regime, vat_paise). NULL class = GST at gst_rate; existing restaurants stay regular.
+- Setting: setup wizard (Not registered / Composition scheme) and `GET|PUT /api/admin/restaurants/:id/tax` (super admin, reason, audited). No control-center screen yet.
+- Tested on a level 5 bar with every pack, two outlets and four tills billing at once, then level 1; hub offline (also on Windows) and hub-to-cloud sync.
+- Ops: invoice counter checks in backups and integrity now skip setup-wizard TEST- bills (they made nightly backups red for a restaurant that printed its training bill before go-live).
 
 ## Fast onboarding (Part B)
 Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 items 3 and 4.
