@@ -95,8 +95,9 @@ describe.skipIf(!hasDb)('tax classes: GST, VAT, exempt, inclusive, composition a
   const setClass = (itemId: string, taxClass: string) =>
     getOwnerPool().query(`UPDATE menu_items SET tax_class = $2, gst_rate = $3 WHERE id = $1`, [itemId, taxClass, cls(taxClass).kind === 'gst' ? cls(taxClass).rateBp / 100 : 0]);
 
+  /** Bill the lines at a new table, or (label '') as an order without a table. */
   async function bill(api: Api, owner: Api, label: string, lines: [string, number][], ids: Record<string, string>, body: Record<string, unknown> = {}) {
-    const t = (await owner.post('/api/tables', { label })).body.table;
+    const t = label ? (await owner.post('/api/tables', { label })).body.table : (await owner.post('/api/counter-orders')).body.table;
     for (const [name, qty] of lines) {
       const r = await api.post(`/api/tables/${t.id}/items`, { menuItemId: ids[name], qty });
       expect(r.status, r.text).toBe(201);
@@ -328,12 +329,15 @@ describe.skipIf(!hasDb)('tax classes: GST, VAT, exempt, inclusive, composition a
     const r = await restaurant({ level: 1, businessType: 'dhaba' });
     await r.owner.post('/api/test/clock', { now: at('12:00') });
     const ids = await menu(r.owner, [['Dal Roti', 12000, 5, null], ['Lassi', 6000, 12, null], ['Water Bottle', 2000, null, 'exempt']]);
-    const b = await bill(r.owner, r.owner, 'D1', [['Dal Roti', 3], ['Lassi', 2], ['Water Bottle', 1]], ids);
+    // Tables are level 3: the smallest level takes orders without a table.
+    const t1 = (await r.owner.post('/api/tables', { label: 'D1' })).body.table;
+    expect((await r.owner.post(`/api/tables/${t1.id}/items`, { menuItemId: ids['Dal Roti'], qty: 1 })).body.error.code).toBe('plan_feature');
+    const b = await bill(r.owner, r.owner, '', [['Dal Roti', 3], ['Lassi', 2], ['Water Bottle', 1]], ids);
     expect(b).toMatchObject({ taxRegime: 'regular', subtotal: 50000, taxable: 50000, cgst: 900 + 720, sgst: 900 + 720, vat: 0, vatTotals: [] });
     expect(b.taxes).toEqual([{ rate: 5, taxable: 36000, cgst: 900, sgst: 900 }, { rate: 12, taxable: 12000, cgst: 720, sgst: 720 }]);
     expect(b.total).toBe(53200);
     // Discounts are level 2: the bill refuses one here.
-    const t = (await r.owner.post('/api/tables', { label: 'D2' })).body.table;
+    const t = (await r.owner.post('/api/counter-orders')).body.table;
     expect((await r.owner.post(`/api/tables/${t.id}/items`, { menuItemId: ids['Dal Roti'], qty: 1 })).status).toBe(201);
     const d = await r.owner.post(`/api/tables/${t.id}/bill`, { discount: { type: 'percent', value: 10 } });
     expect(d.status).toBe(403);

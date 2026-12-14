@@ -8,6 +8,7 @@ import { pinLookup, verifyPin } from '../core/pin.ts';
 import { TOO_MANY_APPROVER_PINS, approverFailures } from '../core/limiter.ts';
 import { billToDoc } from '../shared/bill-doc.ts';
 import { printDoc } from './printing.ts';
+import { PLACE_SQL, placeOf } from '../shared/place.ts';
 import { liveOrder, lockTable, sendPending, type OrderScope } from './orders.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
@@ -150,7 +151,7 @@ function billTotals(lines: Awaited<ReturnType<typeof billableLines>>, discount: 
 export async function previewBill(db: Db, s: OrderScope, tableId: string, body: Record<string, unknown>) {
   const t = await lockTable(db, s.outletId, tableId);
   const order = await liveOrder(db, t.id);
-  if (!order) throw conflict(`Table ${t.label} has no order to bill.`, 'no_order');
+  if (!order) throw conflict(`${placeOf(t.label)} has no order to bill.`, 'no_order');
   const lines = await billableLines(db, order.id);
   const discount = parseDiscount(body.discount);
   const totals = billTotals(lines, discount, await taxRegime(db, s.restaurantId));
@@ -168,15 +169,15 @@ export async function previewBill(db: Db, s: OrderScope, tableId: string, body: 
 export async function issueBill(db: Db, s: OrderScope, tableId: string, body: Record<string, unknown>, opts: { test?: boolean } = {}) {
   const t = await lockTable(db, s.outletId, tableId);
   const order = await liveOrder(db, t.id);
-  if (!order) throw conflict(`Table ${t.label} has no order to bill.`, 'no_order');
-  if (order.status === 'billed') throw conflict(`Table ${t.label} already has a bill issued.`, 'already_billed');
+  if (!order) throw conflict(`${placeOf(t.label)} has no order to bill.`, 'no_order');
+  if (order.status === 'billed') throw conflict(`${placeOf(t.label)} already has a bill issued.`, 'already_billed');
   const discount = parseDiscount(body.discount);
   let approvedBy: string | null = null;
   if (discount && discount.value > 0) approvedBy = await approval(db, s, body.approverPin, 'discount');
 
   const ticket = await sendPending(db, s, t, order.id); // unsent items go to the kitchen first
   const lines = await billableLines(db, order.id);
-  if (!lines.length) throw conflict(`Table ${t.label} has no items to bill.`, 'no_items');
+  if (!lines.length) throw conflict(`${placeOf(t.label)} has no items to bill.`, 'no_items');
   const regime = await taxRegime(db, s.restaurantId);
   const totals = billTotals(lines, discount, regime);
   if (discount?.type === 'amount' && discount.value > totals.subtotal) {
@@ -221,16 +222,17 @@ export async function issueBill(db: Db, s: OrderScope, tableId: string, body: Re
     await logApproval(db, s, { action: 'discount', refId: billId, amount: totals.discount, reason: typeof body.reason === 'string' ? body.reason.trim() || null : null, approvedBy });
   }
   const bill = await readBill(db, s.outletId, billId);
-  await printDoc(db, s, 'bill', billId, billToDoc(bill));
+  if (s.print?.bill !== false) await printDoc(db, s, 'bill', billId, billToDoc(bill));
   return { bill, ticket };
 }
 
 export async function readBill(db: Db, outletId: string, id: string) {
   if (!isUuid(id)) throw notFound('This bill does not exist. Open the table again to see its current bill.');
   const r = await db.query(
-    `SELECT b.*, t.label AS table_label, t.code AS table_code, r.name AS r_name, r.address AS r_address, r.gstin AS r_gstin, r.fssai AS r_fssai,
+    `SELECT b.*, ${PLACE_SQL()} AS table_label, t.code AS table_code, r.name AS r_name, r.address AS r_address, r.gstin AS r_gstin, r.fssai AS r_fssai,
             s.name AS created_by_name
-       FROM bills b JOIN tables t ON t.id = b.table_id JOIN restaurants r ON r.id = b.restaurant_id LEFT JOIN staff s ON s.id = b.created_by
+       FROM bills b JOIN tables t ON t.id = b.table_id JOIN orders o ON o.id = b.order_id JOIN restaurants r ON r.id = b.restaurant_id
+       LEFT JOIN staff s ON s.id = b.created_by
       WHERE b.id = $1 AND b.outlet_id = $2`,
     [id, outletId],
   );
@@ -408,8 +410,8 @@ export async function refundBill(db: Db, s: OrderScope, billId: string, body: Re
 /** Bills of the outlet, newest first (for the bills list and reprints). */
 export async function listBills(db: Db, outletId: string, opts: { date?: string; status?: string }) {
   const r = await db.query(
-    `SELECT b.id, b.invoice_no, b.status, b.total_paise, b.paid_paise, b.business_date, b.created_at, t.label
-       FROM bills b JOIN tables t ON t.id = b.table_id
+    `SELECT b.id, b.invoice_no, b.status, b.total_paise, b.paid_paise, b.business_date, b.created_at, ${PLACE_SQL()} AS label
+       FROM bills b JOIN tables t ON t.id = b.table_id JOIN orders o ON o.id = b.order_id
       WHERE b.outlet_id = $1 AND ($2::text IS NULL OR b.business_date = $2) AND ($3::text IS NULL OR b.status = $3)
       ORDER BY b.created_at DESC LIMIT 200`,
     [outletId, opts.date ?? null, opts.status ?? null],

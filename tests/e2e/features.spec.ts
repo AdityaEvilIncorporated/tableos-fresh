@@ -125,7 +125,10 @@ test('an owner at Level 1 sees bigger features hidden, asks for one, and support
   await ownerTill(owner, r);
   await owner.goto('/tables');
   const nav = owner.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('link', { name: 'Tables' })).toBeVisible();
+  // Without tables at Level 1, orders are taken by number on the Orders page.
+  await expect(owner).toHaveURL(/\/orders$/);
+  await expect(nav.getByRole('link', { name: 'Orders' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Tables' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Features' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Kitchen' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'QR orders' })).toHaveCount(0);

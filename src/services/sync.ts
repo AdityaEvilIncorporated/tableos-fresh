@@ -1,3 +1,4 @@
+import { ensureCounterSlots } from './counter.ts';
 import { planState } from './plans.ts';
 import { usesWhileOff, watchesUse, type OffUse } from './entitlements.ts';
 import type { FeatureState } from '../shared/features.ts';
@@ -67,6 +68,7 @@ export async function buildSnapshot(db: Db, outletId: string, terminalId: string
   const outlet = (await db.query(`SELECT * FROM outlets WHERE id = $1`, [outletId])).rows[0];
   const restaurant = await hubRestaurant(db, (await db.query(`SELECT * FROM restaurants WHERE id = $1`, [outlet.restaurant_id])).rows[0], now);
   const terminal = (await db.query(`SELECT id, restaurant_id, outlet_id, kind, name, token_hash, created_at FROM terminals WHERE id = $1`, [terminalId])).rows[0];
+  await ensureCounterSlots(db, outlet.restaurant_id, outletId);
   const rows: Snapshot['rows'] = {};
   for (const t of CATALOG_TABLES) rows[t] = await catalogRows(db, t, outletId, outlet.restaurant_id);
   for (const t of [...OPERATIONAL_TABLES, ...COUNTER_TABLES]) {
@@ -145,6 +147,8 @@ export async function applyPush(
   /** The outlet's features now: rows that used one which is off are still applied, and listed in offUses. */
   features: Record<string, FeatureState> | null = null,
 ) {
+  // Counter orders made offline sit on slots the cloud makes the same way (src/shared/counter.ts).
+  await ensureCounterSlots(db, hub.restaurantId, hub.outletId);
   let applied = 0;
   const offUses: OffUse[] = [];
   /** Shifts this batch closed, so the owner's day summary can be emailed. */

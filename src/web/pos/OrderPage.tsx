@@ -4,6 +4,7 @@ import { formatPaise, parseRupees } from '../../shared/money.ts';
 import { ApiError, del, get, patch, post, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 import type { TableRow } from './TablesPage.tsx';
+import { isOrderLabel } from '../../shared/place.ts';
 import { usePos } from './session.tsx';
 
 interface Price {
@@ -47,7 +48,7 @@ const KITCHEN_STATE: Record<'preparing' | 'ready' | 'served', { icon: string; la
   served: { icon: 'done_all', label: 'Served', chip: 'billed' },
 };
 interface OrderState {
-  table: { id: string; label: string; code: string; seats: number };
+  table: { id: string; label: string; code: string; seats: number; kind?: 'table' | 'counter'; orderNo?: number | null };
   status: 'free' | 'occupied' | 'billed';
   order: null | { id: string; status: string; items: Line[]; pendingCount: number; subtotalPaise: number; billId: string | null };
 }
@@ -72,7 +73,7 @@ export function OrderPage() {
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState<'move' | 'merge' | null>(null);
   const [billing, setBilling] = useState(false);
-  const { can } = usePos();
+  const { can, feature } = usePos();
 
   const load = useCallback(async () => {
     try {
@@ -146,7 +147,18 @@ export function OrderPage() {
 
   if (!state) return error ? <Banner kind="error">{error}</Banner> : <Loading />;
   const t = state.table;
+  const counter = t.kind === 'counter';
   const billed = state.status === 'billed';
+  const cancelEmpty = async () => {
+    setBusy(true);
+    try {
+      await post(`/api/counter-orders/${t.id}/cancel`);
+      nav('/orders');
+    } catch (e) {
+      setError(errorText(e, 'Could not cancel the order.'));
+      setBusy(false);
+    }
+  };
   const [chip, icon, label] = STATUS_CHIP[state.status];
 
   return (
@@ -154,10 +166,10 @@ export function OrderPage() {
       <section aria-label="Menu" className="stack">
         <div className="row toolbar">
           <div>
-            <Link to="/tables" className="back">
-              <Icon name="arrow_back" /> Tables
+            <Link to={counter ? '/orders' : '/tables'} className="back">
+              <Icon name="arrow_back" /> {counter ? 'Orders' : 'Tables'}
             </Link>
-            <h1 className="page-title">{t.label} · Order</h1>
+            <h1 className="page-title">{counter ? `Order ${t.label}` : `${t.label} · Order`}</h1>
           </div>
           <div className="field inline">
             <label htmlFor="menu-search">
@@ -202,7 +214,7 @@ export function OrderPage() {
       <aside className="card panel" aria-label="Order panel">
         <div className="row">
           <b className="panel-title">
-            {t.label} · {t.seats} seats
+            {counter ? `Order ${t.label}` : `${t.label} · ${t.seats} seats`}
           </b>
           <span className={`chip ${chip}`}>
             <Icon name={icon} />
@@ -243,8 +255,14 @@ export function OrderPage() {
             Bill <span className="kbd">F4</span>
           </button>
         ) : null}
+        {counter && state.order && !billed && !state.order.items.some((i) => i.status !== 'cancelled') ? (
+          <button type="button" className="btn" disabled={busy} onClick={() => void cancelEmpty()}>
+            <Icon name="close" />
+            Cancel empty order
+          </button>
+        ) : null}
         {billing ? <BillDialog tableId={t.id} label={t.label} onClose={() => setBilling(false)} onIssued={(billId) => nav(`/bills/${billId}`)} /> : null}
-        {state.order && !billed ? (
+        {state.order && !billed && !counter && feature('tables_move_and_merge').on ? (
           <div className="actions">
             <button type="button" className="btn" onClick={() => setMoving('move')}>
               <Icon name="swap_horiz" />
@@ -578,9 +596,9 @@ function BillDialog({ tableId, label, onClose, onIssued }: { tableId: string; la
 
   return (
     <div className="modal-backdrop">
-      <form className="modal stack" role="dialog" aria-modal="true" aria-label={`Bill table ${label}`} onSubmit={issue}>
+      <form className="modal stack" role="dialog" aria-modal="true" aria-label={`Bill ${isOrderLabel(label) ? 'order' : 'table'} ${label}`} onSubmit={issue}>
         <div className="row">
-          <h2 className="section-title">Bill table {label}</h2>
+          <h2 className="section-title">Bill {isOrderLabel(label) ? 'order' : 'table'} {label}</h2>
           <button type="button" className="btn" onClick={onClose}>
             <Icon name="close" /><span className="sr-only">Close</span> <span className="kbd">Esc</span>
           </button>

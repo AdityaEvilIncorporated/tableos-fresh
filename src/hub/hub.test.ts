@@ -129,6 +129,30 @@ describe.skipIf(!hasDb)('outlet hub', () => {
     expect(await on.syncStatus()).toBe(REPLACED);
   });
 
+  it('syncs a counter order (no table) made on the hub, keeping its order number and slot', async () => {
+    const h = await hub('restore');
+    const pc = local(h);
+    expect((await pc.post('/api/pos/switch-user', { pin: '1212' })).status).toBe(200);
+    const started = await pc.post('/api/counter-orders', {});
+    expect(started.status).toBe(201);
+    const order = started.body;
+    expect(order.table.label).toBe(`#${order.orderNo}`);
+    const coffee = (await pc.get('/api/menu')).body.categories[0].items[0];
+    expect((await pc.post(`/api/tables/${order.table.id}/items`, { menuItemId: coffee.id })).status).toBe(201);
+    const bill = (await pc.post(`/api/tables/${order.table.id}/bill`, {})).body.bill;
+    expect(bill.table).toBe(`#${order.orderNo}`);
+    expect((await pc.post(`/api/bills/${bill.id}/payments`, { method: 'upi' })).status).toBe(201);
+    await h.sync();
+    expect(await h.syncStatus()).toBe('All changes synced');
+    const cloudBill = (await owner.get(`/api/bills/${bill.id}`)).body.bill;
+    expect([cloudBill.invoice, cloudBill.table, cloudBill.status]).toEqual([bill.invoice, `#${order.orderNo}`, 'paid']);
+    const row = (await getOwnerPool().query(`SELECT o.order_no, t.kind FROM orders o JOIN tables t ON t.id = o.table_id WHERE o.id = $1`, [order.order.id])).rows[0];
+    expect(row).toEqual({ order_no: order.orderNo, kind: 'counter' });
+    // The cloud's own table list still shows only real tables.
+    const labels = (await owner.get('/api/tables')).body.tables.map((t: { label: string }) => t.label);
+    expect(labels.every((l: string) => !l.startsWith('~'))).toBe(true);
+  });
+
   it('prints KOTs to a network printer over TCP and records a refused connection', async () => {
     const got: Buffer[] = [];
     const printer = createServer((s) => s.on('data', (d) => got.push(d)));

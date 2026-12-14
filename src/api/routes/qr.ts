@@ -10,7 +10,7 @@ import type { AppEnv } from '../app.ts';
 import { operational, posOf, requirePos } from '../middleware/pos.ts';
 import { planWritable } from '../middleware/pos.ts';
 import { publicBaseUrl } from './admin.ts';
-import { scope } from './orders.ts';
+import { printScope, scope } from './orders.ts';
 import { requireFeature } from '../middleware/features.ts';
 
 const body = async (c: Context) => {
@@ -43,7 +43,7 @@ export function qrRoutes() {
     return c.json({ orders, waiting: status === 'pending' ? orders.length : undefined });
   });
   r.post('/qr-orders/:id/accept', requirePos('qr.decide'), operational, planWritable, async (c) => {
-    const s = scope(c);
+    const s = await printScope(c);
     const out = await withTenant(s, (db) => acceptQrOrder(db, s, c.req.param('id')));
     return c.json({ ...out.order, ticket: out.ticket, message: out.message });
   });

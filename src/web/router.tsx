@@ -16,6 +16,7 @@ const OwnerLogin = page(() => import('./auth/OwnerLogin.tsx'), 'OwnerLogin');
 const StaffPage = page(() => import('./pos/StaffPage.tsx'), 'StaffPage');
 const MenuPage = page(() => import('./pos/MenuPage.tsx'), 'MenuPage');
 const TablesPage = page(() => import('./pos/TablesPage.tsx'), 'TablesPage');
+const OrdersPage = page(() => import('./pos/OrdersPage.tsx'), 'OrdersPage');
 const OrderPage = page(() => import('./pos/OrderPage.tsx'), 'OrderPage');
 const BillPage = page(() => import('./pos/BillPage.tsx'), 'BillPage');
 const QrOrdersPage = page(() => import('./pos/QrOrdersPage.tsx'), 'QrOrdersPage');
@@ -77,7 +78,8 @@ function FeatureGate({ feature, children }: { feature: string; children: ReactNo
 
 const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly?: boolean; ownerChain?: boolean; feature?: string; ownerOnly?: boolean }[] = [
   { to: '/owner', label: 'Outlets', icon: 'storefront', ownerChain: true },
-  { to: '/tables', label: 'Tables', icon: 'table_restaurant' },
+  { to: '/tables', label: 'Tables', icon: 'table_restaurant', feature: 'tables_move_and_merge' },
+  { to: '/orders', label: 'Orders', icon: 'receipt_long', perm: 'orders.take' },
   { to: '/menu', label: 'Menu', icon: 'restaurant_menu' },
   { to: '/qr-orders', label: 'QR orders', icon: 'qr_code_2', perm: 'orders.take', feature: 'qr_menu_and_ordering' },
   { to: '/kds', label: 'Kitchen', icon: 'soup_kitchen', perm: 'kds.use', feature: 'kitchen_screen_and_stations' },
@@ -364,7 +366,7 @@ function PosNav() {
         <NavLink key={n.to} to={n.to}>
           <Icon name={n.icon} />
           {n.label}
-          {waiting > 0 && (n.to === '/tables' || n.to === '/qr-orders') ? (
+          {waiting > 0 && (n.to === '/tables' || n.to === '/orders' || n.to === '/qr-orders') ? (
             <span className="badge" aria-label={`${waiting} QR ${waiting === 1 ? 'order' : 'orders'} waiting`}>
               {waiting}
             </span>
@@ -442,6 +444,7 @@ function NotFound() {
 
 const POS_PAGES: [string, string, string][] = [
   ['/tables', 'Tables', 'Choose a table to take an order, send it to the kitchen or bill it.'],
+  ['/orders', 'Orders', 'Orders without a table: start one, send it to the kitchen and bill it.'],
   ['/menu', 'Menu', 'Categories, items, variants, add-ons and stock.'],
   ['/qr-orders', 'QR orders', 'Orders placed from table QR codes, waiting for you to accept or reject.'],
   ['/shift', 'Shift', 'Open and close the cash shift.'],
@@ -451,7 +454,7 @@ const POS_PAGES: [string, string, string][] = [
   ['/settings/printer', 'Printer', 'Virtual or network 80 mm ESC/POS printer.'],
 ];
 
-const BUILT = ['/staff', '/menu', '/tables', '/qr-orders', '/prints', '/settings/printer', '/shift', '/reports'];
+const BUILT = ['/staff', '/menu', '/tables', '/orders', '/qr-orders', '/prints', '/settings/printer', '/shift', '/reports'];
 
 export function AppRoutes() {
   return (
@@ -499,6 +502,7 @@ export function AppRoutes() {
         <Route path="/menu" element={<MenuPage />} />
         <Route path="/tables" element={<TablesPage />} />
         <Route path="/tables/:id" element={<OrderPage />} />
+        <Route path="/orders" element={<OrdersPage />} />
         <Route path="/qr-orders" element={<FeatureGate feature="qr_menu_and_ordering"><QrOrdersPage /></FeatureGate>} />
         <Route path="/bills/:id" element={<BillPage />} />
         <Route path="/prints" element={<PrintsPage />} />
