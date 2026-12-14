@@ -8,6 +8,19 @@ interface PosSession {
   refresh: () => Promise<void>;
   askPin: () => void;
   can: (p: string) => boolean;
+  /** Feature switches for this outlet (docs/features). Everything counts as on until the list has loaded. */
+  feature: (key: string) => { on: boolean; message: string };
+  features: PosFeature[] | null;
+}
+
+export interface PosFeature {
+  key: string;
+  name: string;
+  module: string;
+  built?: boolean;
+  on: boolean;
+  reason: string | null;
+  message?: string;
 }
 
 const Ctx = createContext<PosSession | null>(null);
@@ -19,6 +32,7 @@ export function PosSessionProvider({ children }: { children: (s: PosSession & { 
   const [me, setMe] = useState<Me | null>(null);
   const [needPin, setNeedPin] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
+  const [features, setFeatures] = useState<PosFeature[] | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -32,6 +46,9 @@ export function PosSessionProvider({ children }: { children: (s: PosSession & { 
         return;
       }
       setMe(m);
+      if (m.kind === 'staff') {
+        get<{ features: PosFeature[] }>('/api/features').then((f) => setFeatures(f.features), () => setFeatures(null));
+      }
       const noStaff = m.kind !== 'staff';
       setNeedPin(noStaff);
       setPinOpen(noStaff);
@@ -77,6 +94,11 @@ export function PosSessionProvider({ children }: { children: (s: PosSession & { 
     refresh,
     askPin: () => setPinOpen(true),
     can: (p) => !!me?.permissions.includes(p),
+    features,
+    feature: (key) => {
+      const f = features?.find((x) => x.key === key);
+      return { on: !f || f.on, message: f?.message ?? '' };
+    },
   };
   return <Ctx.Provider value={value}>{children({ ...value, pinOpen, closePin: () => !needPin && setPinOpen(false) })}</Ctx.Provider>;
 }

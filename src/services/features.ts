@@ -1,10 +1,13 @@
 import type pg from 'pg';
 import { AppError, conflict, invalid, notFound } from '../core/errors.ts';
 import {
-  BUSINESS_TYPES, FEATURES, LEVEL_NAMES, PACK_NAMES, entitled, explain, featureDef, isFeatureKey, resolveFeatures,
+  BUSINESS_TYPES, BUSINESS_TYPE_ADDS, FEATURES, LEVEL_NAMES, PACK_NAMES, entitled, packTitle, explain, featureDef, isFeatureKey, levelFeatures, resolveFeatures,
   type FeatureInputs, type FeatureState,
 } from '../shared/features.ts';
 import { recordAdminAudit, type AdminActor } from './admin-audit.ts';
+import { chargeProRata, dayStart, listPrice, lockPrice, nextCycleStart, restaurantPrice } from './pricing.ts';
+
+const listPriceOf = async (db: Db, key: string, at: Date) => (await listPrice(db, key, at)).monthlyPaise;
 
 type Db = Pick<pg.PoolClient, 'query'>;
 
@@ -53,6 +56,7 @@ export async function featureInputs(db: Db, s: FeatureScope, now: Date): Promise
   };
   const addons: string[] = row.addons;
   return {
+    businessType: row.business_type,
     level: row.level ?? null,
     planFeatures: row.level_id ? row.plan_features : null,
     grandfathered: addons.includes('grandfathered'),
@@ -62,7 +66,6 @@ export async function featureInputs(db: Db, s: FeatureScope, now: Date): Promise
     killed: row.killed,
     version: row.feature_version,
     levelId: row.level_id,
-    businessType: row.business_type,
   };
 }
 
@@ -80,7 +83,7 @@ export function assertOn(resolved: Record<string, FeatureState>, key: string, me
 export function featureList(resolved: Record<string, FeatureState>) {
   return FEATURES.map((f) => {
     const e = explain(resolved, f.key);
-    return { key: f.key, name: f.name, module: f.module, level: f.level, on: e.on, reason: e.reason, ...(e.on ? {} : { message: e.message }) };
+    return { key: f.key, name: f.name, module: f.module, level: f.level, built: f.built, on: e.on, reason: e.reason, ...(e.on ? {} : { message: e.message }) };
   });
 }
 
@@ -239,44 +242,61 @@ export async function clearOverride(db: Db, actor: AdminActor, restaurantId: str
 
 const ADDONS = () => [...Object.keys(PACK_NAMES), ...FEATURES.filter((f) => f.usageAddon).map((f) => f.key)];
 
-/** Add a pack (cafe, outlet, bar) or a usage add-on, recorded with who approved it. */
+/**
+ * Add a pack (cafe, outlet, bar) or a usage add-on, recorded with who approved it. The restaurant keeps the list price
+ * of today (live pricing); while a paid period runs, the rest of it is charged pro rata on the next invoice.
+ */
 export async function addAddon(db: Db, actor: AdminActor, restaurantId: string, body: Record<string, unknown>, now: Date) {
   const key = typeof body.addonKey === 'string' ? body.addonKey : '';
   if (!ADDONS().includes(key)) throw invalid({ addonKey: `Choose a pack or add-on: ${ADDONS().join(', ')}.` });
-  const paise = (v: unknown, field: string, fields: Record<string, string>) => {
-    if (v == null || v === '') return null;
-    const n = Number(v);
-    if (!Number.isInteger(n) || n < 0) fields[field] = 'Enter an amount in paise, 0 or more.';
-    return n;
-  };
-  const fields: Record<string, string> = {};
-  const monthly = paise(body.monthlyPaise, 'monthlyPaise', fields);
-  const rate = paise(body.usageRatePaise, 'usageRatePaise', fields);
-  const cap = body.usageCap == null || body.usageCap === '' ? null : Number(body.usageCap);
-  if (cap != null && (!Number.isInteger(cap) || cap < 1)) fields.usageCap = 'Use a whole number from 1, or leave empty.';
-  if (Object.keys(fields).length) throw invalid(fields);
+  return grantAddon(db, actor, restaurantId, key, now);
+}
+
+/** Give a restaurant a pack, an add-on or (after an accepted request) one feature as a paid extra. */
+export async function grantAddon(db: Db, actor: AdminActor, restaurantId: string, key: string, now: Date, price?: { monthlyPaise: number; reason: string }) {
   const open = await db.query(`SELECT 1 FROM restaurant_addons WHERE restaurant_id = $1 AND addon_key = $2 AND (ends_at IS NULL OR ends_at > $3)`, [restaurantId, key, now]);
   if (open.rowCount) throw conflict('This restaurant already has it.', 'addon_exists');
+  const name = addonName(key);
+  if (price) {
+    await db.query(
+      `INSERT INTO restaurant_prices(restaurant_id, item_key, kind, monthly_paise, effective_from, reason, created_by) VALUES ($1, $2, 'custom', $3, $4, $5, $6)`,
+      [restaurantId, key, price.monthlyPaise, dayStart(now), price.reason, actor.email],
+    );
+  } else {
+    await lockPrice(db, restaurantId, key, now, actor.email);
+  }
+  const p = await restaurantPrice(db, restaurantId, key, now);
   const r = await db.query(
     `INSERT INTO restaurant_addons(restaurant_id, addon_key, started_at, monthly_paise, usage_rate_paise, usage_cap, approved_by, approved_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $3) RETURNING id`,
-    [restaurantId, key, now, monthly, rate, cap, actor.email],
+    [restaurantId, key, now, p.monthlyPaise, p.usageRatePaise, p.usageCap, actor.email],
   );
+  const proRata = await chargeProRata(db, restaurantId, key, name, now, actor.email);
   await bump(db, restaurantId);
-  const name = key in PACK_NAMES ? `${PACK_NAMES[key as keyof typeof PACK_NAMES]} pack` : featureDef(key).name;
-  await recordAdminAudit(db, { actor, action: 'feature.addon_added', restaurantId, target: name, summary: `${name} added.`, details: { addonKey: key, monthlyPaise: monthly, usageRatePaise: rate, usageCap: cap }, at: now });
-  return { id: r.rows[0].id as string, addonKey: key };
+  await recordAdminAudit(db, {
+    actor, action: 'feature.addon_added', restaurantId, target: name, summary: `${name} added.`,
+    details: { addonKey: key, monthlyPaise: p.monthlyPaise, usageRatePaise: p.usageRatePaise, usageCap: p.usageCap, proRataPaise: proRata }, at: now,
+  });
+  return { id: r.rows[0].id as string, addonKey: key, monthlyPaise: p.monthlyPaise, proRataPaise: proRata };
 }
 
-/** End a pack or add-on now. The Grandfathered entitlement is ended the same way. */
-export async function endAddon(db: Db, actor: AdminActor, restaurantId: string, addonKey: string, now: Date) {
+export const addonName = (key: string) => (key in PACK_NAMES ? packTitle(key) : isFeatureKey(key) ? featureDef(key).name : key);
+
+/**
+ * End a pack or add-on. Removals take effect from the next billing cycle (the end of the paid period), or now when
+ * there is no paid period or `now` is asked for. The Grandfathered entitlement is ended the same way.
+ */
+export async function endAddon(db: Db, actor: AdminActor, restaurantId: string, addonKey: string, now: Date, opts: { immediately?: boolean } = {}) {
+  const at = opts.immediately ? now : await nextCycleStart(db, restaurantId, now);
   const r = await db.query(
-    `UPDATE restaurant_addons SET ends_at = $3 WHERE restaurant_id = $1 AND addon_key = $2 AND (ends_at IS NULL OR ends_at > $3) RETURNING id`,
-    [restaurantId, addonKey, now],
+    `UPDATE restaurant_addons SET ends_at = $3 WHERE restaurant_id = $1 AND addon_key = $2 AND (ends_at IS NULL OR ends_at > $4) RETURNING id`,
+    [restaurantId, addonKey, at, now],
   );
   if (!r.rowCount) throw notFound('This restaurant does not have it.', 'addon_not_found');
   await bump(db, restaurantId);
-  await recordAdminAudit(db, { actor, action: 'feature.addon_ended', restaurantId, target: addonKey, summary: `${addonKey} ended.`, details: { addonKey }, at: now });
+  const name = addonName(addonKey);
+  await recordAdminAudit(db, { actor, action: 'feature.addon_ended', restaurantId, target: name, summary: `${name} ends ${at.getTime() === now.getTime() ? 'now' : `on ${at.toISOString().slice(0, 10)}`}.`, details: { addonKey, endsAt: at.toISOString() }, at: now });
+  return { endsAt: at.toISOString() };
 }
 
 /** Level (1 to 5, or null for none) and business type, both editable by admins with an audit entry. */
@@ -302,6 +322,13 @@ export async function setLevel(db: Db, actor: AdminActor, restaurantId: string, 
   );
   const lv = levelId === undefined ? before.level_id : levelId;
   const name = lv ? LEVEL_NAMES[Number(lv.slice(6)) as 1] : 'no level';
+  if (lv && lv !== before.level_id) {
+    // A higher level mid-cycle is charged pro rata for the difference; the new level price is kept from today.
+    const was = before.level_id ? (await restaurantPrice(db, restaurantId, before.level_id, now)).monthlyPaise : 0;
+    await lockPrice(db, restaurantId, lv, now, actor.email);
+    const next = (await restaurantPrice(db, restaurantId, lv, now)).monthlyPaise;
+    if (next > was) await chargeProRata(db, restaurantId, lv, `Level ${name} (upgrade)`, now, actor.email, next - was);
+  }
   await recordAdminAudit(db, {
     actor, action: 'feature.level_changed', restaurantId, target: name,
     summary: `Level ${name}, business type ${(businessType === undefined ? before.business_type : businessType) ?? 'not set'}.`,
@@ -358,4 +385,183 @@ export async function adminFeatures(db: Db, s: FeatureScope, now: Date) {
 export async function killSwitches(db: Db) {
   const r = await db.query(`SELECT feature_key, killed, reason, changed_by, changed_at FROM feature_kill_switches ORDER BY feature_key`);
   return r.rows.map((k) => ({ featureKey: k.feature_key, killed: k.killed, reason: k.reason, changedBy: k.changed_by, changedAt: new Date(k.changed_at).toISOString() }));
+}
+
+// ---------- owner requests (spec section 7: request inbox) ----------
+
+export interface RequestView {
+  id: string;
+  restaurantId: string;
+  restaurantName?: string;
+  outletId: string | null;
+  featureKey: string;
+  featureName: string;
+  status: 'open' | 'quoted' | 'accepted' | 'declined' | 'done';
+  requestedBy: string;
+  note: string;
+  quoteMonthlyPaise: number | null;
+  quoteUsagePaise: number | null;
+  ownerApprovedAt: string | null;
+  ownerApprovedBy: string | null;
+  ownerApprovalHow: string | null;
+  proratedPaise: number | null;
+  declineNote: string | null;
+  createdAt: string;
+}
+
+const requestView = (r: Record<string, any>): RequestView => ({
+  id: r.id, restaurantId: r.restaurant_id, ...(r.restaurant_name ? { restaurantName: r.restaurant_name } : {}), outletId: r.outlet_id,
+  featureKey: r.feature_key, featureName: isFeatureKey(r.feature_key) ? featureDef(r.feature_key).name : r.feature_key, status: r.status,
+  requestedBy: r.requested_by, note: r.note,
+  quoteMonthlyPaise: r.quote_monthly_paise == null ? null : Number(r.quote_monthly_paise), quoteUsagePaise: r.quote_usage_paise == null ? null : Number(r.quote_usage_paise),
+  ownerApprovedAt: r.owner_approved_at ? new Date(r.owner_approved_at).toISOString() : null, ownerApprovedBy: r.owner_approved_by, ownerApprovalHow: r.owner_approval_how,
+  proratedPaise: r.prorated_paise == null ? null : Number(r.prorated_paise), declineNote: r.decline_note, createdAt: new Date(r.created_at).toISOString(),
+});
+
+/** An owner asks for a feature (runs as the app role, under row-level security). One open request per feature. */
+export async function createRequest(db: Db, s: { restaurantId: string; outletId: string }, by: string, body: Record<string, unknown>, now: Date) {
+  const key = checkKey(body.featureKey);
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  if (note.length > 1000) throw invalid({ note: 'Keep the note under 1000 characters.' });
+  const open = await db.query(`SELECT 1 FROM feature_requests WHERE restaurant_id = $1 AND feature_key = $2 AND status IN ('open', 'quoted', 'accepted')`, [s.restaurantId, key]);
+  if (open.rowCount) throw conflict(`You already asked for ${featureDef(key).name}. TableOS support will get back to you.`, 'request_open');
+  const outletId = featureDef(key).level === 'restaurant' ? null : s.outletId;
+  const r = await db.query(
+    `INSERT INTO feature_requests(restaurant_id, outlet_id, feature_key, requested_by, note, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING *`,
+    [s.restaurantId, outletId, key, by, note, now],
+  );
+  return requestView(r.rows[0]);
+}
+
+export async function myRequests(db: Db, restaurantId: string) {
+  const r = await db.query(`SELECT * FROM feature_requests WHERE restaurant_id = $1 ORDER BY created_at DESC LIMIT 100`, [restaurantId]);
+  return r.rows.map(requestView);
+}
+
+export async function listRequests(db: Db, status: string | undefined) {
+  const st = ['open', 'quoted', 'accepted', 'declined', 'done'].includes(status ?? '') ? status : null;
+  const r = await db.query(
+    `SELECT q.*, r.name AS restaurant_name FROM feature_requests q JOIN restaurants r ON r.id = q.restaurant_id
+      WHERE ($1::text IS NULL AND q.status IN ('open', 'quoted', 'accepted')) OR q.status = $1 ORDER BY q.created_at LIMIT 500`,
+    [st],
+  );
+  return r.rows.map(requestView);
+}
+
+const HOW = ['phone', 'whatsapp', 'email', 'in_person'] as const;
+
+/**
+ * Work a request: quote (monthly price and/or usage rate), record the owner's yes (who, how, when), switch it on
+ * (the feature becomes a paid extra at the quoted price, pro rata for the rest of the paid period), or decline.
+ */
+export async function actOnRequest(db: Db, actor: AdminActor, id: string, body: Record<string, unknown>, now: Date) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound('This request does not exist.', 'request_not_found');
+  const row = (await db.query(`SELECT * FROM feature_requests WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+  if (!row) throw notFound('This request does not exist.', 'request_not_found');
+  const req = requestView(row);
+  const name = req.featureName;
+  const action = body.action;
+  const done = (s: string) => ['declined', 'done'].includes(s);
+  if (done(req.status)) throw conflict(`This request is already ${req.status}.`, 'request_closed');
+  const save = async (sets: string, params: unknown[]) =>
+    requestView((await db.query(`UPDATE feature_requests SET ${sets}, updated_at = $2, decided_by = $3 WHERE id = $1 RETURNING *`, [id, now, actor.email, ...params])).rows[0]);
+  const audit = (what: string, details: Record<string, unknown>) =>
+    recordAdminAudit(db, { actor, action: `feature.request_${what}`, restaurantId: req.restaurantId, target: name, summary: `Request for ${name}: ${what}.`, details: { requestId: id, ...details }, at: now });
+
+  if (action === 'quote') {
+    const fields: Record<string, string> = {};
+    const m = body.monthlyPaise == null || body.monthlyPaise === '' ? null : Number(body.monthlyPaise);
+    const u = body.usagePaise == null || body.usagePaise === '' ? null : Number(body.usagePaise);
+    if (m != null && (!Number.isInteger(m) || m < 0)) fields.monthlyPaise = 'Enter an amount in paise, 0 or more.';
+    if (u != null && (!Number.isInteger(u) || u < 0)) fields.usagePaise = 'Enter an amount in paise, 0 or more.';
+    if (m == null && u == null) fields.monthlyPaise = 'Enter a monthly price or a usage rate (0 for free).';
+    if (Object.keys(fields).length) throw invalid(fields);
+    const out = await save(`status = 'quoted', quote_monthly_paise = $4, quote_usage_paise = $5`, [m, u]);
+    await audit('quoted', { monthlyPaise: m, usagePaise: u });
+    return out;
+  }
+  if (action === 'approve') {
+    if (req.status !== 'quoted') throw conflict('Quote a price first, then record the owner\'s approval.', 'not_quoted');
+    const fields: Record<string, string> = {};
+    const who = typeof body.approvedBy === 'string' ? body.approvedBy.trim() : '';
+    if (who.length < 2 || who.length > 100) fields.approvedBy = 'Write who said yes, like the owner\'s name.';
+    if (!HOW.includes(body.how as (typeof HOW)[number])) fields.how = 'Choose phone, WhatsApp, email or in person.';
+    const at = body.approvedAt ? new Date(String(body.approvedAt)) : now;
+    if (Number.isNaN(at.getTime()) || at > now) fields.approvedAt = 'Choose when the owner said yes (not in the future).';
+    if (Object.keys(fields).length) throw invalid(fields);
+    const out = await save(`status = 'accepted', owner_approved_at = $4, owner_approved_by = $5, owner_approval_how = $6`, [at, who, body.how]);
+    await audit('approved', { approvedBy: who, how: body.how, approvedAt: at.toISOString() });
+    return out;
+  }
+  if (action === 'switch_on') {
+    if (req.status !== 'accepted') throw conflict('Record the owner\'s approval first, then switch it on.', 'not_accepted');
+    const inputs = await featureInputs(db, { restaurantId: req.restaurantId, outletId: req.outletId }, now);
+    let prorated = 0;
+    if (!entitled(inputs, req.featureKey)) {
+      const g = await grantAddon(db, actor, req.restaurantId, req.featureKey, now, { monthlyPaise: req.quoteMonthlyPaise ?? 0, reason: `Quoted on request ${id.slice(0, 8)}` });
+      prorated = g.proRataPaise;
+    }
+    // Clear any switch-off so the feature is on where it was asked for.
+    await db.query(
+      `DELETE FROM feature_settings WHERE restaurant_id = $1 AND feature_key = $2 AND NOT enabled AND (outlet_id IS NULL OR outlet_id = $3)`,
+      [req.restaurantId, req.featureKey, req.outletId],
+    );
+    await bump(db, req.restaurantId);
+    const out = await save(`status = 'done', prorated_paise = $4`, [prorated]);
+    await audit('switched_on', { proRataPaise: prorated });
+    return out;
+  }
+  if (action === 'decline') {
+    const note = typeof body.note === 'string' ? body.note.trim() : '';
+    if (note.length < 3 || note.length > 500) throw invalid({ note: 'Write why, in 3 to 500 characters. The owner sees it.' });
+    const out = await save(`status = 'declined', decline_note = $4`, [note]);
+    await audit('declined', { note });
+    return out;
+  }
+  throw invalid({ action: 'Choose quote, approve, switch_on or decline.' });
+}
+
+/** What changes if a restaurant moves to another level or business type (for the selector's preview). */
+export async function previewLevel(db: Db, restaurantId: string, q: { level?: string; businessType?: string }, now: Date) {
+  const inp = await featureInputs(db, { restaurantId, outletId: null }, now);
+  const before = resolveFeatures(inp);
+  const level = q.level === undefined || q.level === '' ? inp.level : q.level === 'none' ? null : Number(q.level);
+  if (level != null && !(Number.isInteger(level) && level >= 1 && level <= 5)) throw invalid({ level: 'Choose a level from 1 to 5.' });
+  const businessType = q.businessType === undefined || q.businessType === '' ? inp.businessType : q.businessType === 'none' ? null : q.businessType;
+  if (businessType && !BUSINESS_TYPES.includes(businessType)) throw invalid({ businessType: `Choose one of: ${BUSINESS_TYPES.join(', ')}.` });
+  const after = resolveFeatures({ ...inp, level, planFeatures: level == null ? null : levelFeatures(level), businessType });
+  const changes = FEATURES.filter((f) => before[f.key].on !== after[f.key].on).map((f) => ({ key: f.key, name: f.name, built: f.built, from: before[f.key].on, to: after[f.key].on }));
+  const price = async (lv: number | null) => (lv == null ? 0 : (await restaurantPrice(db, restaurantId, `level_${lv}`, now)).monthlyPaise);
+  return {
+    level, businessType, changes,
+    turnsOn: changes.filter((c) => c.to).length, turnsOff: changes.filter((c) => !c.to).length,
+    priceFromPaise: await price(inp.level), priceToPaise: level === inp.level ? await price(inp.level) : level == null ? 0 : (await listPriceOf(db, `level_${level}`, now)),
+    suggestedPacks: businessType ? BUSINESS_TYPE_ADDS[businessType].packs : [],
+  };
+}
+
+/** Typical level and packs per built-in template (a suggestion on the create form; nothing is applied unless chosen). */
+export const FEATURE_PRESETS: Record<string, { level: number; packs: string[] }> = {
+  cafe: { level: 3, packs: ['cafe'] },
+  dhaba: { level: 2, packs: [] },
+  fine_dining: { level: 3, packs: [] },
+  qsr: { level: 2, packs: [] },
+  bar: { level: 3, packs: ['bar'] },
+};
+
+/**
+ * At create: the business type follows the template (or the form); a level and packs only when the form chose them.
+ * Without a level the restaurant has every built feature (the owner's direction: build for the biggest restaurants first).
+ */
+export async function applyFeaturePreset(db: Db, actor: AdminActor, restaurantId: string, templateKey: string | null, body: Record<string, unknown>, now: Date) {
+  const bt = body.businessType !== undefined ? body.businessType : templateKey && BUSINESS_TYPES.includes(templateKey) ? templateKey : undefined;
+  if (body.level !== undefined && body.level !== null) await setLevel(db, actor, restaurantId, { level: body.level, businessType: bt ?? null }, now);
+  else if (bt !== undefined) {
+    if (bt !== null && !BUSINESS_TYPES.includes(String(bt))) throw invalid({ businessType: `Choose one of: ${BUSINESS_TYPES.join(', ')}.` });
+    await db.query(`UPDATE restaurants SET business_type = $2 WHERE id = $1`, [restaurantId, bt]);
+  }
+  if (Array.isArray(body.packs)) for (const p of body.packs) {
+    if (typeof p !== 'string' || !(p in PACK_NAMES)) throw invalid({ packs: `Choose packs from: ${Object.keys(PACK_NAMES).join(', ')}.` });
+    await grantAddon(db, actor, restaurantId, p, now);
+  }
 }

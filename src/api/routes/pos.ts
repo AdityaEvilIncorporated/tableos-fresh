@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { AppError, forbidden, invalid, unauthorized } from '../../core/errors.ts';
+import { AppError, conflict, forbidden, invalid, unauthorized } from '../../core/errors.ts';
 import { ROLE_PERMISSIONS } from '../../core/permissions.ts';
 import { hubContext } from '../../db/context.ts';
 import { getOwnerPool } from '../../db/pg.ts';
@@ -11,10 +11,10 @@ import { checkPin } from '../../services/staff.ts';
 import { READ_ONLY_MESSAGE, assertWithinLimit, subscriptionOf } from '../../services/plans.ts';
 import type { AppEnv } from '../app.ts';
 import {
-  PAIRING_NEEDED, STAFF_COOKIE, STAFF_SESSION_HOURS, TERMINAL_COOKIE, clearPosCookie, newToken, requirePos, resolvePos, setPosCookie, tokenHash, type PosContext,
+  PAIRING_NEEDED, STAFF_COOKIE, STAFF_SESSION_HOURS, TERMINAL_COOKIE, clearPosCookie, newToken, posOf, requirePos, resolvePos, setPosCookie, tokenHash, type PosContext,
 } from '../middleware/pos.ts';
 import { posFeatures } from '../middleware/features.ts';
-import { featureList } from '../../services/features.ts';
+import { createRequest, featureList, myRequests } from '../../services/features.ts';
 import { featureStatus } from '../../shared/entitlements.ts';
 
 export async function sessionUser(headers: Headers) {
@@ -147,6 +147,24 @@ export function posRoutes() {
       return c.json({ features: featureList(e.resolved), source: 'hub', snapshot: featureStatus(e), banner: e.banner });
     }
     return c.json({ features: featureList(await posFeatures(c)), source: 'cloud', snapshot: null, banner: null });
+  });
+
+  /** The owner asks TableOS for a feature (switches stay with TableOS staff). Cloud only. */
+  r.get('/features/requests', requirePos(), async (c) => {
+    const p = posOf(c);
+    if (p.staff.role !== 'owner') throw forbidden('Only the owner can see feature requests.', 'permission_denied');
+    if (hubContext()) return c.json({ requests: [] });
+    return c.json({ requests: await withTenant({ restaurantId: p.restaurantId }, (db) => myRequests(db, p.restaurantId)) });
+  });
+  r.post('/features/requests', requirePos(), async (c) => {
+    const p = posOf(c);
+    if (p.staff.role !== 'owner') throw forbidden('Only the owner can ask for a feature.', 'permission_denied');
+    if (hubContext()) throw conflict('Ask for features in the browser POS while online.', 'online_only');
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const request = await withTenant({ restaurantId: p.restaurantId, outletId: p.outletId }, (db) =>
+      createRequest(db, { restaurantId: p.restaurantId, outletId: p.outletId }, p.staff.name, body, c.get('clock').now()),
+    );
+    return c.json({ request, message: `Request sent. TableOS support will call you about ${request.featureName}.` }, 201);
   });
 
   /** Outlets the signed-in owner can open a till at, for the choice after sign-in. */

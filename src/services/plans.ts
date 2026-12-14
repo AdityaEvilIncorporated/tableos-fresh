@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { AppError, conflict, invalid, notFound } from '../core/errors.ts';
 import { formatPaise } from '../shared/money.ts';
 import { limitOf, syncPlanLimits } from './features.ts';
+import { NOTHING_TO_INVOICE, invoiceLines, invoiceStart, lockPrice, saveInvoiceLines } from './pricing.ts';
 
 type Db = Pick<pg.PoolClient, 'query'>;
 
@@ -219,6 +220,14 @@ export function checkPlan(body: Record<string, unknown>, creating: boolean) {
 export async function savePlan(db: Db, body: Record<string, unknown>, id?: string) {
   const p = checkPlan(body, !id);
   if (id) {
+    const old = (await db.query(`SELECT price_paise_month FROM plans WHERE id = $1`, [id])).rows[0];
+    if (old && Number(old.price_paise_month) !== p.pricePaiseMonth) {
+      // A price saved on the plan form is a list price change from now, for restaurants that start the plan from now on.
+      await db.query(
+        `INSERT INTO price_list(item_key, monthly_paise, effective_from, reason, created_by) VALUES ($1, $2, now(), 'Saved on the plans page', 'control center')`,
+        [id, p.pricePaiseMonth],
+      );
+    }
     const r = await db.query(
       `UPDATE plans SET name = $2, max_outlets = $3, max_staff = $4, max_tills = $5, price_paise_month = $6, trial_days = $7, active = $8, updated_at = now()
         WHERE id = $1 RETURNING *`,
@@ -235,6 +244,10 @@ export async function savePlan(db: Db, body: Record<string, unknown>, id?: strin
   );
   if (!r.rowCount) throw invalid({ id: 'A plan with this id already exists.' });
   await syncPlanLimits(db, p.id, p);
+  await db.query(
+    `INSERT INTO price_list(item_key, monthly_paise, effective_from, reason, created_by) VALUES ($1, $2, now(), 'New plan', 'control center')`,
+    [p.id, p.pricePaiseMonth],
+  );
   return planView(r.rows[0]);
 }
 
@@ -244,6 +257,7 @@ async function requireSub(db: Db, restaurantId: string) {
   if (r.rowCount) return r.rows[0];
   // Older restaurants get a subscription the first time an admin manages their plan: active, on Chain (unlimited).
   const ins = await db.query(`INSERT INTO subscriptions(restaurant_id, plan_id, status) VALUES ($1, 'chain', 'active') RETURNING *`, [restaurantId]);
+  await lockPrice(db, restaurantId, 'chain', new Date(), 'control center');
   return ins.rows[0];
 }
 
@@ -253,6 +267,7 @@ export async function changePlan(db: Db, restaurantId: string, planId: unknown, 
   if (!p.rowCount) throw invalid({ planId: 'Choose a plan from the list.' });
   const before = await requireSub(db, restaurantId);
   await db.query(`UPDATE subscriptions SET plan_id = $2, updated_at = now() WHERE restaurant_id = $1`, [restaurantId, planId]);
+  await lockPrice(db, restaurantId, planId, now, 'control center');
   await refreshPlanState(db, restaurantId, now);
   return { from: before.plan_id as string, to: planId, plan: planView(p.rows[0]) };
 }
@@ -279,6 +294,7 @@ export interface InvoiceView {
   status: 'due' | 'paid' | 'void';
   dueAt: string;
   paidAt: string | null;
+  lines: { description: string; periodStart: string; periodEnd: string; amountPaise: number }[];
   payments: { amountPaise: number; method: string; reference: string; recordedBy: string; recordedAt: string; source: string }[];
 }
 
@@ -287,10 +303,12 @@ const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
 export async function listInvoices(db: Db, restaurantId: string): Promise<InvoiceView[]> {
   const inv = await db.query(`SELECT * FROM invoices WHERE restaurant_id = $1 ORDER BY created_at DESC`, [restaurantId]);
   const pays = await db.query(`SELECT * FROM payment_records WHERE restaurant_id = $1 ORDER BY recorded_at`, [restaurantId]);
+  const lines = await db.query(`SELECT * FROM invoice_lines WHERE restaurant_id = $1 ORDER BY position`, [restaurantId]);
   return inv.rows.map((i) => ({
     id: i.id, number: i.number, planId: i.plan_id,
     periodStart: dateOnly(new Date(i.period_start)), periodEnd: dateOnly(new Date(i.period_end)),
     amountPaise: Number(i.amount_paise), status: i.status, dueAt: new Date(i.due_at).toISOString(), paidAt: i.paid_at ? new Date(i.paid_at).toISOString() : null,
+    lines: lines.rows.filter((l) => l.invoice_id === i.id).map((l) => ({ description: l.description as string, periodStart: dateOnly(new Date(l.period_start)), periodEnd: dateOnly(new Date(l.period_end)), amountPaise: Number(l.amount_paise) })),
     payments: pays.rows.filter((p) => p.invoice_id === i.id).map((p) => ({
       amountPaise: Number(p.amount_paise), method: p.method, reference: p.reference, recordedBy: p.recorded_by_email, recordedAt: new Date(p.recorded_at).toISOString(), source: p.source,
     })),
@@ -302,23 +320,24 @@ export async function createInvoice(db: Db, restaurantId: string, months: unknow
   const n = Number(months ?? 1);
   if (!Number.isInteger(n) || n < 1 || n > 12) throw invalid({ months: 'Bill 1 to 12 months at a time.' });
   const s = await requireSub(db, restaurantId);
-  const plan = (await db.query(`SELECT * FROM plans WHERE id = $1`, [s.plan_id])).rows[0];
-  if (Number(plan.price_paise_month) === 0) throw conflict('This plan is free. There is nothing to invoice.', 'free_plan');
   const open = await db.query(`SELECT 1 FROM invoices WHERE restaurant_id = $1 AND status = 'due'`, [restaurantId]);
   if (open.rowCount) throw conflict('An invoice is already due. Mark it paid before making the next one.', 'invoice_due');
-  const paidTo = ms(s.current_period_end) ?? (s.status === 'trial' ? ms(s.trial_ends_at) : null);
-  const start = new Date(Math.max(paidTo ?? now.getTime(), now.getTime() - 0));
-  const startDay = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+  // Lines at the price in effect at the start of each month billed (live pricing, src/services/pricing.ts).
+  const startDay = await invoiceStart(db, restaurantId, now);
   const end = new Date(Date.UTC(startDay.getUTCFullYear(), startDay.getUTCMonth() + n, startDay.getUTCDate()));
+  const lines = await invoiceLines(db, restaurantId, startDay, n);
+  const total = lines.reduce((a, l) => a + l.amountPaise, 0);
+  if (total === 0) throw conflict(NOTHING_TO_INVOICE, 'free_plan');
   const fy = now.getUTCMonth() >= 3 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
   const seq = (await db.query(`SELECT count(*)::int + 1 AS n FROM invoices WHERE number LIKE $1`, [`TOS/${fy}/%`])).rows[0].n as number;
   const number = `TOS/${fy}/${String(seq).padStart(5, '0')}`;
   const r = await db.query(
     `INSERT INTO invoices(restaurant_id, number, plan_id, period_start, period_end, amount_paise, due_at, created_by_email)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [restaurantId, number, s.plan_id, dateOnly(startDay), dateOnly(end), Number(plan.price_paise_month) * n, new Date(now.getTime() + 7 * DAY), by],
+    [restaurantId, number, s.plan_id, dateOnly(startDay), dateOnly(end), total, new Date(now.getTime() + 7 * DAY), by],
   );
-  return { id: r.rows[0].id as string, number, amount: formatPaise(Number(plan.price_paise_month) * n) };
+  await saveInvoiceLines(db, restaurantId, r.rows[0].id, lines);
+  return { id: r.rows[0].id as string, number, amount: formatPaise(total), lines };
 }
 
 export const PAYMENT_METHODS = ['upi', 'bank_transfer', 'cash', 'cheque', 'card'] as const;

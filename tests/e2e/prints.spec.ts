@@ -38,7 +38,10 @@ test('printer settings: validation, test print and a reprint from the Prints scr
   await page.goto('/prints');
   const job = page.getByRole('article', { name: new RegExp(`Print KOT #\\d+ · Table ${label}$`) });
   await expect(job).toContainText('Printed');
-  await job.getByRole('button', { name: 'Preview' }).click();
+  // The newest job opens by itself once the list has loaded: open it only if it is still closed.
+  const toggle = job.getByRole('button', { name: /preview$/i });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   await expect(job.getByRole('figure', { name: '80 mm print preview' })).toContainText('2 x Paneer Tikka');
   await job.getByRole('button', { name: 'Reprint' }).click();
   await expect(page.getByText('Reprint sent')).toBeVisible();

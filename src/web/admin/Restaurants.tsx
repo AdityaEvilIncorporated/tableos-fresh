@@ -5,6 +5,7 @@ import { formatPaise } from '../../shared/money.ts';
 import { ApiError, get, post, type Me, errorText } from '../api.ts';
 import { Banner, Field, Icon, Loading } from '../components/ui.tsx';
 import { PlanCard, PlansPage } from './Plans.tsx';
+import { FeaturesCard, RestaurantPricesCard } from './Features.tsx';
 import { CopySetupCard, InviteShare, OnboardingBoardPage, OnboardingCard, QuickCreateForm, TemplatesPage, type InviteShareBody } from './Onboarding.tsx';
 
 interface ChecklistRow {
@@ -111,6 +112,14 @@ export function AdminNav() {
         <NavLink className="btn small" to="/admin/plans">
           <Icon name="workspace_premium" />
           Plans
+        </NavLink>
+        <NavLink className="btn small" to="/admin/feature-requests">
+          <Icon name="inbox" />
+          Feature requests
+        </NavLink>
+        <NavLink className="btn small" to="/admin/features">
+          <Icon name="toggle_on" />
+          Pause a feature
         </NavLink>
         <NavLink className="btn small" to="/admin/backups">
           <Icon name="backup" />
@@ -642,6 +651,8 @@ export function RestaurantPage() {
         {invite ? <InviteShare invite={invite} /> : null}
       </section>
       <ViewAsOwner id={r.id} onStarted={() => nav(`/restaurants/${r.id}/view`)} />
+      <FeaturesCard id={r.id} canSwitch />
+      <RestaurantPricesCard id={r.id} />
       <section className="card pad stack" aria-label="Outlets">
         <div className="row toolbar">
           <h2 className="section-title">Outlets</h2>

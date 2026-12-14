@@ -55,19 +55,37 @@ const AdminGateLazy = lazy(async () => {
 const AdminGate = ({ children }: { children: ReactNode }) => <AdminGateLazy>{children}</AdminGateLazy>;
 const Loading = () => <LoadingState label="Loading…" />;
 
-const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly?: boolean; ownerChain?: boolean }[] = [
+const OwnerFeatures = page(() => import('./pos/FeaturesPage.tsx'), 'OwnerFeaturesPage');
+const KillSwitchPage = page(() => import('./admin/Features.tsx'), 'KillSwitchRoute');
+const FeatureRequestsPage = page(() => import('./admin/Features.tsx'), 'FeatureRequestsRoute');
+
+/** A page whose feature is off shows why instead of the page (the API refuses it too). */
+function FeatureGate({ feature, children }: { feature: string; children: ReactNode }) {
+  const { feature: f } = usePos();
+  const s = f(feature);
+  if (s.on) return <>{children}</>;
+  return (
+    <section className="card stack" style={{ padding: 'var(--s5)' }} aria-label="Not switched on">
+      <h1 className="page-title">Not switched on</h1>
+      <p className="muted" style={{ margin: 0 }}>{s.message}</p>
+    </section>
+  );
+}
+
+const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly?: boolean; ownerChain?: boolean; feature?: string; ownerOnly?: boolean }[] = [
   { to: '/owner', label: 'Outlets', icon: 'storefront', ownerChain: true },
   { to: '/tables', label: 'Tables', icon: 'table_restaurant' },
   { to: '/menu', label: 'Menu', icon: 'restaurant_menu' },
-  { to: '/qr-orders', label: 'QR orders', icon: 'qr_code_2', perm: 'orders.take' },
-  { to: '/kds', label: 'Kitchen', icon: 'soup_kitchen', perm: 'kds.use' },
-  { to: '/shift', label: 'Shift', icon: 'schedule', perm: 'shift.manage' },
-  { to: '/reports', label: 'Reports', icon: 'bar_chart', perm: 'reports.view' },
+  { to: '/qr-orders', label: 'QR orders', icon: 'qr_code_2', perm: 'orders.take', feature: 'qr_menu_and_ordering' },
+  { to: '/kds', label: 'Kitchen', icon: 'soup_kitchen', perm: 'kds.use', feature: 'kitchen_screen_and_stations' },
+  { to: '/shift', label: 'Shift', icon: 'schedule', perm: 'shift.manage', feature: 'cash_shifts' },
+  { to: '/reports', label: 'Reports', icon: 'bar_chart', perm: 'reports.view', feature: 'daily_sales_summary' },
   { to: '/activity', label: 'Activity', icon: 'history', perm: 'reports.view' },
   { to: '/prints', label: 'Prints', icon: 'print' },
   { to: '/staff', label: 'Staff', icon: 'group', perm: 'staff.manage' },
   { to: '/settings/printer', label: 'Printer', icon: 'settings', perm: 'printer.manage' },
   { to: '/settings/backups', label: 'Backups', icon: 'backup', perm: 'printer.manage', hubOnly: true },
+  { to: '/features', label: 'Features', icon: 'toggle_on', ownerOnly: true },
 ];
 
 const ROLE_NAME: Record<string, string> = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter', kitchen: 'Kitchen' };
@@ -326,7 +344,7 @@ function useHeartbeat(enabled: boolean) {
 }
 
 function PosNav() {
-  const { me, can } = usePos();
+  const { me, can, feature } = usePos();
   const waiting = useHeartbeat(Boolean(me));
   return (
     <nav className="nav" aria-label="Main">
@@ -334,6 +352,8 @@ function PosNav() {
         (n) =>
           (!me || !n.perm || can(n.perm)) &&
           (!n.hubOnly || me?.app === 'hub') &&
+          (!n.feature || feature(n.feature).on) &&
+          (!n.ownerOnly || me?.staff?.role === 'owner') &&
           // The owner's view across outlets: cloud only, for restaurants with more than one outlet.
           (!n.ownerChain || (me?.staff?.role === 'owner' && me.app !== 'hub' && (me.outletCount ?? 1) > 1)),
       ).map((n) => (
@@ -461,29 +481,32 @@ export function AppRoutes() {
         <Route path="/admin/templates" element={<AdminGate><TemplatesRoute /></AdminGate>} />
         <Route path="/admin/plans" element={<AdminGate><PlansRoute /></AdminGate>} />
         <Route path="/admin/onboarding" element={<AdminGate><OnboardingBoardRoute /></AdminGate>} />
+        <Route path="/admin/features" element={<AdminGate><KillSwitchPage /></AdminGate>} />
+        <Route path="/admin/feature-requests" element={<AdminGate><FeatureRequestsPage /></AdminGate>} />
       </Route>
       <Route element={<KdsShell />}>
-        <Route path="/kds" element={<KdsPage />} />
-        <Route path="/kds/stations" element={<KdsStationsPage />} />
+        <Route path="/kds" element={<FeatureGate feature="kitchen_screen_and_stations"><KdsPage /></FeatureGate>} />
+        <Route path="/kds/stations" element={<FeatureGate feature="kitchen_screen_and_stations"><KdsStationsPage /></FeatureGate>} />
       </Route>
       <Route element={<PosShell />}>
         <Route path="/staff" element={<StaffPage />} />
         <Route path="/menu" element={<MenuPage />} />
         <Route path="/tables" element={<TablesPage />} />
         <Route path="/tables/:id" element={<OrderPage />} />
-        <Route path="/qr-orders" element={<QrOrdersPage />} />
+        <Route path="/qr-orders" element={<FeatureGate feature="qr_menu_and_ordering"><QrOrdersPage /></FeatureGate>} />
         <Route path="/bills/:id" element={<BillPage />} />
         <Route path="/prints" element={<PrintsPage />} />
-        <Route path="/shift" element={<ShiftPage />} />
-        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/shift" element={<FeatureGate feature="cash_shifts"><ShiftPage /></FeatureGate>} />
+        <Route path="/reports" element={<FeatureGate feature="daily_sales_summary"><ReportsPage /></FeatureGate>} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/owner" element={<OwnerDashboard />} />
-        <Route path="/owner/reports" element={<OwnerReports />} />
-        <Route path="/owner/compare" element={<OwnerCompare />} />
+        <Route path="/owner/reports" element={<FeatureGate feature="full_reports"><OwnerReports /></FeatureGate>} />
+        <Route path="/owner/compare" element={<FeatureGate feature="multiple_outlets"><OwnerCompare /></FeatureGate>} />
         <Route path="/owner/menu" element={<OwnerMenus />} />
         <Route path="/owner/data" element={<OwnerData />} />
         <Route path="/settings/backups" element={<BackupsPage />} />
         <Route path="/settings/printer" element={<PrinterSettingsPage />} />
+        <Route path="/features" element={<OwnerFeatures />} />
         <Route path="/setup" element={<SetupWizardPage />} />
         <Route path="/setup/ready" element={<ReadinessPage />} />
         {POS_PAGES.filter(([path]) => !BUILT.includes(path)).map(([path, title, text]) => (

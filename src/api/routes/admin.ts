@@ -30,9 +30,11 @@ import { COPY_PARTS, copySetup, type CopyPart } from '../../services/bulk-setup.
 import type { AppEnv } from '../app.ts';
 import { sessionUser } from './pos.ts';
 import {
-  addAddon, adminFeatures, clearOverride, endAddon, killSwitches, setKillSwitch, setLevel, setOverride, setSwitch,
+  actOnRequest, addAddon, adminFeatures, clearOverride, endAddon, killSwitches, listRequests, previewLevel, setKillSwitch, setLevel, setOverride, setSwitch,
 } from '../../services/features.ts';
 import { ALWAYS_ON, FEATURES, LEVEL_NAMES, PACK_NAMES } from '../../shared/features.ts';
+import { applyFeaturePreset } from '../../services/features.ts';
+import { previewInvoice, priceListView, restaurantPricesView, setListPrice, setRestaurantPrice, useListPrice } from '../../services/pricing.ts';
 
 export const ADMIN_ONLY = 'Only TableOS admins can do this.';
 export const TOO_MANY_CHANGES = 'Too many changes in a minute. Wait a moment, then try again.';
@@ -127,6 +129,7 @@ export function adminRoutes() {
     const out = await tx(async (db) => {
       const created = await quickCreate(db, input, c.get('admin'), publicBaseUrl(c), now(c), requestId);
       const r0 = created.restaurant;
+      if (!created.repeated) await applyFeaturePreset(db, actor(c), r0.id, created.template?.key ?? null, body, now(c));
       const contact = input.ownerEmail ?? input.ownerPhone ?? '';
       if (!created.repeated) {
         await recordAdminAudit(db, {
@@ -287,8 +290,57 @@ export function adminRoutes() {
     return c.json({ ...out, message: 'Added.' }, 201);
   });
   r.delete('/admin/restaurants/:id/addons/:key', superOnly, featureEditors, async (c) => {
-    await tx((db) => endAddon(db, actor(c), c.req.param('id'), c.req.param('key'), now(c)));
-    return c.json({ message: 'Ended.' });
+    const out = await tx((db) => endAddon(db, actor(c), c.req.param('id'), c.req.param('key'), now(c), { immediately: c.req.query('now') === '1' }));
+    const ends = new Date(out.endsAt).getTime() <= now(c).getTime();
+    return c.json({ ...out, message: ends ? 'Ended now.' : `Ends at the end of the paid period (${out.endsAt.slice(0, 10)}).` });
+  });
+  r.get('/admin/restaurants/:id/features/preview', async (c) => {
+    const rest = await getRestaurant(getOwnerPool(), c.req.param('id'));
+    return c.json(await previewLevel(getOwnerPool(), rest.id, { level: c.req.query('level'), businessType: c.req.query('businessType') }, now(c)));
+  });
+
+  // ---------- feature requests inbox ----------
+  /** Support and super admins work requests; agents only read. */
+  const requestDeciders: MiddlewareHandler<AdminEnv> = async (c, next) => {
+    if (c.get('admin').role === 'agent') throw forbidden('Only support or a super admin can answer feature requests.', 'support_only');
+    await next();
+  };
+  r.get('/admin/feature-requests', async (c) => c.json({ requests: await listRequests(getOwnerPool(), c.req.query('status')) }));
+  r.post('/admin/feature-requests/:id', requestDeciders, async (c) => {
+    const body = await json(c);
+    const request = await tx((db) => actOnRequest(db, actor(c), c.req.param('id'), body, now(c)));
+    const said: Record<string, string> = { quoted: 'Quote saved.', accepted: 'Owner approval recorded.', done: 'Switched on.', declined: 'Declined.' };
+    return c.json({ request, message: said[request.status] ?? 'Saved.' });
+  });
+
+  // ---------- live pricing (super admins change; everyone reads) ----------
+  r.get('/admin/prices', async (c) => {
+    c.header('cache-control', 'no-store');
+    return c.json({ items: await priceListView(getOwnerPool(), now(c)) });
+  });
+  r.put('/admin/prices', superOnly, async (c) => {
+    const body = await json(c);
+    const out = await tx((db) => setListPrice(db, actor(c), body, now(c)));
+    const when = new Date(out.effectiveFrom).getTime() <= now(c).getTime() ? 'from now' : `from ${out.effectiveFrom.slice(0, 10)}`;
+    return c.json({ ...out, message: `Price saved ${when}.${out.moved ? ` ${out.moved} restaurants move to it at their next billing cycle.` : ''}` });
+  });
+  r.get('/admin/restaurants/:id/prices', async (c) => {
+    const rest = await getRestaurant(getOwnerPool(), c.req.param('id'));
+    c.header('cache-control', 'no-store');
+    return c.json(await restaurantPricesView(getOwnerPool(), rest.id, now(c)));
+  });
+  r.post('/admin/restaurants/:id/prices', superOnly, async (c) => {
+    const rest = await getRestaurant(getOwnerPool(), c.req.param('id'));
+    const body = await json(c);
+    const out = body.useList === true
+      ? await tx((db) => useListPrice(db, actor(c), rest.id, body, now(c)))
+      : await tx((db) => setRestaurantPrice(db, actor(c), rest.id, body, now(c)));
+    return c.json({ ...out, message: `Price saved from ${out.effectiveFrom.slice(0, 10)}.` }, 201);
+  });
+  r.get('/admin/restaurants/:id/invoices/preview', async (c) => {
+    const rest = await getRestaurant(getOwnerPool(), c.req.param('id'));
+    c.header('cache-control', 'no-store');
+    return c.json(await previewInvoice(getOwnerPool(), rest.id, c.req.query('months') ?? 1, now(c)));
   });
 
   r.get('/admin/restaurants/:id/plan', async (c) => {

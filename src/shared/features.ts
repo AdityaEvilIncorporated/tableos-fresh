@@ -6,6 +6,10 @@ import { ALWAYS_ON, BUSINESS_TYPE_ADDS, FEATURE_DEFS, LEVEL_NAMES, PACK_NAMES, R
 
 export { ALWAYS_ON, BUSINESS_TYPE_ADDS, LEVEL_NAMES, PACK_NAMES, RESTAURANT_LEVEL_KEYS };
 
+/** Short pack names for screens, invoices and the price list ("Cafe pack"). */
+export const PACK_TITLES: Record<keyof typeof PACK_NAMES, string> = { cafe: 'Cafe', outlet: 'Outlet', bar: 'Bar' };
+export const packTitle = (key: string) => `${PACK_TITLES[key as keyof typeof PACK_TITLES] ?? key} pack`;
+
 export type PackKey = keyof typeof PACK_NAMES;
 export type Level = 1 | 2 | 3 | 4 | 5;
 export const LEVELS: readonly Level[] = [1, 2, 3, 4, 5];
@@ -91,6 +95,8 @@ export interface FeatureInputs {
   planFeatures?: string[] | null;
   /** Grandfathered entitlement (restaurant_addons 'grandfathered'). */
   grandfathered: boolean;
+  /** Business type: adds its extra features (business_type_adds). */
+  businessType?: string | null;
   /** Paid packs and usage add-ons held now (restaurant_addons keys). */
   addons: string[];
   /** Admin overrides for this outlet or the whole restaurant (outlet beats restaurant), not expired. */
@@ -114,6 +120,7 @@ export function entitled(inp: FeatureInputs, key: string): boolean {
   if ((inp.grandfathered || inp.level == null) && f.built) return true;
   if (inp.level != null && (inp.planFeatures ?? levelFeatures(inp.level)).includes(key)) return true;
   if (inp.addons.includes(key)) return true;
+  if (inp.businessType && BUSINESS_TYPE_ADDS[inp.businessType]?.features.includes(key)) return true;
   return inp.addons.some((a) => a in PACK_NAMES && packFeatures(a).includes(key));
 }
 

@@ -3,6 +3,7 @@ import { formatPaise } from '../../shared/money.ts';
 import { ApiError, errorText, get, patch, post } from '../api.ts';
 import { Banner, Field, Icon, SelectField } from '../components/ui.tsx';
 import type { PlanOption } from './Onboarding.tsx';
+import { PriceListSection } from './Features.tsx';
 
 const lim = (n: number | null) => (n == null ? 'Unlimited' : String(n));
 const rupees = (paise: number) => String(paise / 100);
@@ -147,6 +148,7 @@ export function PlansPage({ canEdit, nav }: { canEdit: boolean; nav: ReactNode }
       ) : (
         <p className="muted">Loading plans…</p>
       )}
+      <PriceListSection canEdit={canEdit} />
     </div>
   );
 }

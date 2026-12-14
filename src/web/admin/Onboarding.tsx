@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { formatPaise } from '../../shared/money.ts';
 import { ApiError, errorText, get, patch, post } from '../api.ts';
 import { Banner, Field, Icon, SelectField, TextAreaField } from '../components/ui.tsx';
+import { LEVELS, PACKS } from './Features.tsx';
 
 export interface InviteShareBody {
   inviteLink: string;
@@ -122,6 +123,8 @@ export function QuickCreateForm({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [existingOwner, setExistingOwner] = useState(false);
+  const [level, setLevel] = useState('');
+  const [packs, setPacks] = useState<string[]>([]);
   const { plans, templates } = usePlansAndTemplates();
   const set = (k: keyof QuickForm) => (e: { target: { value: string } }) => {
     const v = e.target.value;
@@ -134,7 +137,7 @@ export function QuickCreateForm({
     setError('');
     setFields({});
     try {
-      const res = draftId ? await patch(`/api/admin/restaurants/${draftId}/draft`, f) : await post('/api/admin/restaurants', { ...f, draft, existingOwner });
+      const res = draftId ? await patch(`/api/admin/restaurants/${draftId}/draft`, f) : await post('/api/admin/restaurants', { ...f, draft, existingOwner, ...(level ? { level: Number(level) } : {}), ...(packs.length ? { packs } : {}) });
       await onDone(res);
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setFields(err.fields);
@@ -201,6 +204,21 @@ export function QuickCreateForm({
           hint={tpl ? `${tpl.summary.items} sample items, ${tpl.summary.tables} tables, ${tpl.summary.stations}, ${tpl.summary.printerWidth} mm printer.` : 'A sample menu, tables and stations to start from.'}
         />
       </div>
+      {!draftId ? (
+        <div className="g2">
+          <SelectField label="Level" value={level} onChange={(e) => setLevel(e.target.value)} error={fields.level} options={LEVELS}
+            hint="Without a level the restaurant gets every built feature. Change it later on the restaurant page." />
+          <fieldset className="field">
+            <legend>Packs</legend>
+            {Object.entries(PACKS).map(([k, n]) => (
+              <label key={k} className="radio">
+                <input type="checkbox" checked={packs.includes(k)} onChange={(e) => setPacks((o) => (e.target.checked ? [...o, k] : o.filter((x) => x !== k)))} /> {n}
+              </label>
+            ))}
+            {fields.packs ? <span className="field-error">{fields.packs}</span> : null}
+          </fieldset>
+        </div>
+      ) : null}
       {!draftId && (
         <label className="radio">
           <input type="checkbox" checked={existingOwner} onChange={(e) => setExistingOwner(e.target.checked)} /> Owner already uses TableOS (add this restaurant to their account)

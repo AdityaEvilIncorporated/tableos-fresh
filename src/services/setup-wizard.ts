@@ -16,6 +16,9 @@ export type WizardStep = (typeof WIZARD_STEPS)[number];
 const CONFIRM_STEPS: WizardStep[] = ['tax', 'menu', 'tables', 'staff'];
 
 const GSTIN = /^[0-9]{2}[A-Z0-9]{13}$/;
+import { featuresFor } from './features.ts';
+import { isOn } from '../shared/features.ts';
+
 const FSSAI = /^[0-9]{14}$/;
 
 export interface GateRow {
@@ -53,7 +56,8 @@ async function facts(db: Db, restaurantId: string, outletId: string) {
 }
 
 /** Go-live checks (section 9): required rows must all pass; the rest are warnings. */
-export function gateRows(f: Record<string, unknown>): GateRow[] {
+/** `on` says which features are on: rows for features that are off are left out (spec section 7, onboarding). */
+export function gateRows(f: Record<string, unknown>, on: (key: string) => boolean = () => true): GateRow[] {
   const stage = (f.stage ?? 'live') as Stage;
   const gstOk = f.gst_registered === false || (typeof f.gstin === 'string' && GSTIN.test(f.gstin));
   // Templates list items sold outside GST (alcohol, state VAT) under outsideGst.
@@ -73,27 +77,32 @@ export function gateRows(f: Record<string, unknown>): GateRow[] {
     { key: 'windows_app', label: 'Windows app connected (for billing without internet)', required: false, ok: Boolean(f.hub_terminal_id),
       hint: 'Optional: install the Windows app on the billing PC to keep billing when the internet is down.' },
   ];
+  const hidden = new Set<string>();
+  if (!on('printed_bill') && !on('printed_kitchen_ticket')) hidden.add('printer');
+  if (!on('offline_windows_app')) hidden.add('windows_app');
   if (alcohol) {
     rows.push({ key: 'alcohol', label: 'Alcohol items need VAT, which bills do not show yet', required: false, ok: false,
       hint: 'Bill alcohol separately until VAT on bills is available.' });
   }
-  return rows;
+  return rows.filter((r) => !hidden.has(r.key));
 }
 
-export async function wizardOf(db: Db, restaurantId: string, outletId: string) {
+export async function wizardOf(db: Db, restaurantId: string, outletId: string, on: (key: string) => boolean = () => true) {
   const f = await facts(db, restaurantId, outletId);
   const stage = (f.stage ?? 'live') as Stage;
   const live = atOrAfter(stage, 'live');
   const steps = (f.steps ?? {}) as Record<string, string>;
-  const gate = gateRows(f);
+  const gate = gateRows(f, on);
+  const row = (k: string) => gate.find((g) => g.key === k);
   const done: Record<WizardStep, boolean> = {
     details: Boolean(steps.details),
     tax: Boolean(steps.tax),
     menu: Boolean(steps.menu),
     tables: Boolean(steps.tables),
     staff: Boolean(steps.staff),
-    printer: gate[5].ok,
-    test: gate[6].ok,
+    // A step for a feature that is off counts as done, so the wizard skips it.
+    printer: row('printer')?.ok ?? true,
+    test: row('test_bill')!.ok,
     live,
   };
   const flagged = (
@@ -253,7 +262,8 @@ export async function goLive(adminDb: Db, restaurantId: string, now: Date) {
   const outletId = await firstOutlet(adminDb, restaurantId);
   const f = await facts(adminDb, restaurantId, outletId);
   notLive(f.stage);
-  const missing = gateRows(f).filter((g) => g.required && !g.ok);
+  const feats = await featuresFor(adminDb, { restaurantId, outletId }, now);
+  const missing = gateRows(f, (k) => isOn(feats, k)).filter((g) => g.required && !g.ok);
   if (missing.length) {
     throw conflict(`Finish these first: ${missing.map((g) => g.label).join('; ')}.`, 'not_ready');
   }
