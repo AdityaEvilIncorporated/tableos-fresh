@@ -14,7 +14,7 @@ export interface Wizard {
   live: boolean;
   steps: Record<Step, boolean>;
   current: Step;
-  details: { name: string; address: string; gstin: string | null; gstRegistered: boolean; fssai: string | null };
+  details: { name: string; address: string; gstin: string | null; gstRegistered: boolean; taxRegime?: 'regular' | 'composition' | 'unregistered'; fssai: string | null };
   counts: { items: number; tables: number; staff: number };
   flagged: { id: string; name: string; category: string; problem: string }[];
   printer: { tested: boolean; virtualChosen: boolean; mode: string };
@@ -124,7 +124,13 @@ export function SetupWizardPage() {
           <>
             <ul className="plain-list">
               <li>Menu prices are before GST. Each bill adds GST at the item's rate (0, 5, 12 or 18%), split into CGST and SGST.</li>
-              <li>{w.details.gstRegistered ? `Bills show your GSTIN ${w.details.gstin ?? ''} and say TAX INVOICE.` : 'You are not registered for GST: bills say BILL OF SUPPLY and show no GSTIN.'}</li>
+              <li>
+                {!w.details.gstRegistered
+                  ? 'You are not registered for GST: bills say BILL OF SUPPLY, show no GSTIN and charge no GST.'
+                  : w.details.taxRegime === 'composition'
+                    ? `Composition scheme: bills show your GSTIN ${w.details.gstin ?? ''}, say BILL OF SUPPLY and charge no GST.`
+                    : `Bills show your GSTIN ${w.details.gstin ?? ''} and say TAX INVOICE.`}
+              </li>
               <li>Service charge and packaging charge are not added to bills yet.</li>
             </ul>
             <div className="row-left">
@@ -247,6 +253,7 @@ function DetailsStep({ w, errors, busy, onSave }: { w: Wizard; errors: Record<st
   const [name, setName] = useState(w.details.name);
   const [address, setAddress] = useState(w.details.address);
   const [notRegistered, setNotRegistered] = useState(!w.details.gstRegistered);
+  const [composition, setComposition] = useState(w.details.taxRegime === 'composition');
   const [gstin, setGstin] = useState(w.details.gstin ?? '');
   const [fssai, setFssai] = useState(w.details.fssai ?? '');
   return (
@@ -256,7 +263,8 @@ function DetailsStep({ w, errors, busy, onSave }: { w: Wizard; errors: Record<st
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        onSave({ name, address, gstRegistered: !notRegistered, gstin, fssai });
+        const taxRegime = notRegistered ? 'unregistered' : composition ? 'composition' : 'regular';
+        onSave({ name, address, gstRegistered: !notRegistered, taxRegime, gstin, fssai });
       }}
     >
       <Field label="Restaurant name" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} maxLength={80} autoComplete="organization" />
@@ -265,7 +273,12 @@ function DetailsStep({ w, errors, busy, onSave }: { w: Wizard; errors: Record<st
         <input type="checkbox" checked={notRegistered} onChange={(e) => setNotRegistered(e.target.checked)} /> Not registered for GST
       </label>
       {notRegistered ? null : (
-        <Field label="GSTIN" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} error={errors.gstin} maxLength={15} placeholder="29ABCDE1234F1Z5" />
+        <>
+          <Field label="GSTIN" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} error={errors.gstin} maxLength={15} placeholder="29ABCDE1234F1Z5" />
+          <label className="choice">
+            <input type="checkbox" checked={composition} onChange={(e) => setComposition(e.target.checked)} /> Composition scheme (bills of supply, no GST charged to guests)
+          </label>
+        </>
       )}
       <Field label="FSSAI licence number" value={fssai} onChange={(e) => setFssai(e.target.value)} error={errors.fssai} inputMode="numeric" maxLength={14} />
       <div className="row-left">

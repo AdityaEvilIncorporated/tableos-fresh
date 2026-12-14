@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { businessDate } from '../core/clock.ts';
 import { conflict, invalid } from '../core/errors.ts';
+import { isTaxRegime, type TaxRegime } from '../core/tax.ts';
 import { issueBill, readBill } from './billing.ts';
 import { lockTable, type OrderScope } from './orders.ts';
 import { startTrial } from './plans.ts';
@@ -35,7 +36,7 @@ const atOrAfter = (stage: Stage, than: Stage) => STAGES.indexOf(stage) >= STAGES
 async function facts(db: Db, restaurantId: string, outletId: string) {
   const r = (
     await db.query(
-      `SELECT r.name, r.address, r.gstin, r.fssai, r.gst_registered, ob.stage, ob.steps, ob.printer_virtual_ok, ob.template_data,
+      `SELECT r.name, r.address, r.gstin, r.fssai, r.gst_registered, r.tax_regime, ob.stage, ob.steps, ob.printer_virtual_ok, ob.template_data,
               o.printer_tested_at, o.printer_mode, o.hub_terminal_id,
               (SELECT count(*)::int FROM menu_items m WHERE m.outlet_id = o.id AND m.deleted_at IS NULL) AS items,
               (SELECT count(*)::int FROM menu_items m WHERE m.outlet_id = o.id AND m.deleted_at IS NULL AND m.price_paise > 0
@@ -127,6 +128,7 @@ export async function wizardOf(db: Db, restaurantId: string, outletId: string, o
       address: (f.address ?? '') as string,
       gstin: (f.gstin ?? null) as string | null,
       gstRegistered: f.gst_registered !== false,
+      taxRegime: (isTaxRegime(f.tax_regime) ? f.tax_regime : 'regular') as TaxRegime,
       fssai: (f.fssai ?? null) as string | null,
     },
     counts: { items: Number(f.items), tables: Number(f.tables), staff: Number(f.staff) },
@@ -159,18 +161,24 @@ export async function saveDetails(adminDb: Db, restaurantId: string, body: Recor
   const s = (k: string) => (typeof body[k] === 'string' ? (body[k] as string).trim() : '');
   const name = s('name');
   const address = s('address');
-  const gstRegistered = body.gstRegistered !== false;
+  // GST regime (src/core/tax.ts). Older screens send only gstRegistered: registered keeps composition, else regular.
+  const current = isTaxRegime(f.tax_regime) ? f.tax_regime : 'regular';
+  const regime: TaxRegime = body.taxRegime !== undefined
+    ? (isTaxRegime(body.taxRegime) ? body.taxRegime : 'regular')
+    : body.gstRegistered === false ? 'unregistered' : current === 'unregistered' ? 'regular' : current;
+  const gstRegistered = regime !== 'unregistered';
   const gstin = gstRegistered ? s('gstin').toUpperCase() : '';
   const fssai = s('fssai');
   const fields: Record<string, string> = {};
+  if (body.taxRegime !== undefined && !isTaxRegime(body.taxRegime)) fields.taxRegime = 'Choose Regular GST, Composition scheme or Not registered for GST.';
   if (!name || name.length > 80) fields.name = 'Enter the restaurant name (up to 80 characters).';
   if (!address || address.length > 200) fields.address = 'Enter the address printed on bills (up to 200 characters).';
   if (gstRegistered && !GSTIN.test(gstin)) fields.gstin = 'GSTIN must be 15 characters, like 29ABCDE1234F1Z5. Or tick "Not registered for GST".';
   if (!FSSAI.test(fssai)) fields.fssai = 'FSSAI licence number must be 14 digits.';
   if (Object.keys(fields).length) throw invalid(fields);
   await adminDb.query(
-    `UPDATE restaurants SET name = $2, address = $3, gstin = $4, gst_registered = $5, fssai = $6, updated_at = now() WHERE id = $1`,
-    [restaurantId, name, address, gstin || null, gstRegistered, fssai],
+    `UPDATE restaurants SET name = $2, address = $3, gstin = $4, gst_registered = $5, fssai = $6, tax_regime = $7, updated_at = now() WHERE id = $1`,
+    [restaurantId, name, address, gstin || null, gstRegistered, fssai, regime],
   );
   await markStep(adminDb, restaurantId, 'details', now);
 }
@@ -214,7 +222,7 @@ export async function makeTestBill(db: Db, s: OrderScope) {
   if (!table) throw conflict('Add a table first, or close the open order on your tables.', 'no_free_table');
   const items = (
     await db.query(
-      `SELECT id, name, price_paise, gst_rate FROM menu_items
+      `SELECT id, name, price_paise, gst_rate, tax_class FROM menu_items
         WHERE outlet_id = $1 AND deleted_at IS NULL AND price_paise > 0 AND NOT out_of_stock
         ORDER BY position, name LIMIT 2`,
       [s.outletId],
@@ -232,9 +240,9 @@ export async function makeTestBill(db: Db, s: OrderScope) {
   for (const it of items) {
     // Marked sent so the training order does not print a kitchen ticket.
     await db.query(
-      `INSERT INTO order_items(restaurant_id, outlet_id, order_id, item_id, name, unit_price_paise, gst_rate, qty, status, created_by, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 1, 'sent', $8, $9, $9)`,
-      [s.restaurantId, s.outletId, order, it.id, it.name, it.price_paise, it.gst_rate, s.staffId, s.now],
+      `INSERT INTO order_items(restaurant_id, outlet_id, order_id, item_id, name, unit_price_paise, gst_rate, qty, status, created_by, created_at, updated_at, tax_class)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 1, 'sent', $8, $9, $9, $10)`,
+      [s.restaurantId, s.outletId, order, it.id, it.name, it.price_paise, it.gst_rate, s.staffId, s.now, it.tax_class ?? null],
     );
   }
   const { bill } = await issueBill(db, s, table.id, {}, { test: true });
