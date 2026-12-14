@@ -50,7 +50,7 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 | 0.3 | Hub entitlement snapshot | feat/hub-entitlements | merged | unit 333, acceptance 98, e2e 69, hub 14, Windows job + snapshot tests | See below |
 | 0.4 | Basic level without tables | feat/basic-level | in review (PR #29), paused 14 Dec | unit 389, acceptance 98, e2e 74, hub 14 (local) | See below; also skips automatic bill/KOT printing when printed_bill / printed_kitchen_ticket are off |
 | 0.5 | Tax-class model | feat/tax-classes | merged (PR #26) | unit 367, acceptance 98, e2e 69, hub 14 | See below; docs/features/tax-classes.md |
-| 0.6 | Signed hub auto-updater | feat/hub-updater | in progress (own thread) | | |
+| 0.6 | Signed hub auto-updater | feat/hub-updater | in review | unit 402, acceptance 98, e2e 75, hub 14, Windows update drill | See below; signing secret added by the owner 14 Dec 2026 |
 
 ### 0.1 (feat/features-core)
 - Registry: `src/shared/features.ts` (types, `resolveFeatures`, `isOn`, `explain`, `dependenciesOf`, `dependantsOf`, level and pack presets, `GRANDFATHERED`, `UI_ONLY`) and `src/shared/feature-data.ts` (data). `src/shared/features.test.ts` fails if the data and the JSON disagree. The JSON gained `offline`, `never_block_close` and `when_off`; `business_type_adds` now names packs and features separately; `level` now follows `restaurant_level_keys` (every entry said `outlet`); QR ordering depends on tables (Questions 1 to 3).
@@ -95,6 +95,16 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 - Setting: setup wizard (Not registered / Composition scheme) and `GET|PUT /api/admin/restaurants/:id/tax` (super admin, reason, audited). No control-center screen yet.
 - Tested on a level 5 bar with every pack, two outlets and four tills billing at once, then level 1; hub offline (also on Windows) and hub-to-cloud sync.
 - Ops: invoice counter checks in backups and integrity now skip setup-wizard TEST- bills (they made nightly backups red for a restaurant that printed its training bill before go-live).
+
+### 0.6 (feat/hub-updater)
+- electron-updater (GitHub Releases; `build.publish` in package.json) checks a few minutes after start and every 4 hours, downloads in the background (`src/desktop/updater.ts`). Nothing installs unless: the installer's Ed25519 signature checks out (`<installer>.sig`, made by `tools/updates/sign-update.ts` with secret `UPDATE_SIGNING_KEY`; the build carries the public half in `dist/desktop/config.json`; `src/core/update-signing.ts`); the staged rollout covers the restaurant; the outlet is quiet (`src/hub/updates.ts`: no open shift, no queued print jobs or failed ones from the last 12 hours, no open orders or bills, no billing for 15 minutes); a signed copy of the running version's installer is on disk.
+- Staged rollout in the feature system: PG migration `067_hub_updates.sql` (`hub_update_rollouts` per version: percent 0 to 100, paused; `hub_update_rings` per restaurant: early or hold; both admin only). `src/services/hub-updates.ts` works out `updates.upTo` (newest version allowed; stable hash bucket per restaurant and version) and it travels in the signed entitlement snapshot. Admin: `GET /api/admin/hub-updates`, `PUT|DELETE /api/admin/hub-updates/:version`, `PUT /api/admin/restaurants/:id/update-ring` (super admins, audited `hub_update.*`); screen `/admin/updates` (Control center > App updates) with Windows apps per version from `hub_status` (the app now reports its own version).
+- Rollback (`src/desktop/update-state.ts`, `updates/state.json` in the app's user data): before installing, the app stops the hub (closing backup) and copies `tableos.db`. A new version that throws at start, or starts 3 times without staying up 2 minutes, puts the data copy back and runs the previous installer silently; that version is never offered on the PC again. An installer that leaves the old version in place twice is skipped too.
+- Screens on the Windows app: `Updates` (`/settings/updates`: version, stage, what it waits for, `Check now`, rollback notice, past notes) and `What's new` (`/whats-new`, opened once after an update). Hub API `GET /api/hub/update`, `POST /api/hub/update/check` and `/notes-seen` (billing PC only). Release notes come from `docs/releases/<tag>.md` via `latest.yml`.
+- Release workflow: bakes the public key, signs the installer, uploads `latest.yml`, `.sig` and `.blockmap`. Without the secret it still builds but warns that the app will not update itself.
+- Windows CI: `tools/updates/update-drill.ps1` builds 0.1.0, 0.1.1 and 0.1.2 (made to fail at start) against a local feed (`tools/updates/feed-server.mjs`): 0.1.0 updates to 0.1.1, a wrongly signed 0.1.2 is refused, the rightly signed 0.1.2 installs, fails and rolls back to 0.1.1. Plus `src/hub/hub-updates.test.ts` (offline, max features snapshot) and `src/api/hub-updates.test.ts` (Grand Pavilion).
+- Apps from v1.0.0 and earlier have no updater: they need one manual install of the first release with it.
+- **Paused 14 Dec 2026 (account handover).** Everything is pushed on `feat/hub-updater` (PR #28). All CI is green on it, the Windows update drill included (update 0.1.0 to 0.1.1, wrongly signed build refused, broken 0.1.2 rolled back to 0.1.1; the rollback needed a 10 s wait for the new installer to finish, commit 29f420f). Next: the owner merges PR #28, then mark 0.6 merged in the table above.
 
 ## Fast onboarding (Part B)
 Plan: docs/onboarding-plan.md (section 15 build order). Also delivers phase 2 items 3 and 4.
@@ -420,7 +430,7 @@ Found while checking `docs/features/` (product-roadmap.md, feature-switches-spec
 9. **Owner decisions** (decided 13 Dec 2026): prices live in the control center price list (0 until set, never hard-coded); build for the biggest restaurants (Level 5 with every pack) first, not for the first five customers. See 0.2.
 
 ## Blocked
-Nothing yet.
+Nothing open. (0.6: the owner added the `UPDATE_SIGNING_KEY` secret on 14 Dec 2026; the next release run confirms it.)
 
 ## Notes for later tasks
 - auth-roles: Better Auth config is in `src/server/auth.ts`; schema in `002_auth.sql`. Regenerate SQL with `scripts/auth-schema.ts` if the config changes. Invitation tokens are stored as SHA-256 hex.

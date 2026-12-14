@@ -3,7 +3,7 @@ import path from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import { Hono } from 'hono';
 import { listen, type Running } from '../server/index.ts';
-import { createHub, HUB_PORT, type Hub } from './hub.ts';
+import { createHub, HUB_PORT, type Hub, type UpdatesBridge } from './hub.ts';
 import { CloudError } from './sync-client.ts';
 import { getMeta } from './store.ts';
 import { migrateSqlite, openSqlite } from '../db/sqlite.ts';
@@ -61,7 +61,7 @@ export interface DesktopHub {
  * What the Windows app runs: the hub when this PC is set up, otherwise the first-run screen
  * on the same port until Connect or Restore succeeds.
  */
-export async function startDesktopHub(o: { dataDir: string; localKey: string; port?: number; webDir?: string }): Promise<DesktopHub> {
+export async function startDesktopHub(o: { dataDir: string; localKey: string; port?: number; webDir?: string; appVersion?: string; updates?: UpdatesBridge }): Promise<DesktopHub> {
   const port = o.port ?? Number(process.env.HUB_PORT ?? HUB_PORT);
   const file = path.join(o.dataDir, 'tableos.db');
   let setUp = false;
@@ -72,7 +72,7 @@ export async function startDesktopHub(o: { dataDir: string; localKey: string; po
     db.close();
   }
   let hub: Hub | null = null;
-  if (setUp) hub = await createHub({ dataDir: o.dataDir, mode: 'existing', localKey: o.localKey, port, webDir: o.webDir });
+  if (setUp) hub = await createHub({ dataDir: o.dataDir, mode: 'existing', localKey: o.localKey, port, webDir: o.webDir, appVersion: o.appVersion, updates: o.updates });
 
   let setupServer: Running | null = null;
   if (!hub) {
@@ -88,7 +88,7 @@ export async function startDesktopHub(o: { dataDir: string; localKey: string; po
         setupServer = null;
         // Stop listening now; this request's own connection finishes on its own.
         s?.server.close();
-        hub = await createHub({ dataDir: o.dataDir, mode, serverUrl: b.serverUrl, email: b.email, password: b.password, outletCode: b.outletCode, localKey: o.localKey, port, webDir: o.webDir });
+        hub = await createHub({ dataDir: o.dataDir, mode, serverUrl: b.serverUrl, email: b.email, password: b.password, outletCode: b.outletCode, localKey: o.localKey, port, webDir: o.webDir, appVersion: o.appVersion, updates: o.updates });
         return c.json({ message: mode === 'connect' ? 'This PC is connected.' : 'This outlet is restored on this PC.' });
       } catch (e) {
         setupServer ??= await listen(getRequestListener(app.fetch), port);

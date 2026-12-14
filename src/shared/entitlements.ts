@@ -33,6 +33,8 @@ export interface EntitlementPayload {
   killed: string[];
   features: Record<string, { on: boolean; reason: Reason | null }>;
   limits: { outlets: number | null; staff: number | null; tills: number | null };
+  /** Staged rollout of Windows app updates (Wave 0 task 0.6): the newest version this outlet's app may install. */
+  updates?: { upTo: string | null };
 }
 
 /** As it travels and as the hub stores it: the exact signed JSON text, its signature and the cloud's public key. */

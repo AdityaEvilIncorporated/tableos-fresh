@@ -75,6 +75,8 @@ jobs:
           npx vitest run src/hub/kds-hub.test.ts
           # Feature snapshot: signed at connect, renewed by sync, a switch-off reaches the PC, offline bills still sync.
           npx vitest run src/hub/hub-entitlements.test.ts
+          # App updates: staged rollout per restaurant inside the signed snapshot (max features restaurant).
+          npx vitest run src/api/hub-updates.test.ts
 
       - name: Bake in the server address
         shell: bash
@@ -116,3 +118,9 @@ jobs:
           name: TableOS-Setup
           path: release/TableOS-Setup-*.exe
           if-no-files-found: error
+
+      # Auto-updater drill (Wave 0 task 0.6): three signed builds against a local update feed. 0.1.0 updates itself
+      # to 0.1.1, a wrongly signed installer is refused, and a build that cannot start rolls back to 0.1.1 by itself.
+      - name: Update drill against a local update server
+        shell: pwsh
+        run: ./tools/updates/update-drill.ps1

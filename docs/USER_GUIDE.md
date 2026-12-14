@@ -152,6 +152,18 @@ Use it when billing must continue without internet.
   clock does not change this. QR ordering needs the internet and pauses while the PC is offline.
 - **Backups** are made on start, every 30 minutes and on close (the last 14 are kept). `Restore from backup` replaces the PC's data
   with the chosen backup; connect to the internet once afterwards so invoice numbers continue correctly.
+- **Updates** install by themselves. The app checks for a new version a few minutes after it starts and every few hours, and
+  downloads it in the background. It installs only when the outlet is quiet: no open shift, no print jobs waiting, no tables
+  with open orders and no billing in the last 15 minutes. Close the shift at the end of the day and the update installs then;
+  the app closes and opens again by itself in about a minute. Your bills, menu and settings stay as they were.
+- **Updates screen** (`Updates` in the menu): the version this PC runs, what the updater is doing, and what it is waiting for
+  (for example `A shift is open. The update installs after the shift is closed.`). `Check now` looks for a new version at once.
+  New versions reach restaurants in stages, so `Version x is out. It reaches this restaurant in stages` means nothing is wrong.
+- **What's new**: after an update the app opens on a page listing what changed. `Continue to tables` takes you back to work; the
+  notes stay on the Updates screen.
+- **Safety**: the app installs only updates signed by TableOS. If a new version does not start, the app goes back to the version
+  before it by itself, with your data as it was, and shows `Version x did not start on this PC, so TableOS went back to y` on the
+  Updates screen. That version is not tried again on this PC.
 
 ## 11. When something goes wrong
 Every message says what to do next. Common ones:

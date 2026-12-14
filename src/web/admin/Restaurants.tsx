@@ -121,6 +121,10 @@ export function AdminNav() {
           <Icon name="toggle_on" />
           Pause a feature
         </NavLink>
+        <NavLink className="btn small" to="/admin/updates">
+          <Icon name="system_update" />
+          App updates
+        </NavLink>
         <NavLink className="btn small" to="/admin/backups">
           <Icon name="backup" />
           Backups

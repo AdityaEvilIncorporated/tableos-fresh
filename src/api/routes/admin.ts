@@ -34,6 +34,7 @@ import {
 } from '../../services/features.ts';
 import { ALWAYS_ON, FEATURES, LEVEL_NAMES, PACK_NAMES } from '../../shared/features.ts';
 import { applyFeaturePreset } from '../../services/features.ts';
+import { appVersions, deleteRollout, listRings, listRollouts, setRing, setRollout } from '../../services/hub-updates.ts';
 import { previewInvoice, priceListView, restaurantPricesView, setListPrice, setRestaurantPrice, useListPrice } from '../../services/pricing.ts';
 
 export const ADMIN_ONLY = 'Only TableOS admins can do this.';
@@ -247,6 +248,26 @@ export function adminRoutes() {
     const body = await json(c);
     const out = await tx((db) => setKillSwitch(db, actor(c), c.req.param('key'), body, now(c)));
     return c.json({ ...out, message: out.killed ? 'Paused for every restaurant.' : 'Running again for every restaurant.' });
+  });
+  // ---------- Windows app updates: staged rollout (Wave 0 task 0.6) ----------
+  r.get('/admin/hub-updates', async (c) => {
+    const db = getOwnerPool();
+    c.header('cache-control', 'no-store');
+    return c.json({ rollouts: await listRollouts(db), rings: await listRings(db), apps: await appVersions(db) });
+  });
+  r.put('/admin/hub-updates/:version', superOnly, async (c) => {
+    const body = await json(c);
+    const out = await tx((db) => setRollout(db, actor(c), c.req.param('version'), body, now(c)));
+    return c.json({ rollout: out, message: out.paused ? `Version ${out.version} is paused.` : `Version ${out.version} is offered to ${out.percent}% of restaurants. Windows apps pick it up at their next sync.` });
+  });
+  r.delete('/admin/hub-updates/:version', superOnly, async (c) => {
+    await tx((db) => deleteRollout(db, actor(c), c.req.param('version'), now(c)));
+    return c.json({ message: 'Rollout removed.' });
+  });
+  r.put('/admin/restaurants/:id/update-ring', superOnly, async (c) => {
+    const body = await json(c);
+    const out = await tx((db) => setRing(db, actor(c), c.req.param('id'), body, now(c)));
+    return c.json({ ...out, message: out.ring === 'early' ? 'This restaurant now gets updates early.' : out.ring === 'hold' ? 'Updates are on hold for this restaurant.' : 'This restaurant gets updates in the normal order.' });
   });
   r.get('/admin/restaurants/:id/features', async (c) => {
     const rest = await getRestaurant(getOwnerPool(), c.req.param('id'));

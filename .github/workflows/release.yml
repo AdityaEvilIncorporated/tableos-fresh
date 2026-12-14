@@ -86,18 +86,36 @@ jobs:
       - name: Typecheck and build
         run: npm run typecheck && npm run build
 
-      - name: Bake in the server address
+      # The server address for the first-run screen, and the public half of the update signing key
+      # (secret UPDATE_SIGNING_KEY, 64 hex characters). Without the secret the app is built without
+      # self-update and the release says so in the job summary.
+      - name: Bake in the server address and update key
         shell: bash
-        run: |
-          echo "{\"serverUrl\": \"${TABLEOS_DEFAULT_SERVER_URL}\"}" > dist/desktop/config.json
         env:
           TABLEOS_DEFAULT_SERVER_URL: ${{ vars.TABLEOS_DEFAULT_SERVER_URL }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          PUB=""
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then PUB="$(npx tsx tools/updates/sign-update.ts public-key)"; else
+            echo "::warning::UPDATE_SIGNING_KEY is not set: this installer will not update itself."
+            echo "UPDATE_SIGNING_KEY is not set: this release's Windows app will not update itself, and existing apps will not take it." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "{\"serverUrl\": \"${TABLEOS_DEFAULT_SERVER_URL}\", \"updatePublicKey\": \"${PUB}\"}" > dist/desktop/config.json
 
       # The installer and the Windows app carry the release version; the server's /api/version is
-      # pinned by a locked acceptance test and is not changed here.
+      # pinned by a locked acceptance test and is not changed here. latest.yml (the update feed entry)
+      # carries the release notes for the app's "What's new" screen.
       - name: Build the installer
         shell: bash
-        run: npx electron-builder --win nsis --publish never -c.extraMetadata.version="$VERSION"
+        run: npx electron-builder --win nsis --publish never -c.extraMetadata.version="$VERSION" -c.releaseInfo.releaseNotesFile="docs/releases/v$VERSION.md"
+
+      # Windows apps install only what this signature checks out for (src/core/update-signing.ts).
+      - name: Sign the update
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then npx tsx tools/updates/sign-update.ts sign "release/TableOS-Setup-$VERSION.exe" "$VERSION"; fi
 
       - name: Install and uninstall silently
         shell: pwsh
@@ -122,6 +140,9 @@ jobs:
           path: |
             release/TableOS-Setup-*.exe
             release/TableOS-Setup-*.exe.sha256
+            release/TableOS-Setup-*.exe.sig
+            release/TableOS-Setup-*.exe.blockmap
+            release/latest.yml
           if-no-files-found: error
 
   source:

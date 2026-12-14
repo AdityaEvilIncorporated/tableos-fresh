@@ -38,6 +38,9 @@ const OwnerMenus = page(() => import('./pos/OwnerPages.tsx'), 'OwnerMenus');
 const OwnerData = page(() => import('./pos/OwnerPages.tsx'), 'OwnerData');
 const PairPage = page(() => import('./hub/PairPage.tsx'), 'PairPage');
 const BackupsPage = page(() => import('./hub/BackupsPage.tsx'), 'BackupsPage');
+const UpdatesPage = page(() => import('./hub/UpdatesPage.tsx'), 'UpdatesPage');
+const WhatsNewPage = page(() => import('./hub/UpdatesPage.tsx'), 'WhatsNewPage');
+const AdminUpdatesPage = page(() => import('./admin/Updates.tsx'), 'AdminUpdatesPage');
 const CustomerOrder = page(() => import('./qr/CustomerOrder.tsx'), 'CustomerOrder');
 const RestaurantsPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantsPage');
 const RestaurantPage = page(() => import('./admin/Restaurants.tsx'), 'RestaurantPage');
@@ -87,6 +90,7 @@ const POS_NAV: { to: string; label: string; icon: string; perm?: string; hubOnly
   { to: '/staff', label: 'Staff', icon: 'group', perm: 'staff.manage' },
   { to: '/settings/printer', label: 'Printer', icon: 'settings', perm: 'printer.manage' },
   { to: '/settings/backups', label: 'Backups', icon: 'backup', perm: 'printer.manage', hubOnly: true },
+  { to: '/settings/updates', label: 'Updates', icon: 'system_update', hubOnly: true },
   { to: '/features', label: 'Features', icon: 'toggle_on', ownerOnly: true },
 ];
 
@@ -469,6 +473,7 @@ export function AppRoutes() {
         <Route path="/invite/:token" element={<Invite />} />
         <Route path="/pair" element={<PairPage />} />
         <Route path="/qr-ok" element={<QrOkPage />} />
+        <Route path="/whats-new" element={<WhatsNewPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
       <Route element={<PlainShell title="Control center" />}>
@@ -485,6 +490,7 @@ export function AppRoutes() {
         <Route path="/admin/plans" element={<AdminGate><PlansRoute /></AdminGate>} />
         <Route path="/admin/onboarding" element={<AdminGate><OnboardingBoardRoute /></AdminGate>} />
         <Route path="/admin/features" element={<AdminGate><KillSwitchPage /></AdminGate>} />
+        <Route path="/admin/updates" element={<AdminGate><AdminUpdatesPage /></AdminGate>} />
         <Route path="/admin/feature-requests" element={<AdminGate><FeatureRequestsPage /></AdminGate>} />
       </Route>
       <Route element={<KdsShell />}>
@@ -509,6 +515,7 @@ export function AppRoutes() {
         <Route path="/owner/menu" element={<OwnerMenus />} />
         <Route path="/owner/data" element={<OwnerData />} />
         <Route path="/settings/backups" element={<BackupsPage />} />
+        <Route path="/settings/updates" element={<UpdatesPage />} />
         <Route path="/settings/printer" element={<PrinterSettingsPage />} />
         <Route path="/features" element={<OwnerFeatures />} />
         <Route path="/setup" element={<SetupWizardPage />} />
