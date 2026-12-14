@@ -48,7 +48,7 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 | 0.1 | Feature registry and entitlements | feat/features-core | merged | unit 320, acceptance 98, e2e 69, hub 14 | See below |
 | 0.2 | Features screens, live pricing, max features demo | feat/features-screens | merged (PR #27) | unit 349, acceptance 98, e2e 73, hub 14 | See below |
 | 0.3 | Hub entitlement snapshot | feat/hub-entitlements | merged | unit 333, acceptance 98, e2e 69, hub 14, Windows job + snapshot tests | See below |
-| 0.4 | Basic level without tables | feat/basic-level | in review | unit 389, e2e 76 (see below) | See below; also skips automatic bill/KOT printing when printed_bill / printed_kitchen_ticket are off |
+| 0.4 | Basic level without tables | feat/basic-level | in review (PR #29), paused 14 Dec | unit 389, acceptance 98, e2e 74, hub 14 (local) | See below; also skips automatic bill/KOT printing when printed_bill / printed_kitchen_ticket are off |
 | 0.5 | Tax-class model | feat/tax-classes | merged (PR #26) | unit 367, acceptance 98, e2e 69, hub 14 | See below; docs/features/tax-classes.md |
 | 0.6 | Signed hub auto-updater | feat/hub-updater | in progress (own thread) | | |
 
@@ -79,6 +79,7 @@ Spec: `docs/features/feature-switches-spec.md`. Registry seed: `docs/features/fe
 - Local run on a fresh PostgreSQL 16 database: typecheck clean, unit 333, acceptance 98, e2e 69, hub 14.
 
 ### 0.4 (feat/basic-level)
+- Paused 14 Dec 2026 for the account handover (docs/HANDOFF.md): all code and tests are in PR #29 and pass locally on a fresh database. Next: check GitHub CI (Windows job included), fix anything red, then the owner merges.
 - Orders without a table (spec section 8): each sits on a hidden counter slot (`tables.kind = 'counter'`, labels `~1`..`~60`, codes `~<outlet id>-n`, never listed with tables, never counted as tables). Slots are made lazily (first counter order, sync snapshot and push) with ids `md5(outletId:counter:n)` as a uuid, so the cloud and an offline Windows app make the same rows. 60 open orders per outlet at most (`counter_full`).
 - `orders.order_no`: the outlet's next number for the business date (max + 1 under the outlet lock), unique per outlet and day, never reused that day; a paid order frees its slot. Shown as `#N` (`PLACE_SQL`, `placeOf` in `src/shared/place.ts`): "ORDER #N" on the KOT, "Order #N" on the bill, KDS, messages and reports. Tokens (Counter level) will reuse the number later.
 - Migrations: PG `064_counter_orders.sql`, SQLite `071_counter_orders.sql` (`tables.kind`, `orders.order_no` + unique index).
